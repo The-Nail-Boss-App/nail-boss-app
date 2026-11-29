@@ -400,6 +400,12 @@
   background-size: cover;
   cursor: default;
 }
+/* Use the desk's inline gutter for clipping while preserving the stage's content box. */
+.nail-design-studio__desk-surface[data-full-set-fit] {
+  width: calc(100% + 36px);
+  margin-inline: -18px;
+  padding-inline: 18px;
+}
 .nail-design-studio__desk-surface.is-pannable { cursor: grab; }
 .nail-design-studio__desk-surface.is-pannable:active { cursor: grabbing; }
 

@@ -687,3 +687,12 @@ If both `polishType` and legacy `effect` are present, the explicit Polish Type i
 **Compatibility and limitations**
 
 Polish Engine does not add AI, marketplace, inventory, or hand-preview feature upgrades. It preserves Shape Engine V2, French Tips, drawings, charms, jewels, decals, gradients, patterns, full-set workflow, copy/paste/duplicate/mirror, autosave, undo/redo, save/load, and proposal compatibility. The renderer is deterministic SVG/CSS-style polish simulation rather than physically based ray tracing; Chrome, Cat Eye, Jelly, and Glitter are stylized salon approximations optimized for fast previews.
+
+
+### Mounted geometry regression
+
+Run `npm run test:geometry` from the repository root with the client dependencies installed.
+The mounted check builds the current client in a temporary directory and serves it on loopback.
+It requires Python 3 and Playwright (`python3 -m pip install playwright` in a virtual environment).
+Use `python3 -m playwright install chromium`, or set `CHROMIUM_BIN` to a compatible Chromium executable.
+The legacy geometry checks run after the mounted check.
