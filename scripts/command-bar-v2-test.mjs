@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 
@@ -12,7 +13,10 @@ assert(barStart >= 0 && barStart < ribbonStart, 'Command Bar precedes the Nail K
 assert.match(bar, /<h1><span>Nail<\/span><span>Design Studio<sup>™<\/sup><\/span><\/h1>/, 'studio title has two approved stacked lines');
 assert(!bar.includes('anitaset-logo'), 'Command Bar has no AnitaSet logo');
 for (const heading of ['Design', 'Edit', 'Publish', 'Info']) assert(bar.includes(`<h2>${heading}</h2>`), `${heading} heading is represented`);
-for (const command of ['New', 'Open', 'Duplicate', 'Save Changes', 'Saving…', 'Saved', 'Undo', 'Redo', 'Share', 'Export', 'Add to Collection', 'Design Details']) assert(studio.includes(command), `${command} is represented`);
+execFileSync('npm', [
+  'test', '--prefix', 'client', '--', '--runInBand', '--runTestsByPath',
+  'src/nail-design-studio/NailDesignStudio.test.jsx', '--testNamePattern', 'new Nail Design Studio command bar',
+], { stdio: 'inherit', env: { ...process.env, CI: 'true' } });
 assert.match(studio, /onBlur=\{commitRename\}/, 'blur commits inline rename');
 assert.match(studio, /event\.key === 'Enter'[\s\S]*event\.key === 'Escape'/, 'Enter commits and Escape cancels inline rename');
 assert.match(studio, /maxLength=\{64\}/, 'inline rename retains an explicit length rule');
