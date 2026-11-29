@@ -35,6 +35,54 @@ def measure(page):
     }""")
 
 
+def check_high_zoom_pan(page, baseline):
+    for _ in range(6):
+        page.get_by_role("button", name="Zoom in", exact=True).click()
+    assert page.get_by_label("Zoom level").inner_text() == "250%"
+    for before, after in zip(baseline, measure(page), strict=True):
+        for key in ("width", "height"):
+            assert abs(after[key] - 2.5 * before[key]) < 0.5
+
+    # Bring each initially hidden part of each silhouette into the visible desk.
+    # Hit-test just inside the contour to avoid antialiasing at the exact boundary.
+    desk = page.get_by_test_id("nail-stage-container")
+    seen = set()
+    for attempt in range(80):
+        state = desk.evaluate("""desk => {
+            const d = desk.getBoundingClientRect();
+            const left = Math.max(0, d.left) + 8, right = Math.min(innerWidth, d.right) - 8;
+            const top = Math.max(0, d.top) + 8, bottom = Math.min(innerHeight, d.bottom) - 8;
+            const paths = desk.querySelectorAll('[data-hero-lighting-layer="full-surface-depth"]');
+            const points = Array.from(paths).flatMap(path => {
+                const r = path.getBoundingClientRect(), length = path.getTotalLength();
+                return Array.from({length: 32}, (_, i) => {
+                    const q = path.getPointAtLength(length*i/32).matrixTransform(path.getScreenCTM());
+                    const x = q.x*0.99 + (r.left+r.width/2)*0.01;
+                    const y = q.y*0.99 + (r.top+r.height/2)*0.01;
+                    return [x, y, path.ownerSVGElement.contains(document.elementFromPoint(x,y))];
+                });
+            });
+            return {left, right, top, bottom, points};
+        }""")
+        points = state["points"]
+        assert len(points) == 320
+        seen.update(i for i, (_, _, visible) in enumerate(points) if visible)
+        if len(seen) == len(points):
+            assert attempt > 0, "fixture must require a real pan"
+            return
+        x, y, _ = next(point for i, point in enumerate(points) if i not in seen)
+        cx = (state["left"] + state["right"]) / 2
+        cy = (state["top"] + state["bottom"]) / 2
+        end_x = max(state["left"], min(state["right"], cx + cx - x))
+        end_y = max(state["top"], min(state["bottom"], cy + cy - y))
+        page.mouse.move(cx, cy)
+        page.mouse.down()
+        page.mouse.move(end_x, end_y, steps=4)
+        page.mouse.up()
+        measure(page)  # Wait for the stage transform to settle.
+    raise AssertionError(f"250% pan exposed only {len(seen)}/{len(points)} contour samples")
+
+
 def check(browser, base, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     try:
@@ -74,6 +122,11 @@ def check(browser, base, width, height):
         for before, after in zip(baseline, restored):
             assert all(abs(before[key] - after[key]) < 0.5 for key in before)
         print(f"{width}x{height}: all ten Square paths fit at 125% and reset")
+        check_high_zoom_pan(page, baseline)
+        reset.click()
+        for before, after in zip(baseline, measure(page), strict=True):
+            assert all(abs(before[key] - after[key]) < 0.5 for key in before)
+        print(f"{width}x{height}: 250% pan reached all 320 contour samples and reset")
     finally:
         page.close()
 
