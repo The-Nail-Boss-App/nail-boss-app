@@ -201,6 +201,19 @@ describe('Hero Design integration shell', () => {
     expect(await adapter.load('design-1')).toBeNull();
   });
 
+  test('round-trips a hidden Duck through Hero persistence', async () => {
+    const values = new Map<string, string>();
+    const adapter = new HeroLocalStoragePersistenceAdapter({
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { values.set(key, value); },
+      removeItem: (key) => { values.delete(key); },
+    });
+    const duck = heroDocumentFromLegacyNail({ shape: 'Duck', length: 0.7, width: 0.8 }, { id: 'hidden-duck', name: 'Fixture' });
+    await adapter.save(duck);
+    const restored = await adapter.load('hidden-duck');
+    expect(restored?.nail).toMatchObject({ shape: { id: 'Duck' }, mask: { id: 'duck-mask' }, length: 0.7, width: 0.8 });
+  });
+
   test('bridges legacy nail basics and restores persisted Hero values when available', async () => {
     const values = new Map<string, string>();
     const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } };

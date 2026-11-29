@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 
 const studio = await readFile('client/src/nail-design-studio/NailDesignStudio.jsx', 'utf8');
@@ -20,6 +21,22 @@ assert.match(styles, /command-bar \{[\s\S]*grid-template-columns:[\s\S]*height: 
 assert.match(styles, /command-button \{[\s\S]*border: 0;[\s\S]*border-radius: 0;[\s\S]*background: transparent;/, 'commands use an unboxed treatment');
 assert.match(styles, /design-control \{[\s\S]*height: 48px;[\s\S]*padding: 7px 14px 6px;/, 'Current Design uses the approved nameplate sizing');
 assert.match(styles, /@media \(max-width: 1280px\)[\s\S]*@media \(max-width: 1120px\)/, 'tested desktop widths receive responsive protections');
-assert(!styles.includes('justify-content: space-between'), 'Command Bar does not distribute dead space with space-between');
+const clientRequire = createRequire(new URL('../client/package.json', import.meta.url));
+const scriptsRequire = createRequire(clientRequire.resolve('react-scripts/package.json'));
+const css = scriptsRequire('postcss').parse(styles);
+const barRules = [];
+css.walkRules((rule) => {
+  if (rule.selectors.includes('.nail-design-studio__command-bar')) barRules.push(rule);
+});
+assert(barRules.some((rule) => rule.parent.type === 'root'), 'base Command Bar rule exists');
+for (const width of [1280, 1120]) {
+  assert(barRules.some((rule) => rule.parent.name === 'media' && rule.parent.params === `(max-width: ${width}px)`),
+    `Command Bar has a responsive rule at ${width}px`);
+}
+for (const rule of barRules) {
+  rule.walkDecls(/^(justify-content|place-content)$/i, (declaration) => {
+    assert.doesNotMatch(declaration.value, /\bspace-between\b/i, 'Command Bar does not distribute dead space with space-between');
+  });
+}
 assert(!bar.includes('design-studio/DesignStudio'), 'legacy studio is not mounted');
 console.log('Final Nail Design Studio command bar checks passed');

@@ -1414,6 +1414,9 @@ describe('adaptive Nail Desk', () => {
     const paths = new Set();
 
     await click(button('Nail Shape'));
+    const shapeMenu = container.querySelector('[role="listbox"][aria-label="Nail Shape options"]');
+    const visibleShapes = Array.from(shapeMenu.querySelectorAll('[role="option"]'), (option) => option.textContent);
+    expect(visibleShapes.sort()).toEqual([...approved].sort());
     expect(button('Duck')).toBeUndefined();
     await click(button('Nail Shape'));
 
