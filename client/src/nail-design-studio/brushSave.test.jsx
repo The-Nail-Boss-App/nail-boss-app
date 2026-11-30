@@ -39,7 +39,7 @@ test('an edit made after the adapter takes its save snapshot stays dirty', async
   }
 });
 
-test.each(['commit', 'undo', 'redo'])('Brush %s during Save remains pending until a second save', async operation => {
+test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brush %s during Save remains pending until a second save', async operation => {
   jest.useFakeTimers();
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -63,6 +63,7 @@ test.each(['commit', 'undo', 'redo'])('Brush %s during Save remains pending unti
     const hit = host.querySelector('.studio-detail-brush-hit');
     hit.getScreenCTM = () => ({ inverse: () => ({}) });
     hit.setPointerCapture = () => {};
+    hit.isPointInFill = () => true;
     for (const [type, dx] of [['pointerdown', 0], ['pointerup', 5]]) {
       const event = new MouseEvent(type, { bubbles: true, clientX: x + dx, clientY: 60 });
       Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
@@ -77,9 +78,13 @@ test.each(['commit', 'undo', 'redo'])('Brush %s during Save remains pending unti
     await click(host.querySelector('#nail-tool-brush'));
     await draw(40);
     await draw(50);
+    const eraseCase = operation.includes('erase');
+    const eraseMode = () => click(Array.from(host.querySelectorAll('label')).find(label => label.textContent === 'Eraser').querySelector('input'));
+    if (eraseCase) await eraseMode();
+    if (operation.endsWith(' erase')) await draw(50);
     let beforeUndo;
-    if (operation === 'redo') {
-      await draw(60);
+    if (operation.startsWith('redo')) {
+      if (!eraseCase) await draw(60);
       await click(command('Save Changes'));
       await finishTransition();
       beforeUndo = stored();
@@ -95,15 +100,16 @@ test.each(['commit', 'undo', 'redo'])('Brush %s during Save remains pending unti
     });
     await click(command('Save Changes'));
     expect(command('Saving…').disabled).toBe(true);
-    if (operation === 'commit') await draw(60);
-    else await click(command(operation === 'undo' ? 'Undo' : 'Redo'));
+    if (operation === 'erase') await draw(50);
+    else if (operation === 'commit') await draw(60);
+    else await click(command(operation.startsWith('undo') ? 'Undo' : 'Redo'));
     const edited = marks();
-    expect(edited).toHaveLength(operation === 'undo' ? 1 : 3);
+    expect(edited).toHaveLength(eraseCase ? 2 : operation === 'undo' ? 1 : 3);
     expect(stored()).toEqual(oldDocument);
     await act(async () => release());
     await finishTransition();
     expect(stored()).toEqual(start);
-    expect(start.layers).toHaveLength(2);
+    expect(start.layers).toHaveLength(operation === 'undo erase' ? 3 : 2);
     expect(command('Save Changes').disabled).toBe(false);
     expect(await studio.current.prepareToLeave()).toBe(false);
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('unsaved'));
@@ -111,13 +117,15 @@ test.each(['commit', 'undo', 'redo'])('Brush %s during Save remains pending unti
     await finishTransition();
     const final = stored();
     expect(final).toEqual({ ...start, layers: final.layers });
-    expect(final.layers).toHaveLength(edited.length);
-    if (operation === 'redo') expect(final.layers).toEqual(beforeUndo.layers);
+    expect(final.layers).toHaveLength(eraseCase ? operation === 'undo erase' ? 2 : 3 : edited.length);
+    if (operation === 'undo erase') expect(final.layers).toEqual(start.layers.slice(0,2));
+    else if (operation.startsWith('redo')) expect(final.layers).toEqual(beforeUndo.layers);
     else if (operation === 'undo') expect(final.layers).toEqual(start.layers.slice(0, 1));
     else {
       expect(final.layers.slice(0, 2)).toEqual(start.layers);
       expect(new Set(final.layers.map(layer => layer.id)).size).toBe(3);
     }
+    if (eraseCase && operation !== 'undo erase') expect(final.layers[2].payload).toMatchObject({kind:'anitaset.detail-erase',targets:expect.arrayContaining([final.layers[1].id])});
     expect(command('Saved').disabled).toBe(true);
     await act(async () => root.render(<NailDesignStudio key="reopen" ref={studio}/>));
     expect(marks()).toEqual(edited);
