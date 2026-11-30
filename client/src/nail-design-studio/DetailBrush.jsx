@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
 import './DetailBrush.css';
+import { MAX_POINTS } from './brushHistory';
 
-export function DetailBrushControls({ color, width, onColor, onWidth }) {
+export function DetailBrushControls({ color, width, onColor, onWidth, notice }) {
   const [draft, setDraft] = useState(color);
   function changeColor(value) {
     setDraft(value);
@@ -15,7 +16,8 @@ export function DetailBrushControls({ color, width, onColor, onWidth }) {
       onHexBlur={() => setDraft(color)} />
     <CreativeSlider label="Brush width" aria-label="Brush width" min={1} max={12} value={width}
       valueLabel={width + '%'} onChange={event => onWidth(Number(event.target.value))} />
-    <small>Draw on the active nail. Strokes last for this session and are excluded from saved designs.</small>
+    <small>Draw on the active nail. Use Save Changes to keep strokes with your design.</small>
+    {notice && <span role="alert">{notice}</span>}
   </section>;
 }
 
@@ -61,6 +63,7 @@ function BrushInput({ path, bounds, color, width, commit }) {
     event.stopPropagation();
     const point = sample(event, bounds);
     if (!point) { discard(event); return; }
+    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null); return; }
     const stroke = { ...active.stroke, points: [...active.stroke.points, point] };
     if (finish) {
       gesture.current = null;
