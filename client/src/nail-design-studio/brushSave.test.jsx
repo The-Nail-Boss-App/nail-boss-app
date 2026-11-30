@@ -1,0 +1,135 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
+import NailDesignStudio from './NailDesignStudio';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+test('an edit made after the adapter takes its save snapshot stays dirty', async () => {
+  jest.useFakeTimers();
+  const write = HeroLocalStoragePersistenceAdapter.prototype.save;
+  let acknowledge;
+  const spy = jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save')
+    .mockImplementation(async function (doc) {
+      const snapshot = await write.call(this, doc);
+      await new Promise(resolve => { acknowledge = resolve; });
+      return snapshot;
+    });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const command = label => host.querySelector('[data-testid="nail-design-studio-command-bar"] button[aria-label="' + label + '"]');
+  try {
+    await act(async () => root.render(<NailDesignStudio/>));
+    await act(async () => command('Save As').click());
+    await act(async () => command('Save Changes').click());
+    await act(async () => command('Save As').click());
+    await act(async () => acknowledge());
+    await act(async () => jest.advanceTimersByTime(150));
+    expect(command('Save Changes').disabled).toBe(false);
+    const saved = JSON.parse(localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
+    expect(saved.metadata.name).toBe('Untitled Design Copy');
+    expect(host.querySelector('.nail-design-studio__design-name').textContent).toBe('Untitled Design Copy Copy');
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    spy.mockRestore();
+    localStorage.clear();
+    jest.useRealTimers();
+  }
+});
+
+test.each(['commit', 'undo', 'redo'])('Brush %s during Save remains pending until a second save', async operation => {
+  jest.useFakeTimers();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const studio = { current: null };
+  const command = label => host.querySelector(`[data-testid="nail-design-studio-command-bar"] button[aria-label="${label}"]`);
+  const click = element => act(async () => {
+    expect(element.disabled).toBe(false);
+    element.click();
+  });
+  const stored = () => JSON.parse(localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
+  const marks = () => Array.from(host.querySelectorAll('[data-brush-marks] polyline'), line => line.getAttribute('points'));
+  const finishTransition = () => act(async () => jest.advanceTimersByTime(150));
+  const originalPoint = window.DOMPoint;
+  // jsdom lacks the SVG coordinate and capture APIs. Gestures still run the mounted handlers.
+  window.DOMPoint = class {
+    constructor(x, y) { Object.assign(this, { x, y }); }
+    matrixTransform() { return this; }
+  };
+  async function draw(x) {
+    const hit = host.querySelector('.studio-detail-brush-hit');
+    hit.getScreenCTM = () => ({ inverse: () => ({}) });
+    hit.setPointerCapture = () => {};
+    for (const [type, dx] of [['pointerdown', 0], ['pointerup', 5]]) {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x + dx, clientY: 60 });
+      Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+      await act(async () => hit.dispatchEvent(event));
+    }
+  }
+  const write = HeroLocalStoragePersistenceAdapter.prototype.save;
+  const save = jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save');
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  try {
+    await act(async () => root.render(<NailDesignStudio ref={studio}/>));
+    await click(host.querySelector('#nail-tool-brush'));
+    await draw(40);
+    await draw(50);
+    let beforeUndo;
+    if (operation === 'redo') {
+      await draw(60);
+      await click(command('Save Changes'));
+      await finishTransition();
+      beforeUndo = stored();
+      await click(command('Undo'));
+    }
+    expect(marks()).toHaveLength(2);
+    const oldDocument = stored();
+    let release, start;
+    save.mockImplementationOnce(async function (doc) {
+      start = JSON.parse(JSON.stringify(doc));
+      await new Promise(resolve => { release = resolve; });
+      return write.call(this, doc);
+    });
+    await click(command('Save Changes'));
+    expect(command('Saving…').disabled).toBe(true);
+    if (operation === 'commit') await draw(60);
+    else await click(command(operation === 'undo' ? 'Undo' : 'Redo'));
+    const edited = marks();
+    expect(edited).toHaveLength(operation === 'undo' ? 1 : 3);
+    expect(stored()).toEqual(oldDocument);
+    await act(async () => release());
+    await finishTransition();
+    expect(stored()).toEqual(start);
+    expect(start.layers).toHaveLength(2);
+    expect(command('Save Changes').disabled).toBe(false);
+    expect(await studio.current.prepareToLeave()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('unsaved'));
+    await click(command('Save Changes'));
+    await finishTransition();
+    const final = stored();
+    expect(final).toEqual({ ...start, layers: final.layers });
+    expect(final.layers).toHaveLength(edited.length);
+    if (operation === 'redo') expect(final.layers).toEqual(beforeUndo.layers);
+    else if (operation === 'undo') expect(final.layers).toEqual(start.layers.slice(0, 1));
+    else {
+      expect(final.layers.slice(0, 2)).toEqual(start.layers);
+      expect(new Set(final.layers.map(layer => layer.id)).size).toBe(3);
+    }
+    expect(command('Saved').disabled).toBe(true);
+    await act(async () => root.render(<NailDesignStudio key="reopen" ref={studio}/>));
+    expect(marks()).toEqual(edited);
+    expect(await studio.current.prepareToLeave()).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    save.mockRestore();
+    confirm.mockRestore();
+    if (originalPoint) window.DOMPoint = originalPoint;
+    else delete window.DOMPoint;
+    localStorage.clear();
+    jest.useRealTimers();
+  }
+});

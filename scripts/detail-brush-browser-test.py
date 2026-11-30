@@ -1,4 +1,5 @@
 """Run with a local client build path, Playwright and optional CHROMIUM_BIN."""
+import json
 import base64
 from math import isclose
 import os
@@ -60,6 +61,36 @@ def trace(page, viewport):
     page.set_viewport_size(viewport)
     key, saved = french_fixture(page)
     page.get_by_role('tab', name='Brush', exact=True).click()
+    # Hydrate opaque legacy and future brush layers alongside the old brush-free fixture.
+    saved = page.evaluate("""k => {
+      const doc = JSON.parse(localStorage[k]);
+      const layer = {type:'brush', visible:true, locked:false, opacity:1, blendMode:'normal',
+        transform:{x:0,y:0,scaleX:1,scaleY:1,rotation:0}};
+      doc.layers.push({...layer,id:'legacy-ink',name:'Archived drawing',payload:{strokes:[{tool:'solid'}]}},
+        {...layer,id:'future-ink',name:'Future ink',payload:{kind:'anitaset.detail-brush',version:99,extra:[4]}});
+      doc.metadata.fixtureTag = 'preserve-me';
+      return localStorage[k] = JSON.stringify(doc);
+    }""",key)
+    page.reload()
+    login(page)
+    page.get_by_role('tab',name='Brush',exact=True).click()
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    target = page.locator('.studio-detail-brush-hit')
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    for kind in ['pointercancel','lostpointercapture']:
+        x,y = box['x']+box['width']/2, box['y']+box['height']/2
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+2,y+2)
+        if kind=='pointercancel':
+            target.dispatch_event(kind,{'pointerId':1})
+        else:
+            target.evaluate('e=>e.releasePointerCapture(1)')
+        page.mouse.move(x+3,y+3)
+        page.mouse.up()
+        assert bar.get_by_role('button',name='Saved',exact=True).is_disabled()
+        assert bar.get_by_role('button',name='Undo',exact=True).is_disabled()
     page.get_by_label('Brush color HEX').fill('#00FF00')
     width = page.get_by_role('slider', name='Brush width')
     width.focus()
@@ -168,11 +199,88 @@ def trace(page, viewport):
     active = page.locator('[data-testid="nail-slot"][data-active="true"]')
     assert active.locator('[data-material-profile="MatteMaterial"]').count() == 1
     assert page.evaluate('k=>localStorage.getItem(k)',key) == saved
+    page.get_by_role('button', name='Apply Polish', exact=True).click()
+    page.get_by_role('tab', name='Effects', exact=True).click()
+    effect = page.get_by_label('Effect', exact=True)
+    for value in ['ColorBlock', 'Marble']:
+        effect.select_option(value)
+    page.get_by_role('tab', name='Brush', exact=True).click()
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    def command(label):
+        return bar.get_by_role('button', name=label, exact=True)
+    def read():
+        return json.loads(page.evaluate('k=>localStorage[k]',key))
+    def draw(cross=False):
+        target = page.locator('.studio-detail-brush-hit')
+        target.scroll_into_view_if_needed()
+        box = target.bounding_box()
+        x, y = box['x']+box['width']/2, box['y']+box['height']/2
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+(box['width']*2 if cross else 3),y+5,steps=3)
+        page.mouse.up()
+    assert command('Undo').is_disabled()  # No Polish-history fallback on nail 7.
+    draw()
+    command('Undo').click()
+    assert command('Redo').is_enabled()
+    slot.click()
+    command('Undo').click()
+    draw(cross=True)
+    assert command('Redo').is_disabled()
+    page.get_by_test_id('nail-slot').nth(1).click()
+    command('Redo').click()
+    command('Save Changes').click()
+    page.wait_for_function("k=>JSON.parse(localStorage[k]).layers.filter(l=>l.payload.kind==='anitaset.detail-brush' && l.payload.version===1).length===2",arg=key)
+    snapshot = read()
+    assert snapshot['layers'][:2] == json.loads(saved)['layers']
+    assert snapshot['metadata']['fixtureTag']=='preserve-me'
+    records = snapshot['layers'][2:]
+    assert [r['payload']['nailId'] for r in records] == ['right-index','right-middle']
+    assert len({r['id'] for r in records})==2
+    assert any(p['x'] > 1 or p['x'] < 0 for p in records[1]['payload']['points'])
+    assert snapshot['metadata']['frenchTips']==json.loads(saved)['metadata']['frenchTips']
+    assert snapshot['metadata']['polishFormulations'][6]['finish']=='Matte'
+    assert 'marbleNailStates' in snapshot['metadata']
+    command('Undo').click()
+    assert command('Save Changes').is_enabled()
+    command('Redo').click()
+    assert command('Saved').is_disabled()
+    draw()
+    page.once('dialog',lambda dialog:dialog.dismiss())
+    command('New Design').click()
+    assert page.locator('[data-brush-marks] polyline').count()==3
+    page.once('dialog',lambda dialog:dialog.dismiss())
+    page.get_by_role('navigation',name='Primary navigation').get_by_role('button',name='Headquarters').click()
+    assert page.locator('[data-brush-marks] polyline').count()==3
+    page.evaluate("""() => {window.originalSet = Storage.prototype.setItem;
+        Storage.prototype.setItem=function(){throw new DOMException('Fixture quota','QuotaExceededError')}}""")
+    command('Save Changes').click()
+    assert page.get_by_role('alert').is_visible() and read()==snapshot
+    page.evaluate('()=>Storage.prototype.setItem=window.originalSet')
+    command('Undo').click()
     page.reload()
     login(page)
-    assert page.locator('[data-brush-marks] polyline').count() == 0
     assert page.locator('[data-design-layer="french-tip"]').count() >= 1
-    assert page.evaluate('k=>localStorage.getItem(k)',key) == saved
+    page.get_by_label('Workspace View selector',exact=True).select_option('full')
+    page.get_by_role('tab', name='Brush', exact=True).click()
+    assert command('Undo').is_disabled() and command('Redo').is_disabled()
+    for index in range(10):
+        count = page.get_by_test_id('nail-slot').nth(index).locator('[data-brush-marks] polyline').count()
+        assert count == (1 if index in [6,7] else 0)
+    assert read()==snapshot
+    # A clean mounted brush history starts here even though prior strokes render.
+    draw()
+    command('Save Changes').click()
+    command('Saved').wait_for()
+    brush_only = read()
+    assert {k:v for k,v in brush_only.items() if k!='layers'} == {k:v for k,v in snapshot.items() if k!='layers'}
+    assert brush_only['layers'][:-1] == snapshot['layers']
+    assert brush_only['layers'][-1]['payload']['nailId']=='left-thumb'
+    snapshot = brush_only
+    draw()
+    page.once('dialog',lambda dialog:dialog.accept())
+    command('New Design').click()
+    assert page.locator('[data-brush-marks] polyline').count()==0 and read()==snapshot
     print('Hero width',hero_width,'fine preview',fine_width,'fit/size drift',fit_drift,size_drift,
           'silhouette heights',original['height'],fitted['height'],resized['height'])
     print(viewport, 'endpoint error px',round(error,4),'stroke SVG width',measured[6],'clip',measured[7],'interior/exterior RGB',colors)
