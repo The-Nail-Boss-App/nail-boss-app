@@ -11,7 +11,7 @@ import { FINISH_DEFAULTS, VISIBLE_POLISH_FINISHES, colorBlockEffect, heroEffectF
 import { addProjectPolish, touchRecentPolish } from '../design-studio/polishWorkflow';
 import { FrenchTipControls, FrenchTipRegion, loadFrenchTips } from './FrenchTip';
 import { uid } from '../design-studio/blueprint';
-import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, readStroke } from './brushHistory';
+import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase } from './brushHistory';
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
 import { CreativeAction, CreativeColor, CreativeDirectionSelector, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
@@ -355,14 +355,11 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   const [marbleSetVariation, setMarbleSetVariation] = useState('medium');
   const [brush, dispatchBrush] = useReducer(brushReducer, heroState.document.layers, initialBrushHistory);
   const layers = useMemo(() => presentLayers(brush), [brush]);
-  const brushStrokes = useMemo(() => {
-    const byNail = {};
-    for (const layer of layers) {
-      const stroke = readStroke(layer);
-      if (stroke && layer.visible) (byNail[stroke.nailId] ||= []).push(stroke);
-    }
-    return byNail;
-  }, [layers]);
+  const brushStrokes = useMemo(() => brushArtwork(layers), [layers]);
+  const [brushMode, setBrushMode] = useState('Pen');
+  const [eraseWidth, setEraseWidth] = useState(8);
+  const deskOwner = useRef(null);
+  const blockedClicks = useRef(new Set());
   const dirty = otherDirty || layers.length !== brush.baseline.length || layers.some((layer, i) => layer !== brush.baseline[i]);
   const brushActive = activeToolId === 'brush';
   const currentNail = brushNailId(activeNailIndex);
@@ -380,6 +377,18 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   const cancelingRename = useRef(false);
   const toolRefs = useRef([]);
   const drag = useRef(null);
+  useEffect(() => {
+    function cancelNavigation() {
+      const active = deskOwner.current;
+      if (!active?.navigation) return;
+      drag.current = null;
+      deskOwner.current = null;
+      blockedClicks.current.add(active.id);
+      if (active.target.hasPointerCapture?.(active.id)) active.target.releasePointerCapture(active.id);
+    }
+    window.addEventListener('blur', cancelNavigation);
+    return () => { window.removeEventListener('blur',cancelNavigation); cancelNavigation(); };
+  }, [activeToolId, brushMode, composition, zoom, activeNailIndex]);
   const heroEvents = useRef(new HeroDesignEventBus());
   const heroRenderer = useRef(new HeroSurfaceRenderingEngine(heroEvents.current));
   const heroEffectRegistry = useRef(null);
@@ -701,7 +710,16 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   };
   const changeZoom = (amount) => setZoom((current) => Math.min(2.5, Math.max(1, Number((current + amount).toFixed(2)))));
   const startPan = (event) => {
-    if (moveMarble && heroDocument.nail.effect.id === 'Marble' && event.button === 0 && event.target.closest?.('[data-testid="stage-nail"]')) {
+    if (brushActive && (event.pointerType === 'touch' || brushMode === 'Pan' || zoom > 1)) {
+      if (event.button !== 0 || deskOwner.current) return;
+      const navigation = { id: event.pointerId, pointerId: event.pointerId, navigation: true, target: event.target,
+        x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
+      deskOwner.current = navigation;
+      drag.current = navigation;
+      event.target.setPointerCapture?.(event.pointerId);
+      return;
+    }
+    if (moveMarble && !brushActive && heroDocument.nail.effect.id === 'Marble' && event.button === 0 && event.target.closest?.('[data-testid="stage-nail"]')) {
       const transform = heroDocument.nail.effect.parameters.marbleTransform || { panX: 0, panY: 0 };
       drag.current = { marble: true, pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: transform.panX || 0, panY: transform.panY || 0 };
       event.currentTarget.setPointerCapture?.(event.pointerId); event.preventDefault(); return;
@@ -742,6 +760,20 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   };
   const movePan = (event) => {
     if (!drag.current || drag.current.pointerId !== event.pointerId) return;
+    if (drag.current.navigation) {
+      const dx = event.clientX - drag.current.x, dy = event.clientY - drag.current.y;
+      if (Math.hypot(dx,dy) < 3 && !drag.current.moved) return;
+      drag.current.moved = true;
+      blockedClicks.current.add(event.pointerId);
+      if (zoom <= 1) return;
+      // Keep the enlarged stage reachable without carrying it indefinitely off the Desk.
+      const stage = event.currentTarget.firstElementChild;
+      const limitX = stage.offsetWidth * (zoom - 1) / 2;
+      const limitY = stage.offsetHeight * (zoom - 1) / 2;
+      const clamp = (value, limit) => Math.max(-limit,Math.min(limit,value));
+      setPan({ x: clamp(drag.current.panX+dx,limitX), y: clamp(drag.current.panY+dy,limitY) });
+      return;
+    }
     if (drag.current.vein) {
       const cursor = drag.current.svg.createSVGPoint(); cursor.x = event.clientX; cursor.y = event.clientY; const point = cursor.matrixTransform(drag.current.inverse);
       if (drag.current.sharedStream && drag.current.sharedGrab && drag.current.kind !== 'width') {
@@ -771,7 +803,10 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
     setPan({ x: drag.current.panX + event.clientX - drag.current.x, y: drag.current.panY + event.clientY - drag.current.y });
   };
   const stopPan = (event) => {
-    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+    if (drag.current?.pointerId === event.pointerId) {
+      if (deskOwner.current === drag.current) deskOwner.current = null;
+      drag.current = null;
+    }
   };
 
   useEffect(() => {
@@ -979,7 +1014,7 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {activeTool.id === 'brush' ? <DetailBrushControls notice={brush.notice} color={brushColor} width={brushWidth} onColor={setBrushColor} onWidth={setBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
+          {activeTool.id === 'brush' ? <DetailBrushControls mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={brushMode === 'Eraser' ? eraseWidth : brushWidth} onColor={setBrushColor} onWidth={brushMode === 'Eraser' ? setEraseWidth : setBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
             <div className="nail-design-studio__active-polish" data-testid="active-polish-card" data-marble-simplified={activeTool.id === 'effects' && activeFinish === 'Marble' || undefined}>
               <div className="nail-design-studio__active-polish-heading"><span>{activeTool.id === 'effects' ? 'Active Effect' : 'Active Polish'}</span>{activeTool.id === 'polish' && <button type="button" className="nail-design-studio__polish-star" aria-label={activePolishSaved ? "Remove polish from Polish Rack" : "Save polish to Polish Rack"} aria-pressed={activePolishSaved} onClick={togglePolishSaved}>{activePolishSaved ? "★" : "☆"}</button>}</div>
               {!(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
@@ -1072,7 +1107,16 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
             <button type="button" className="nail-design-studio__polish-primary nail-design-studio__apply-polish" onClick={applyPolish}>Apply Polish</button><output className="nail-design-studio__polish-notice" aria-live="polite">{polishNotice}</output></>}
           </section> : <p className="nail-design-studio__placeholder-copy">The {activeTool.label} creative tools are scoped for construction in a future studio section.</p>}
         </aside>}
-        <main className="nail-design-studio__desk" aria-label="Nail Desk">
+        <main className="nail-design-studio__desk" aria-label="Nail Desk" data-brush-navigation={brushActive || undefined}
+            onPointerDownCapture={event => {
+              if (!brushActive || !event.target.closest('.nail-design-studio__desk-surface')) return;
+              blockedClicks.current.delete(event.pointerId);
+              if (deskOwner.current && deskOwner.current.id !== event.pointerId) {
+                blockedClicks.current.add(event.pointerId); event.stopPropagation(); event.preventDefault();
+              }
+            }} onClickCapture={event => {
+              if (event.target.closest('.nail-design-studio__desk-surface') && blockedClicks.current.delete(event.nativeEvent.pointerId)) { event.stopPropagation(); event.preventDefault(); }
+            }} onLostPointerCapture={stopPan}>
           <div className="nail-design-studio__desk-toolbar">
             <h2>Nail Desk</h2>
             <div className="nail-design-studio__view-controls" aria-label="Nail Desk view controls">
@@ -1115,10 +1159,10 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
                     <path d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <DetailBrushLayer enabled={activeTool.id === 'brush' && activeNailIndex === index}
-                      strokes={brushStrokes[brushNailId(index)]} color={brushColor} width={brushWidth} path={renderedSurface.path}
+                      strokes={brushStrokes[brushNailId(index)]} color={brushColor} width={brushMode === 'Eraser' ? eraseWidth : brushWidth} mode={brushMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
-                      commit={stroke => dispatchBrush({ type: 'commit', nailId: brushNailId(index),
-                        layer: createStroke(brushNailId(index), stroke, uid('detail-brush')) })}/>
+                      commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
+                        layer: brushMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid('detail-brush')) })}/>
                     {appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${heroDocument.metadata.id}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                   </svg>
                 </button>
