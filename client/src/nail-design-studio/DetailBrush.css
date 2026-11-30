@@ -1,0 +1,2 @@
+.studio-detail-brush { display: grid; gap: 0.75rem; }
+.studio-detail-brush-hit { cursor: crosshair; touch-action: none; }
