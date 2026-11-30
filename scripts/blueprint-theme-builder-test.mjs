@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
 const engineSource = await readFile(new URL('../client/src/blueprintEngine.js', import.meta.url), 'utf8');
 const shopSource = await readFile(new URL('../client/src/NailShop.jsx', import.meta.url), 'utf8');
 const designStudioSource = await readFile(new URL('../client/src/design-studio/DesignStudio.jsx', import.meta.url), 'utf8');
 const proposalsSource = await readFile(new URL('../client/src/Proposals.jsx', import.meta.url), 'utf8');
-const blueprintSource = await readFile(new URL('../client/src/design-studio/blueprint.js', import.meta.url), 'utf8');
+import { SHAPES } from '../client/src/design-studio/blueprint.js';
 const galleryRendererSource = await readFile(new URL('../client/src/BlueprintGalleryRenderer.jsx', import.meta.url), 'utf8');
 
 const engine = await import(`data:text/javascript;charset=utf-8,${encodeURIComponent(engineSource)}`);
@@ -259,8 +260,14 @@ assert(!shopSource.includes('Publish Blueprint') && !shopSource.includes('publis
 assert(!designStudioSource.includes('blueprint-theme-builder-controls'), 'Design Studio unchanged by theme builder');
 assert(!proposalsSource.includes('blueprint-theme-builder-controls'), 'Proposals unchanged by theme builder');
 
-const hero7 = blueprintSource.match(/export const SHAPES = \[(.*?)\]/s)?.[1]?.replace(/['"\s]/g, '').split(',').filter(Boolean);
-assert.deepEqual(hero7, ['Almond', 'Square', 'Coffin', 'Stiletto', 'Oval', 'Round', 'Lipstick'], 'Hero 7 exact');
-assert(!hero7.includes('Duck'), 'Duck hidden from visible shape list');
+assert.deepEqual([...SHAPES].sort(), [
+  'Almond', 'Coffin', 'Duck', 'Lipstick', 'Oval', 'Round', 'Square', 'Stiletto',
+], 'Blueprint supports all eight engine shapes');
+
+execFileSync('npm', [
+  'test', '--prefix', 'client', '--', '--runInBand', '--runTestsByPath',
+  'src/nail-design-studio/NailDesignStudio.test.jsx', 'src/hero-design/heroDesign.test.ts',
+  '--testNamePattern', 'renders every enabled selection|round-trips a hidden Duck',
+], { stdio: 'inherit', env: { ...process.env, CI: 'true' } });
 
 assert(!shopSource.includes('Full Set Composition'), 'Full Set Composition remains absent');

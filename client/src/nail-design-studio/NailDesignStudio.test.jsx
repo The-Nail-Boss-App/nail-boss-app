@@ -666,8 +666,9 @@ describe('new Nail Design Studio command bar', () => {
       Publish: ['Preview', 'Export'],
       Info: ['Nail Blueprint', 'Proposal'],
     };
+    const bar = container.querySelector('[data-testid="nail-design-studio-command-bar"]');
     Object.entries(expected).forEach(([groupName, commands]) => {
-      const group = container.querySelector(`section[aria-label="${groupName}"]`);
+      const group = bar.querySelector(`section[aria-label="${groupName}"]`);
       expect(group.querySelector('h2').textContent).toBe(groupName);
       expect([...group.querySelectorAll('.nail-design-studio__command-button')].map((button) => button.getAttribute('aria-label'))).toEqual(commands);
       group.querySelectorAll('button').forEach((button) => {
@@ -1414,6 +1415,9 @@ describe('adaptive Nail Desk', () => {
     const paths = new Set();
 
     await click(button('Nail Shape'));
+    const shapeMenu = container.querySelector('[role="listbox"][aria-label="Nail Shape options"]');
+    const visibleShapes = Array.from(shapeMenu.querySelectorAll('[role="option"]'), (option) => option.textContent);
+    expect(visibleShapes.sort()).toEqual([...approved].sort());
     expect(button('Duck')).toBeUndefined();
     await click(button('Nail Shape'));
 
