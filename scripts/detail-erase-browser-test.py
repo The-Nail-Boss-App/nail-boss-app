@@ -198,6 +198,189 @@ def trace(page):
               'targets/erase',target_count,'bytes',size,'reopen through capture ms',round(1000*(time.perf_counter()-start)),flush=True)
 
 
+def zoom_ownership(page):
+    key, initial = brush['french_fixture'](page)
+    page.get_by_role('tab', name='Brush', exact=True).click()
+    radio = lambda label: page.get_by_role('radio', name=label, exact=True)
+    radio('Left Hand').check()
+    slots = page.get_by_test_id('nail-slot')
+    slots.nth(2).click()
+    active = slots.nth(2)
+    stage = page.locator('[aria-label="Left Hand nail stage"]')
+    desk = page.get_by_test_id('nail-stage-container')
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    command = lambda label: bar.get_by_role('button', name=label, exact=True)
+    session = page.context.new_cdp_session(page)
+    reset = page.get_by_role('button', name='Fit to View')
+    zoom_in = page.get_by_role('button', name='Zoom in', exact=True)
+    zoom_out = page.get_by_role('button', name='Zoom out', exact=True)
+    marks = active.locator('[data-brush-marks] polyline')
+    page.evaluate("""() => {
+      window.ownership = {};
+      document.addEventListener('pointerdown', e => {
+        window.ownership = {target:e.target, id:e.pointerId, type:e.pointerType, bubbled:false};
+      }, true);
+      document.addEventListener('pointerdown', () => window.ownership.bubbled=true);
+    }""")
+
+    def frame():
+        return stage.evaluate("""async stage => {
+          await new Promise(requestAnimationFrame);
+          await Promise.all(stage.getAnimations().map(a=>a.finished));
+          const m=stage.querySelector('[data-active=true] svg').getScreenCTM();
+          return [parseFloat(stage.style.getPropertyValue('--stage-x')),
+                  parseFloat(stage.style.getPropertyValue('--stage-y')),m.a,m.b,m.c,m.d,m.e,m.f];
+        }""")
+
+    def tip():
+        frame()
+        box = active.locator('[data-hero-lighting-layer="full-surface-depth"]').bounding_box()
+        x,y = round(box['x']+box['width']/2), round(box['y']+box['height']/2)
+        assert active.evaluate('(slot,[x,y])=>slot.contains(document.elementFromPoint(x,y))',[x,y])
+        return x,y
+
+    def event(device, phase, x, y):
+        if device == 'mouse':
+            if phase == 'down':
+                page.mouse.move(x,y)
+                page.mouse.down()
+            elif phase == 'move':
+                page.mouse.move(x,y,steps=2)
+            else:
+                page.mouse.up()
+        elif device == 'pen':
+            session.send('Input.dispatchMouseEvent',dict(type={'down':'mousePressed','move':'mouseMoved','up':'mouseReleased'}[phase],
+                x=x,y=y,pointerType='pen',button='none' if phase=='move' else 'left',buttons=0 if phase=='up' else 1))
+        else:
+            session.send('Input.dispatchTouchEvent',dict(type={'down':'touchStart','move':'touchMove','up':'touchEnd'}[phase],
+                touchPoints=[] if phase=='up' else [dict(x=x,y=y,id=1)]))
+
+    def owner():
+        return page.evaluate("""() => {const o=window.ownership;
+          return [o.type,o.target.hasPointerCapture(o.id),o.bubbled,o.target.matches('.studio-detail-brush-hit')];
+        }""")
+
+    def zoom(level):
+        reset.click()
+        for _ in range((level-100)//25):
+            zoom_in.click()
+        assert page.get_by_label('Zoom level').inner_text()==f'{level}%'
+        frame()
+
+    def art():
+        return desk.locator('[data-design-layer="brush"] mask, [data-brush-marks] polyline').count()
+
+    def pixel(x,y):
+        png=base64.b64encode(page.screenshot(clip=dict(x=x,y=y,width=1,height=1))).decode()
+        return page.evaluate("""async png=>{const img=new Image();img.src='data:image/png;base64,'+png;
+          await img.decode();const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0);
+          return [...ctx.getImageData(0,0,1,1).data].slice(0,3)}""",png)
+
+    # Five-nail view at 1024px needs a stroke wide enough to resolve inside a device pixel.
+    width = page.get_by_role('slider',name='Brush width')
+    width.press('Home')
+    for _ in range(5):
+        width.press('ArrowRight')
+    radio('Eraser').check()
+    page.get_by_role('slider',name='Eraser width').press('End')
+    for level in [125,200,250]:
+        zoom(level)
+        endpoint_errors=[]
+        for device in ['mouse','pen']:
+            for tool in ['Pen','Eraser']:
+                radio(tool).check()
+                x,y=tip()
+                before=frame()
+                if tool=='Pen':
+                    background=pixel(x,y)
+                event(device,'down',x-3,y)
+                assert owner()==[device,True,False,True], owner()
+                event(device,'move',x+3,y)
+                assert frame()==before and owner()[1]
+                event(device,'up',x+3,y)
+                assert frame()==before and not owner()[1], (level,device,tool,before,frame(),owner())
+                assert marks.count()==1 and desk.locator('[data-brush-marks] polyline').count()==1
+                page.mouse.move(x+20,y+12)
+                color=pixel(x,y)
+                if tool=='Pen':
+                    ink_delta=max(abs(a-b) for a,b in zip(color,background))
+                    assert ink_delta>=12, (device,level,color,background)
+                    endpoints=marks.evaluate("""line=>{
+                      const m=line.getScreenCTM(), points=line.points;
+                      const clip=line.closest('[clip-path]').getAttribute('clip-path');
+                      const path=document.getElementById(clip.slice(5,-1)).querySelector('path');
+                      return [points[0],points[points.length-1]].map(p=>{
+                        const q=p.matrixTransform(m);return [q.x,q.y,path.isPointInFill(p)];
+                      });
+                    }""")
+                    assert all(p[2] for p in endpoints)
+                    error=max(abs(a-b) for p,q in zip(endpoints,[[x-3,y],[x+3,y]]) for a,b in zip(p[:2],q))
+                    assert error<.01,(level,device,error)
+                    endpoint_errors.append(error)
+                else:
+                    # On a subpixel-width nail line an antialiased edge can occupy part of the pixel.
+                    residual=max(abs(a-b) for a,b in zip(color,background))
+                    assert residual<=5 and residual<ink_delta/4 and art()==2, (device,level,color,background,ink_delta)
+                    assert marks.locator('..').get_attribute('mask')
+            command('Undo').click()
+            assert art()==1
+            command('Undo').click()
+            assert art()==0 and command('Undo').is_disabled()
+        # Put erasable ink under every navigation start. Undo alone must remove it.
+        radio('Pen').check()
+        x,y=tip()
+        event('mouse','down',x-3,y);event('mouse','move',x+3,y);event('mouse','up',x+3,y)
+        seed=marks.get_attribute('points')
+        deltas=[]
+        for tool,device in [('Pan','mouse'),('Pan','pen'),('Pen','touch'),('Eraser','touch'),('Pan','touch')]:
+            zoom(level)
+            radio(tool).check()
+            x,y=tip()
+            before=frame()
+            event(device,'down',x,y)
+            assert owner()[:3]==[device,True,True],owner()
+            event(device,'move',x+9,y+7)
+            event(device,'up',x+9,y+7)
+            after=frame()
+            delta=[after[i]-before[i] for i in (0,1)]
+            assert delta==[9,7] and not owner()[1],(level,tool,device,delta)
+            assert art()==1 and marks.get_attribute('points')==seed and active.get_attribute('data-active')=='true'
+            deltas.append(delta)
+        command('Undo').click()
+        assert art()==0 and command('Undo').is_disabled()
+        for tool in ['Pen','Eraser','Pan']:
+            for change in ['mode','zoom']:
+                zoom(level)
+                radio('Pen').check()
+                x,y=tip()
+                if tool=='Eraser':
+                    event('mouse','down',x-3,y);event('mouse','move',x+3,y);event('mouse','up',x+3,y)
+                radio(tool).check()
+                count=art()
+                x,y=tip()
+                event('pen','down',x,y)
+                event('pen','move',x+4,y)
+                assert owner()[1] and owner()[2]==(tool=='Pan'), (tool,owner())
+                if change=='mode':
+                    radio('Pen' if tool=='Pan' else 'Pan').focus()
+                    page.keyboard.press('Space')
+                else:
+                    (zoom_out if level==250 else zoom_in).focus()
+                    page.keyboard.press('Enter')
+                assert not owner()[1], (level,tool,change,owner())
+                held=frame()
+                event('pen','move',x+12,y+6)
+                event('pen','up',x+12,y+6)
+                assert frame()==held and art()==count and active.get_attribute('data-active')=='true'
+                if tool=='Eraser':
+                    command('Undo').click()
+                assert command('Undo').is_disabled() and art()==0
+        assert page.evaluate('k=>localStorage[k]',key)==initial
+        reset.click()
+        assert frame()[:2]==[0,0]
+        print(page.viewport_size, level,'ink 4, navigation 5, interruptions 6; max endpoint error',max(endpoint_errors),'pan delta',deltas[0],flush=True)
+
+
 if __name__=='__main__':
     assert os.environ['NODE_ENV']=='test' and os.environ['DATABASE_URL']==''
     path=Path(os.environ['ANITASET_TEST_DB_FILE'])
@@ -212,6 +395,10 @@ if __name__=='__main__':
             page.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
                        else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page.goto(origin)
+            brush['login'](page)
+            zoom_ownership(page)
+            page.evaluate('localStorage.clear()')
+            page.reload()
             brush['login'](page)
             trace(page)
             page.close()
