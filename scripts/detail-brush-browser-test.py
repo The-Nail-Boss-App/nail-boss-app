@@ -1,5 +1,6 @@
 """Run with a local client build path, Playwright and optional CHROMIUM_BIN."""
 import base64
+from math import isclose
 import os
 import sys
 from functools import partial
@@ -29,6 +30,30 @@ def french_fixture(page):
     assert page.locator('[data-design-layer="french-tip"]').count() >= 1
     assert page.get_by_label('French Tip height').input_value() == '32'
     return key, saved
+
+
+def relative_vertices(mark):
+    """Measure every painted vertex against this nail's visible silhouette."""
+    return mark.evaluate("""async mark => {
+      await new Promise(requestAnimationFrame);
+      await Promise.all(mark.closest('[data-testid="nail-stage-container"]').getAnimations({subtree:true}).map(a => a.finished));
+      const svg = mark.ownerSVGElement;
+      const bounds = svg.querySelector('[data-hero-lighting-layer="full-surface-depth"]').getBoundingClientRect();
+      const vertices = Array.from(mark.points, point => {
+        const p = point.matrixTransform(mark.getScreenCTM());
+        return [(p.x-bounds.left)/bounds.width, (p.y-bounds.top)/bounds.height];
+      });
+      return {nail:svg.getAttribute('aria-label'), height:bounds.height, vertices};
+    }""")
+
+
+def assert_anchored(before, after):
+    assert before['nail'] == after['nail'] == 'Hero Nail 8'
+    assert len(before['vertices']) == len(after['vertices'])
+    drift = max(abs(x-y) for a,b in zip(before['vertices'], after['vertices'])
+                for x,y in zip(a,b))
+    assert drift < 0.001, drift
+    return drift
 
 
 def trace(page, viewport):
@@ -82,7 +107,13 @@ def trace(page, viewport):
         +e.getAttribute('stroke-width'),clip];
     }""")
     error = max(abs(a-b) for a,b in zip(measured[:4],[x,y,end,y+6]))
-    assert error < 1 and measured[4:6] == [True,False] and measured[6] > 0
+    assert error < 1 and measured[4:6] == [True,False]
+    # HeroSurface pads each side by max(6 SVG units, 4% of nail width).
+    view_width = mark.evaluate("e=>e.ownerSVGElement.viewBox.baseVal.width")
+    hero_width = min(view_width - 12, view_width / 1.08)
+    assert width.input_value() == '12'
+    assert isclose(measured[6], hero_width * .12, rel_tol=1e-6)
+    original = relative_vertices(mark)
     assert page.locator('[data-brush-marks] polyline').count() == 1
     screenshot = base64.b64encode(page.screenshot()).decode()
     colors = page.evaluate("""async ([png,x,y,end])=>{
@@ -95,11 +126,19 @@ def trace(page, viewport):
       return [[x+2,y],[end,y+6]].map(([a,b])=>Array.from(ctx.getImageData(a,b,1,1).data).slice(0,3));
     }""",[screenshot,x,y,end])
     assert colors[0] == [0,255,0] and colors[1] != colors[0], colors
+    width.press('Home')
+    assert width.input_value() == '1'
+    hit.scroll_into_view_if_needed()
+    box = hit.bounding_box()
+    x, y = round(box['x'] + box['width']/2), round(box['y'] + box['height']/2)
     for kind in ['pointercancel','lostpointercapture']:
         page.mouse.move(x,y)
         page.mouse.down()
         page.mouse.move(x+2,y+2)
         assert slot.locator('[data-brush-preview]').count() == 1
+        fine_width = float(slot.locator('[data-brush-preview] polyline').get_attribute('stroke-width'))
+        assert isclose(fine_width, hero_width * .01, rel_tol=1e-6)
+        assert isclose(measured[6] / fine_width, 12)
         hit.evaluate("""(e,kind)=>{
           if(kind==='pointercancel') e.dispatchEvent(new PointerEvent(kind,{pointerId:1,bubbles:true}));
           else e.releasePointerCapture(1);
@@ -108,15 +147,34 @@ def trace(page, viewport):
         page.mouse.up()
         assert marks.count() == 1 and slot.locator('[data-brush-preview]').count() == 0
     page.get_by_role('button',name='Fit to View').click()
+    assert page.get_by_label('Zoom level').inner_text() == '100%'
+    fitted = relative_vertices(mark)
+    assert isclose(fitted['height']/original['height'], .8, abs_tol=.01)
+    fit_drift = assert_anchored(original, fitted)
+    size_button = page.get_by_role('button', name='Nail Size', exact=True)
+    size_button.click()
+    size = page.get_by_role('slider', name='Nail size')
+    size.press('End')
+    assert size.input_value() == '250'
+    size_button.click()
+    resized = relative_vertices(mark)
+    assert abs(resized['height'] - fitted['height']) > 1
+    size_drift = assert_anchored(original, resized)
     page.get_by_test_id('nail-slot').nth(1).click()
     assert slot.get_attribute('data-active') == 'false' and marks.count() == 1
     page.get_by_role('tab',name='Polish',exact=True).click()
     assert page.locator('.studio-detail-brush-hit').count() == 0
+    page.get_by_label('Finish', exact=True).select_option('Matte')
+    active = page.locator('[data-testid="nail-slot"][data-active="true"]')
+    assert active.locator('[data-material-profile="MatteMaterial"]').count() == 1
     assert page.evaluate('k=>localStorage.getItem(k)',key) == saved
     page.reload()
     login(page)
     assert page.locator('[data-brush-marks] polyline').count() == 0
     assert page.locator('[data-design-layer="french-tip"]').count() >= 1
+    assert page.evaluate('k=>localStorage.getItem(k)',key) == saved
+    print('Hero width',hero_width,'fine preview',fine_width,'fit/size drift',fit_drift,size_drift,
+          'silhouette heights',original['height'],fitted['height'],resized['height'])
     print(viewport, 'endpoint error px',round(error,4),'stroke SVG width',measured[6],'clip',measured[7],'interior/exterior RGB',colors)
 
 
