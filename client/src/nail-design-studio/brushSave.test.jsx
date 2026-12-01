@@ -22,11 +22,11 @@ test('an edit made after the adapter takes its save snapshot stays dirty', async
   try {
     await act(async () => root.render(<NailDesignStudio/>));
     await act(async () => command('Save As').click());
-    await act(async () => command('Save Changes').click());
+    await act(async () => command('Save Design').click());
     await act(async () => command('Save As').click());
     await act(async () => acknowledge());
     await act(async () => jest.advanceTimersByTime(150));
-    expect(command('Save Changes').disabled).toBe(false);
+    expect(command('Save Design').disabled).toBe(false);
     const saved = JSON.parse(localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
     expect(saved.metadata.name).toBe('Untitled Design Copy');
     expect(host.querySelector('.nail-design-studio__design-name').textContent).toBe('Untitled Design Copy Copy');
@@ -85,7 +85,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
     let beforeUndo;
     if (operation.startsWith('redo')) {
       if (!eraseCase) await draw(60);
-      await click(command('Save Changes'));
+      await click(command(stored() ? 'Save Changes' : 'Save Design'));
       await finishTransition();
       beforeUndo = stored();
       await click(command('Undo'));
@@ -98,7 +98,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
       await new Promise(resolve => { release = resolve; });
       return write.call(this, doc);
     });
-    await click(command('Save Changes'));
+    await click(command(stored() ? 'Save Changes' : 'Save Design'));
     expect(command('Saving…').disabled).toBe(true);
     if (operation === 'erase') await draw(50);
     else if (operation === 'commit') await draw(60);
@@ -113,7 +113,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
     expect(command('Save Changes').disabled).toBe(false);
     expect(await studio.current.prepareToLeave()).toBe(false);
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('unsaved'));
-    await click(command('Save Changes'));
+    await click(command(stored() ? 'Save Changes' : 'Save Design'));
     await finishTransition();
     const final = stored();
     expect(final).toEqual({ ...start, layers: final.layers });
@@ -126,7 +126,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
       expect(new Set(final.layers.map(layer => layer.id)).size).toBe(3);
     }
     if (eraseCase && operation !== 'undo erase') expect(final.layers[2].payload).toMatchObject({kind:'anitaset.detail-erase',targets:expect.arrayContaining([final.layers[1].id])});
-    expect(command('Saved').disabled).toBe(true);
+    expect(command('Design Saved').disabled).toBe(true);
     await act(async () => root.render(<NailDesignStudio key="reopen" ref={studio}/>));
     expect(marks()).toEqual(edited);
     expect(await studio.current.prepareToLeave()).toBe(true);

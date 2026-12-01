@@ -827,3 +827,17 @@
 .studio-local-draft button:focus-visible { outline: 2px solid #ffe0ae; outline-offset: 2px; }
 .studio-local-draft--confirm { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 90vw; }
 .studio-local-draft--confirm::backdrop { background: rgb(0 0 0 / 55%); }
+
+.studio-save-notice {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 12;
+  padding: 12px 18px;
+  border: 1px solid #796675;
+  border-radius: 12px;
+  color: #f7eff4;
+  background: #19151c;
+  pointer-events: none;
+}
+.studio-save-notice p { margin: 4px 0 0; }

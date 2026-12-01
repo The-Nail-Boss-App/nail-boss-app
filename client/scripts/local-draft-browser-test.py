@@ -91,6 +91,8 @@ def exercise(context, origin):
     draw([(.3, .51), (.7, .51)])
     tab('Polish')
     page.get_by_label('Finish', exact=True).select_option('Matte')
+    page.get_by_role('radiogroup', name='Apply Polish To').get_by_role('radio', name='Full Set').check()
+    page.get_by_role('button', name='Save polish to Polish Rack').click()
     button('Apply Polish').click()
     tab('Effects')
     page.get_by_label('Effect', exact=True).select_option('Marble')
@@ -101,6 +103,9 @@ def exercise(context, origin):
     width.press('Home')
     opacity.press('Home')
     slots.nth(6).click()
+    page.get_by_label('Effect', exact=True).select_option('Marble')
+    if not width.is_visible():
+        page.get_by_text('Accessible geometry', exact=True).click()
     width.press('End')
     opacity.press('End')
     assert slot.locator('[data-effect-layer="marble"]').count() == 2
@@ -110,7 +115,10 @@ def exercise(context, origin):
     entry.fill(name)
     entry.press('Enter')
     command('Save Changes')
-    bar.get_by_role('button', name='Saved', exact=True).wait_for()
+    bar.get_by_role('button', name='Design Saved', exact=True).wait_for()
+    notice = page.locator('.studio-save-notice')
+    assert list(filter(None, notice.inner_text().splitlines())) == ['Design Updated', 'Your latest changes have been saved.']
+    page.screenshot(path=str(evidence / 'design-updated.png'))
     original = read()
     doc = json.loads(original)
     assert doc['metadata']['activeNailId'] == 'right-index'
@@ -132,6 +140,30 @@ def exercise(context, origin):
         assert slots.first.locator('[data-brush-marks] [mask]').count() == 1
         assert art() == reference
 
+    tab('Polish')
+    recent = page.get_by_test_id('recently-used').inner_text()
+    rack = page.get_by_role('region', name='Polish Rack').inner_text()
+    assert page.get_by_test_id('project-palette').get_by_role('listitem').count()
+    command('New Design')
+
+    def neutral(count):
+        assert slots.count() == count
+        assert slots.locator('[data-hero-base-surface]').count() == count
+        assert slots.locator('[data-design-layer="polish"],[data-design-layer="french-tip"],[data-brush-marks] polyline,[data-brush-marks] [mask],[data-effect-layer]').count() == 0
+        assert slots.locator('[data-nail-shape="almond"]').count() == count
+        assert page.locator('#nail-length').input_value() == '100'
+        assert slot.get_by_test_id('stage-nail').get_attribute('aria-label') == 'Hero Nail 1'
+        assert bar.get_by_role('button', name='Undo').is_disabled()
+        assert bar.get_by_role('button', name='Redo').is_disabled()
+    neutral(1)
+    assert page.get_by_test_id('recently-used').inner_text() == recent
+    assert page.get_by_role('region', name='Polish Rack').inner_text() == rack
+    assert page.get_by_test_id('project-palette').get_by_role('listitem').count() == 0
+    page.screenshot(path=str(evidence / 'neutral-single.png'))
+    page.get_by_label('Workspace View selector', exact=True).select_option('full')
+    neutral(10)
+    page.screenshot(path=str(evidence / 'neutral-full-set.png'))
+    assert read() == original
     command('Open Saved Design')
     dialog.scroll_into_view_if_needed()
     page.screenshot(path=str(evidence / 'saved-card.png'))
@@ -156,6 +188,7 @@ def exercise(context, origin):
 
     # A pre-DS-SAVE01 Marble document has the same two local states but no saved active ID.
     del doc['metadata']['activeNailId']
+    del doc['metadata']['unpaintedNails']
     legacy = json.dumps(doc)
     peer = context.new_page()
     peer.goto(origin + '/anitaset-favicon.png')
@@ -167,11 +200,56 @@ def exercise(context, origin):
     restored()
     assert read() == legacy
     command('Save As')
-    command('Save Changes')
+    command('Save Design')
     assert name in page.get_by_role('alertdialog').inner_text()
     peer_write(original)
-    button('Replace Local Draft').click()
+    page.get_by_role('alertdialog').get_by_role('button', name='Save Design').click()
     assert read() == original and 'changed' in page.get_by_role('alert').inner_text()
+    assert notice.count() == 0
+    page.reload()
+    fixture['login'](page)
+    command('New Design')
+    command('Save Design')
+    prompt = page.get_by_role('alertdialog', name='Save Design?')
+    assert prompt.get_by_text('Would you like to save your current design?', exact=True).count()
+    assert prompt.get_by_text(f'Your previously saved design, “{name},” will no longer be available. Currently, one design can be saved per browser.', exact=True).count()
+    assert prompt.get_by_role('button', name='Cancel').evaluate('e=>e===document.activeElement')
+    page.screenshot(path=str(evidence / 'named-replacement.png'))
+    prompt.get_by_role('button', name='Cancel').click()
+    assert read() == original and notice.count() == 0
+    command('Save Design')
+    page.evaluate("""() => {const write=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){
+        Storage.prototype.setItem=write;throw new DOMException('Fixture quota','QuotaExceededError')}}""")
+    prompt.get_by_role('button', name='Save Design', exact=True).click()
+    assert 'Save failed' in page.get_by_role('alert').inner_text() and read() == original and notice.count() == 0
+    command('Save Design')
+    prompt.get_by_role('button', name='Save Design', exact=True).click()
+    assert list(filter(None, notice.inner_text().splitlines())) == ['Design Saved', 'Your nail design has been successfully saved.']
+    page.screenshot(path=str(evidence / 'design-saved.png'))
+    new_raw = read()
+    new = json.loads(new_raw)
+    assert new['nail']['width'] == new['nail']['length'] == 1
+    assert len(new['metadata']['unpaintedNails']) == 10 and new['layers'] == []
+    assert new['metadata']['activePolishFormulation'] is None
+    page.reload()
+    fixture['login'](page)
+    neutral(1)
+    command('Open Saved Design')
+    dialog.get_by_role('button', name='Untitled Design').click()
+    neutral(1)
+    assert read() == new_raw
+    tab('French Tip')
+    button('+ Add French Tip').click()
+    assert slot.locator('[data-design-layer="french-tip"]').count() == 1
+    tab('Brush')
+    draw([(.5,.4),(.5,.6)])
+    assert slot.locator('[data-brush-marks] polyline').count() == 1 and slot.locator('[data-design-layer="polish"]').count() == 0
+    tab('Polish')
+    button('Apply Polish').click()
+    assert slot.locator('[data-design-layer="polish"]').count() == 1
+    tab('Effects')
+    page.get_by_label('Effect', exact=True).select_option('Marble')
+    assert slot.locator('[data-effect-layer="marble"]').count()
     print('Ten nail identities, Marble paths and nail screenshots matched after Open, discard/Open, reload and legacy reload.')
     print('Right index restored on first render. Original document and targeted mask preserved. Stale replacement blocked.')
 

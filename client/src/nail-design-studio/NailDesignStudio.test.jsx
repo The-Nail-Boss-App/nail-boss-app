@@ -70,7 +70,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(container.querySelectorAll('[data-testid="nail-slot"]')[2].querySelector('[data-effect-layer="marble"] [data-marble-transform]').getAttribute('transform')).toBe(beforeDetach);
     expect(panel.dataset.marbleSetMembers).not.toContain('nail-2');
     expect([...container.querySelectorAll('.nail-design-studio__marble-set button')].some((button) => button.textContent === 'Detach Current Nail')).toBe(false);
-    await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes'));
+    await click([...container.querySelectorAll('button')].find((button) => ['Save Design', 'Save Changes'].includes(button.textContent)));
     const saved = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
     expect(saved.nail.effect.parameters.marbleSetCoordination.setSeed).toBe(seed);
     expect(saved.metadata.marbleSetCoordination.participatingNailIds).not.toContain('nail-2');
@@ -90,7 +90,7 @@ describe('DS-03 Polish Studio repair', () => {
     await click([...panel.querySelectorAll('button')].find((button) => button.textContent === 'Randomize'));
     expect(panel.dataset.marbleSetSeed).not.toBe(firstSeed);
     expect(container.querySelectorAll('[data-testid="nail-slot"]')[1].querySelector('[data-stream-id="primary-0"] [data-vein-component="variable-width-ribbon"]').getAttribute('d')).not.toBe(firstPath);
-    await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes'));
+    await click([...container.querySelectorAll('button')].find((button) => ['Save Design', 'Save Changes'].includes(button.textContent)));
     const saved = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
     expect(saved.metadata.marbleSetCoordination.sharedFlowStreams.length).toBeGreaterThan(0);
     expect(saved.metadata.marbleSetCoordination.sharedFlowStreams.every((stream) => stream.renderStreamId)).toBe(true);
@@ -115,7 +115,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(frame()).toEqual(before);
     await type(container.querySelector('input[aria-label="Selected Vein Opacity"]'), '.63');
     expect(frame()).toEqual(before);
-    await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes'));
+    await click([...container.querySelectorAll('button')].find((button) => ['Save Design', 'Save Changes'].includes(button.textContent)));
     const saved = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
     expect(saved.metadata.marbleSetCoordination.sourceNailId).toBe('nail-1');
     expect(saved.metadata.marbleSetCoordination.participatingNailIds).toContain('nail-0');
@@ -185,7 +185,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(container.querySelector('[data-marble-hit-target="primary-0"]').getAttribute('d')).toBe(finalMovePath);
     await type(container.querySelector('input[aria-label="Selected Vein Opacity"]'), '.66');
     expect(container.querySelector('[data-marble-hit-target="primary-0"]').getAttribute('d')).toBe(finalMovePath);
-    await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes'));
+    await click([...container.querySelectorAll('button')].find((button) => ['Save Design', 'Save Changes'].includes(button.textContent)));
     const savedCoordination = normalizeMarbleSetCoordination(JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero')).metadata.marbleSetCoordination); const savedCurve = savedCoordination.sharedFlowStreams;
     const selectedShared = savedCurve.find(({ sourceStreamId }) => sourceStreamId === 'primary-0');
     expect(selectedShared.deformed).toBe(true); expect(savedCurve.filter(({ id }) => id !== selectedShared.id).every(({ deformed }) => !deformed)).toBe(true);
@@ -526,7 +526,7 @@ describe('DS-03 Polish Studio repair', () => {
     await act(async () => container.querySelectorAll('[data-testid="nail-slot"]')[1].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
     await click([...container.querySelectorAll('button')].find((item) => item.textContent === 'Apply Polish'));
     expect(container.querySelector('[aria-live="polite"]').textContent).toContain('to 1 nail');
-    await click(container.querySelector('button[aria-label="Save Changes"]'));
+    await click(container.querySelector('button[aria-label="Save Design"],button[aria-label="Save Changes"]'));
     const reopened = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero')).metadata;
     expect(reopened.polishFormulations).toHaveLength(10);
     expect(reopened.activePolishFormulation).toMatchObject({ name: 'Blush Royalty', finish: 'Cream' });
@@ -661,7 +661,7 @@ describe('new Nail Design Studio command bar', () => {
 
   it('keeps every command in its approved group with accessible controls', () => {
     const expected = {
-      Design: ['New Design', 'Open Saved Design', 'Saved', 'Save As'],
+      Design: ['New Design', 'Open Saved Design', 'Save Design', 'Save As'],
       Edit: ['Undo', 'Redo'],
       Publish: ['Preview', 'Export'],
       Info: ['Nail Blueprint', 'Proposal'],
@@ -693,7 +693,7 @@ describe('new Nail Design Studio command bar', () => {
     await type(input, 'Summer Chrome Collection');
     await keyDown(input, 'Enter');
     expect(container.querySelector('.nail-design-studio__design-name').textContent).toBe('Summer Chrome Collection');
-    expect(container.querySelector('button[aria-label="Save Changes"]')).toBeTruthy();
+    expect(container.querySelector('button[aria-label="Save Design"],button[aria-label="Save Changes"]')).toBeTruthy();
     expect(container.querySelector('button[aria-label="Undo"]').disabled).toBe(false);
 
     await click(container.querySelector('.nail-design-studio__design-name'));
@@ -708,10 +708,10 @@ describe('new Nail Design Studio command bar', () => {
     expect(container.querySelector('button[aria-label="Undo"]').disabled).toBe(true);
     expect(container.querySelector('button[aria-label="Redo"]').disabled).toBe(true);
     await click(container.querySelector('button[aria-label="Save As"]'));
-    await click(container.querySelector('button[aria-label="Save Changes"]'));
+    await click(container.querySelector('button[aria-label="Save Design"],button[aria-label="Save Changes"]'));
     expect(container.querySelector('button[aria-label="Saving…"]').disabled).toBe(true);
     await act(async () => jest.advanceTimersByTime(150));
-    expect(container.querySelector('button[aria-label="Saved"]').disabled).toBe(true);
+    expect(container.querySelector('button[aria-label="Design Saved"]').disabled).toBe(true);
   });
 
   it('keeps collection and details workflows wired and dismissible', async () => {
@@ -973,7 +973,7 @@ describe('DS-TK01A French Tip integration', () => {
     expect(container.querySelector('[data-marble-hit-target="primary-1"]').getAttribute('d')).toBe(finalLivePath);
     await type(container.querySelector('input[aria-label="Selected Vein Opacity"]'), '.61');
     expect(container.querySelector('[data-marble-hit-target="primary-1"]').getAttribute('d')).toBe(finalLivePath);
-    await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes'));
+    await click([...container.querySelectorAll('button')].find((button) => ['Save Design', 'Save Changes'].includes(button.textContent)));
     const saved = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
     expect(createMarbleVeinModel(saved.nail.effect, 'nail-desk-hero:nail-0').find(({ id }) => id === 'primary-1').path).toBe(finalLivePath);
     const width = container.querySelector('[data-marble-width-handle="start"] rect');
@@ -1154,6 +1154,7 @@ describe('DS-TK01A French Tip integration', () => {
   });
 
   it('offers material and geometry separately without changing the base nail material', async () => {
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Apply Polish'));
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'French Tip'));
     await click([...container.querySelectorAll('button')].find((button) => button.textContent === '+ Add French Tip'));
     const controls = container.querySelector('[data-testid="french-tip-controls"]');
@@ -1211,7 +1212,7 @@ describe('adaptive Nail Desk', () => {
     const color = container.querySelector('input[aria-label="Base Color picker"]');
     await act(async () => { color.value = '#123456'; color.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('Solid');
-    expect(container.querySelector('button[aria-label="Save Changes"]')).toBeTruthy();
+    expect(container.querySelector('button[aria-label="Save Design"],button[aria-label="Save Changes"]')).toBeTruthy();
 
     const viscosity = container.querySelector('input[aria-label="Viscosity"]');
     expect(viscosity.disabled).toBe(false);
@@ -1430,7 +1431,7 @@ describe('adaptive Nail Desk', () => {
       expect(nail.dataset.heroRenderer).toBe('Hero Surface Rendering Engine');
       expect(nail.getAttribute('viewBox').split(' ').map(Number)).toHaveLength(4);
       expect(nail.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
-      paths.add(nail.querySelector('[data-design-layer="polish"]').getAttribute('d'));
+      paths.add(nail.querySelector('[data-hero-base-surface]').getAttribute('d'));
     }
 
     expect(paths.size).toBe(approved.length);
@@ -1440,7 +1441,8 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('[data-testid="stage-nail"]')).toHaveLength(1);
     expect(container.querySelector('[data-testid="stage-nail"]').getAttribute('aria-label')).toBe('Hero Nail 1');
     expect(container.querySelector('[data-design-layer-parent="true"]')).toBeTruthy();
-    expect(container.querySelector('[data-design-layer="polish"]')).toBeTruthy();
+    expect(container.querySelector('[data-hero-base-surface]')).toBeTruthy();
+    expect(container.querySelector('[data-design-layer="polish"]')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
   });
 

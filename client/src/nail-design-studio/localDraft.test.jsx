@@ -1,11 +1,12 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
 import NailDesignStudio from './NailDesignStudio';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const key = 'anitaset.hero-design.v1:nail-desk-hero';
 let host, root;
-const button = name => Array.from(host.querySelectorAll('button')).find(el => (el.getAttribute('aria-label') || el.textContent) === name);
+const button = name => Array.from((host.querySelector('[role=alertdialog]') || host).querySelectorAll('button')).find(el => (el.getAttribute('aria-label') || el.textContent) === name);
 const click = name => act(async () => {
   const target = button(name);
   expect(target.disabled).toBe(false);
@@ -27,7 +28,7 @@ afterEach(() => {
 async function saveFirst() {
   await mount();
   await click('Save As');
-  await click('Save Changes');
+  await click('Save Design');
   expect(button('Open Saved Design').disabled).toBe(true);
   await act(async () => jest.advanceTimersByTime(150));
   return localStorage.getItem(key);
@@ -40,7 +41,7 @@ test.each(['empty', 'malformed', 'unavailable'])('reports %s local storage witho
   await mount();
   await click('Open Saved Design');
   const dialog = host.querySelector('[role=dialog]');
-  expect(dialog.textContent).toMatch({ empty: /No local draft/, malformed: /unreadable/, unavailable: /unavailable/ }[state]);
+  expect(dialog.textContent).toMatch({ empty: /No design has been saved/, malformed: /unreadable/, unavailable: /unavailable/ }[state]);
   expect(write).not.toHaveBeenCalled();
 });
 
@@ -49,16 +50,16 @@ test('New leaves the saved slot intact and confirms a named replacement; failed 
   await click('New Design');
   expect(localStorage.getItem(key)).toBe(original);
   await click('Save As');
-  await click('Save Changes');
+  await click('Save Design');
   expect(host.querySelector('[role=alertdialog]').textContent).toContain(JSON.parse(original).metadata.name);
   const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('quota'); });
-  await click('Replace Local Draft');
+  await click('Save Design');
   expect(localStorage.getItem(key)).toBe(original);
-  expect(button('Save Changes').disabled).toBe(false);
+  expect(button('Save Design').disabled).toBe(false);
   expect(host.querySelector('[role=alert]').textContent).toMatch(/Save failed/);
   write.mockRestore();
-  await click('Save Changes');
-  await click('Replace Local Draft');
+  await click('Save Design');
+  await click('Save Design');
   expect(button('Saving…')).toBeTruthy();
 });
 
@@ -82,4 +83,36 @@ test('an external change blocks ordinary save and also invalidates a pending dis
   await click('Discard and Open');
   expect(button('Rename current design: Edited')).toBeTruthy();
   expect(localStorage.getItem(key)).toBe(original);
+});
+
+test('a confirmed replacement acknowledged during a newer edit becomes an ordinary update', async () => {
+  const original = await saveFirst();
+  await click('New Design');
+  await click('Save Design');
+  expect(document.activeElement).toBe(button('Cancel'));
+  const write = HeroLocalStoragePersistenceAdapter.prototype.save;
+  let acknowledge;
+  jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save').mockImplementationOnce(async function (doc) {
+    await new Promise(resolve => { acknowledge = resolve; });
+    return write.call(this, doc);
+  });
+  await click('Save Design');
+  expect(localStorage.getItem(key)).toBe(original);
+  await click('Rename current design: Untitled Design');
+  const input = host.querySelector('[aria-label="Rename design"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Fictional Late Edit');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => input.blur());
+  await act(async () => acknowledge());
+  await act(async () => jest.advanceTimersByTime(150));
+  expect(host.querySelector('.studio-save-notice strong').textContent).toBe('Design Saved');
+  expect(JSON.parse(localStorage.getItem(key)).metadata.name).toBe('Untitled Design');
+  await click('Save Changes');
+  expect(host.querySelector('[role=alertdialog]')).toBeNull();
+  expect(host.querySelector('.studio-save-notice p').textContent).toBe('Your latest changes have been saved.');
+  expect(JSON.parse(localStorage.getItem(key)).metadata.name).toBe('Fictional Late Edit');
+  await act(async () => jest.advanceTimersByTime(4000));
+  expect(host.querySelector('.studio-save-notice')).toBeNull();
 });

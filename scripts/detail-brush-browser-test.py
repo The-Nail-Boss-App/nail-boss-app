@@ -21,7 +21,7 @@ def french_fixture(page):
     tab = page.get_by_role('tab', name='French Tip', exact=True)
     tab.click()
     page.get_by_role('button', name='+ Add French Tip', exact=True).click()
-    page.get_by_test_id('nail-design-studio-command-bar').get_by_role('button', name='Save Changes').click()
+    page.get_by_test_id('nail-design-studio-command-bar').get_by_role('button', name='Save Design').click()
     key = 'anitaset.hero-design.v1:nail-desk-hero'
     page.wait_for_function('k => JSON.parse(localStorage.getItem(k))?.metadata.frenchTips[0]', arg=key)
     saved = page.evaluate('k => localStorage.getItem(k)', key)
@@ -89,7 +89,7 @@ def trace(page, viewport):
             target.evaluate('e=>e.releasePointerCapture(1)')
         page.mouse.move(x+3,y+3)
         page.mouse.up()
-        assert bar.get_by_role('button',name='Saved',exact=True).is_disabled()
+        assert bar.get_by_role('button',name='Design Saved',exact=True).is_disabled()
         assert bar.get_by_role('button',name='Undo',exact=True).is_disabled()
     page.get_by_label('Brush color HEX').fill('#00FF00')
     width = page.get_by_role('slider', name='Brush width')
@@ -250,7 +250,7 @@ def trace(page, viewport):
     command('Undo').click()
     assert command('Save Changes').is_enabled()
     command('Redo').click()
-    assert command('Saved').is_disabled()
+    assert command('Design Saved').is_disabled()
     draw()
     page.once('dialog',lambda dialog:dialog.dismiss())
     command('New Design').click()
@@ -283,7 +283,7 @@ def trace(page, viewport):
     assert active_mark.count() == 0
     draw()
     command('Save Changes').click()
-    command('Saved').wait_for()
+    command('Design Saved').wait_for()
     brush_only = read()
     assert {k:v for k,v in brush_only.items() if k!='layers'} == {k:v for k,v in snapshot.items() if k!='layers'}
     assert brush_only['layers'][:-1] == snapshot['layers']

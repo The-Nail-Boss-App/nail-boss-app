@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useReducer
 import {
   applyHeroEffectToSurface, applyHeroLightingToEffect, createHeroDesignDocument, createHeroSurfaceInput, HeroDesignEventBus,
   HeroEngineRegistry, HeroLocalStoragePersistenceAdapter, HeroSurfaceRenderingEngine, createMarbleVeinModel, deformMarbleControlPoints, nearestMarbleCenterlinePoint, marbleWidthBoundsForClass, CUSTOM_MARBLE_STREAM_LIMITS, marbleRibbonBounds, marbleRibbonParticleBounds, marbleRibbonPath, initialHeroDesignState,
-  validateHeroDesignDocument, heroDesignReducer, registerHeroEffectEngine, registerHeroLightingEngine, updateHeroEffect, updateHeroShape,
+  HERO_MATERIAL_LIBRARY, validateHeroDesignDocument, heroDesignReducer, registerHeroEffectEngine, registerHeroLightingEngine, updateHeroEffect, updateHeroShape,
 } from '../hero-design/index.ts';
 import { USER_FACING_NAIL_SHAPES } from '../config/features';
 import PolishBottle from '../design-studio/PolishBottle';
@@ -265,8 +265,8 @@ export const stageLightingOpacity = (finish, shine, role, opacity) => {
 };
 
 const draftKey = 'anitaset.hero-design.v1:nail-desk-hero';
-const changedNotice = 'The local draft changed. Open Saved Design to review the latest version.';
-const invalidNotice = 'The saved design is unreadable. Its data has been preserved.';
+const changedNotice = 'The saved design changed. Open Saved Design to review the latest version.';
+const invalidNotice = 'The saved design is unreadable. Your work is still here.';
 const unavailableNotice = 'Browser storage is unavailable. Try again when access is restored.';
 
 function readDraft() {
@@ -300,7 +300,11 @@ function readDraft() {
 }
 
 function blankDocument() {
-  return createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Untitled Design', shapeId: 'Almond', maskId: 'almond-mask' });
+  const document = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Untitled Design', shapeId: 'Almond', maskId: 'almond-mask' });
+  const material = HERO_MATERIAL_LIBRARY.find(item => item.id === document.nail.material.id);
+  document.nail.effect.parameters.baseColor = material.baseTint;
+  document.metadata.unpaintedNails = Array.from({ length: 10 }, (_, index) => brushNailId(index));
+  return document;
 }
 
 export function initialNailDeskHeroState() {
@@ -315,10 +319,12 @@ function DraftConfirmation({ action, name, onCancel, onConfirm }) {
     else dialog.current.open = true;
     dialog.current.querySelector('button').focus();
   }, []);
-  return <dialog ref={dialog} role="alertdialog" aria-label="Protect design" onCancel={onCancel} className="studio-local-draft studio-local-draft--confirm">
-    <p>{action === 'open' ? 'Discard unsaved edits and open the local draft?' : `Replace the one local draft “${name}”?`}</p>
-    <button type="button" onClick={onCancel}>Keep Editing</button>
-    <button type="button" onClick={onConfirm}>{action === 'open' ? 'Discard and Open' : 'Replace Local Draft'}</button>
+  return <dialog ref={dialog} role="alertdialog" aria-label={action === 'open' ? 'Unsaved Changes' : 'Save Design?'} onCancel={onCancel} className="studio-local-draft studio-local-draft--confirm">
+    <strong>{action === 'open' ? 'Unsaved Changes' : 'Save Design?'}</strong>
+    <p>{action === 'open' ? 'Discard your unsaved changes and open the saved design?' : 'Would you like to save your current design?'}</p>
+    {action === 'replace' && <p>Your previously saved design, “{name},” will no longer be available. Currently, one design can be saved per browser.</p>}
+    <button type="button" onClick={onCancel}>{action === 'open' ? 'Keep Editing' : 'Cancel'}</button>
+    <button type="button" onClick={onConfirm}>{action === 'open' ? 'Discard and Open' : 'Save Design'}</button>
   </dialog>;
 }
 
@@ -329,7 +335,14 @@ function CommandIcon({ name }) {
 const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, ref) {
   const lastSavedDocument = useRef(draft.source);
   const expectedRaw = useRef(draft.raw);
-  const replacement = useRef(false);
+  // Save As creates a new save intent even if an earlier write is awaiting acknowledgement.
+  const intent = useRef(draft.source ? null : {});
+  const [success, setSuccess] = useState(null);
+  useEffect(() => {
+    if (!success) return undefined;
+    const timer = window.setTimeout(() => setSuccess(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [success]);
   const [confirmation, setConfirmation] = useState(null);
   const [listed, setListed] = useState(null);
   const [heroState, setHeroState] = useState(() => heroDesignReducer(initialHeroDesignState, {
@@ -344,12 +357,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (value) editVersion.current++;
     setOtherDirty(value);
   }
-  const [saveStatus, setSaveState] = useState('Saved');
+  const [unpainted, setUnpainted] = useState(() => Array.isArray(metadata.unpaintedNails) ? metadata.unpaintedNails : []);
   const [nameHistory, setHistory] = useState([]);
   const [nameFuture, setFuture] = useState([]);
-  const [savedPolishes, setSavedPolishes] = useState(loadPolishRack);
+  const [savedPolishes, setSavedPolishes] = useState(() => draft.preferences?.savedPolishes || loadPolishRack());
   const [projectPalette, setProjectPalette] = useState([]);
-  const [recentPolishes, setRecentPolishes] = useState([]);
+  const [recentPolishes, setRecentPolishes] = useState(draft.preferences?.recentPolishes || []);
   const [polishName, setPolishName] = useState(() => initialPolish?.name || 'Blush Royalty');
   const [selectedFinish, setSelectedFinish] = useState(() => ['ColorBlock', 'NegativeSpace'].includes(heroState.document.nail.effect.id) ? heroState.document.nail.effect.id : normalizePolishForFinish(initialPolish || {}, initialPolish?.finish || interfaceFinish(heroState.document.nail.effect.id)).finish);
   const [finishFormulation, setFinishFormulation] = useState(() => normalizePolishForFinish(initialPolish || {}, initialPolish?.finish || 'Cream'));
@@ -410,13 +423,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const future = brushActive ? brush.future[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(draft.error || '');
-  const saveState = saving ? 'Saving…' : dirty ? 'Save Changes' : saveStatus === 'Save' ? 'Save' : 'Saved';
+  const saveState = saving ? 'Saving…' : intent.current ? 'Save Design' : dirty ? 'Save Changes' : 'Design Saved';
+  const canSave = !saving && (dirty || Boolean(intent.current));
   const [nailShapeOpen, setNailShapeOpen] = useState(false);
   const [nailSizeOpen, setNailSizeOpen] = useState(false);
-  const [surface, setSurface] = useState(WORKSPACE_SURFACES[0].id);
-  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
-  const [focusMode, setFocusMode] = useState(false);
+  const [surface, setSurface] = useState(draft.preferences?.surface ?? WORKSPACE_SURFACES[0].id);
+  const [leftPanelOpen, setLeftPanelOpen] = useState(draft.preferences?.leftPanelOpen ?? true);
+  const [rightPanelOpen, setRightPanelOpen] = useState(draft.preferences?.rightPanelOpen ?? true);
+  const [focusMode, setFocusMode] = useState(draft.preferences?.focusMode ?? false);
   const cancelingRename = useRef(false);
   const toolRefs = useRef([]);
   const drag = useRef(null);
@@ -445,6 +459,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
   const activeTool = TOOL_CATEGORIES.find((tool) => tool.id === activeToolId) || TOOL_CATEGORIES[0];
   const activeComposition = COMPOSITIONS.find((item) => item.id === composition) || COMPOSITIONS[0];
+  const isBare = index => unpainted.includes(brushNailId(index)) && !nailPolishes[index];
   const visibleNails = Array.from({ length: activeComposition.nails }, (_, position) => ({
     index: composition === 'right' ? position + 5 : position,
     handClass: composition === 'right' || position >= 5 ? 'right' : 'left',
@@ -464,7 +479,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const surfaceEffect = applyHeroEffectToSurface(surfaceDocument, renderedSurface, heroEffectEngine);
     return applyHeroLightingToEffect(surfaceDocument, surfaceEffect, heroLightingEngine);
   }, [heroDocument, appliedEffect, renderedSurface, heroEffectEngine, heroLightingEngine]);
-  const activePolishColor = heroDocument.nail.effect.id === 'NegativeSpace' ? finishFormulation.colorHex : heroDocument.nail.effect.parameters[baseColorKey(heroDocument.nail.effect.id)];
+  const activePolishColor = heroDocument.nail.effect.id === 'Solid' && unpainted.includes(currentNail)
+    ? nailPolishes[activeNailIndex]?.colorHex || finishFormulation.colorHex
+    : heroDocument.nail.effect.id === 'NegativeSpace' ? finishFormulation.colorHex : heroDocument.nail.effect.parameters[baseColorKey(heroDocument.nail.effect.id)];
   const activeFinish = selectedFinish;
   const activeFormulation = ['ColorBlock', 'NegativeSpace'].includes(activeFinish) ? finishFormulation : normalizePolishForFinish({ ...finishFormulation, ...heroDocument.nail.effect.parameters, name: polishName, colorHex: activePolishColor }, activeFinish);
   const activePolishSaved = savedPolishes.some((item) => (item.signature || polishSignature(item)) === polishSignature(activeFormulation));
@@ -494,11 +511,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setNailShapeOpen(false);
   };
 
+  const beginPaint = () => setUnpainted(ids => ids.includes(currentNail) ? ids.filter(id => id !== currentNail) : ids);
+  const changePaint = updater => { beginPaint(); changeHero(updater); };
   const changeHero = (updater) => {
     heroEffectEngine.invalidate();
     setHeroState((current) => updater(current));
     setDirty(true);
-    setSaveState('Save Changes');
   };
   const rememberPolish = (polish, usedInProject = false) => {
     const snapshot = { ...polish, signature: polishSignature(polish) };
@@ -508,27 +526,27 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const changeFinish = (finish, nextColor, rememberSelection = true) => {
     if (finish === 'ColorBlock') {
       setSelectedFinish('ColorBlock');
-      changeHero((current) => updateHeroEffect(current, colorBlockEffect({ primaryColor: nextColor || activePolishColor }), heroEvents.current));
+      changePaint((current) => updateHeroEffect(current, colorBlockEffect({ primaryColor: nextColor || activePolishColor }), heroEvents.current));
       return;
     }
     if (finish === 'NegativeSpace') {
       setSelectedFinish('NegativeSpace');
-      changeHero((current) => updateHeroEffect(current, negativeSpaceEffect(), heroEvents.current));
+      changePaint((current) => updateHeroEffect(current, negativeSpaceEffect(), heroEvents.current));
       return;
     }
     const normalized = normalizePolishForFinish({ ...activeFormulation, colorHex: nextColor || activePolishColor }, finish);
     setSelectedFinish(normalized.finish);
     setFinishFormulation(normalized);
     if (rememberSelection) rememberPolish(normalized);
-    changeHero((current) => updateHeroEffect(current, heroEffectForPolish(normalized), heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, heroEffectForPolish(normalized), heroEvents.current));
   };
   const changeFinishParameter = (key, value) => {
     if (activeFinish === 'ColorBlock') {
-      changeHero((current) => updateHeroEffect(current, colorBlockEffect({ ...current.document.nail.effect.parameters, [key]: value }), heroEvents.current));
+      changePaint((current) => updateHeroEffect(current, colorBlockEffect({ ...current.document.nail.effect.parameters, [key]: value }), heroEvents.current));
       return;
     }
     if (activeFinish === 'NegativeSpace') {
-      changeHero((current) => updateHeroEffect(current, negativeSpaceEffect({ ...current.document.nail.effect.parameters, [key]: value }), heroEvents.current));
+      changePaint((current) => updateHeroEffect(current, negativeSpaceEffect({ ...current.document.nail.effect.parameters, [key]: value }), heroEvents.current));
       return;
     }
     // Marble geometry is authored document state. Do not round-trip a pointer
@@ -539,14 +557,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (activeFinish === 'Marble' && heroDocument.nail.effect.id === 'Marble') {
       const preview = normalizePolishForFinish({ ...activeFormulation, ...heroDocument.nail.effect.parameters, [key]: value }, activeFinish);
       setFinishFormulation(preview);
-      changeHero((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters: { ...current.document.nail.effect.parameters, [key]: value } }, heroEvents.current));
+      changePaint((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters: { ...current.document.nail.effect.parameters, [key]: value } }, heroEvents.current));
       return;
     }
     const next = normalizePolishForFinish({ ...activeFormulation, [key]: value, ...(['baseColor', 'colorA'].includes(key) ? { colorHex: value } : {}) }, activeFinish);
     setFinishFormulation(next);
     if (activeTool.id === 'polish' && ['baseColor', 'colorA'].includes(key)) rememberPolish(next);
     const hero = heroEffectForPolish(next);
-    changeHero((current) => updateHeroEffect(current, hero, heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, hero, heroEvents.current));
   };
   const changeColorBlockDraft = (key, rawValue) => {
     const value = rawValue.toUpperCase();
@@ -571,7 +589,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const randomizeMarble = () => {
     const overrides = Object.fromEntries(Object.entries(heroDocument.nail.effect.parameters.streamOverrides || {}).map(([id, override]) => [id, id.startsWith('custom-') ? override : Object.fromEntries(Object.entries(override).filter(([key]) => !['geometryOverride', 'widthProfile'].includes(key))) ]));
     const parameters = { ...heroDocument.nail.effect.parameters, marbleSeed: `marble-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, streamOverrides: overrides };
-    changeHero((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters }, heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters }, heroEvents.current));
   };
   const selectMarbleStream = (id, streamColor) => { setSelectedMarbleStream(id); setMarbleHexDraft(streamColor); };
   const resetSelectedVein = () => {
@@ -597,19 +615,24 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const deleteMarbleVein = () => {
     if (!selectedStream || !window.confirm('Delete this vein?')) return;
     const deletedId = selectedStream.id; const fallback = marbleStreams.find((stream) => stream.id !== deletedId);
-    if (selectedStream.custom) { const customStreams = { ...(heroDocument.nail.effect.parameters.customStreams || {}) }; delete customStreams[selectedStream.id]; const overrides = { ...(heroDocument.nail.effect.parameters.streamOverrides || {}) }; delete overrides[selectedStream.id]; const parameters = { ...heroDocument.nail.effect.parameters, customStreams, streamOverrides: overrides }; changeHero((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters }, heroEvents.current)); }
+    if (selectedStream.custom) { const customStreams = { ...(heroDocument.nail.effect.parameters.customStreams || {}) }; delete customStreams[selectedStream.id]; const overrides = { ...(heroDocument.nail.effect.parameters.streamOverrides || {}) }; delete overrides[selectedStream.id]; const parameters = { ...heroDocument.nail.effect.parameters, customStreams, streamOverrides: overrides }; changePaint((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters }, heroEvents.current)); }
     else changeFinishParameter('deletedStreamIds', [...new Set([...(heroDocument.nail.effect.parameters.deletedStreamIds || []), selectedStream.id])]);
     setSelectedMarbleStream(fallback?.id || null); if (fallback) setMarbleHexDraft(fallback.color);
   };
   const resetMarble = () => {
     const next = { ...heroDocument.nail.effect.parameters, marbleTransform: { panX: 0, panY: 0, scale: 1, rotation: 0 }, streamOverrides: {}, customStreams: {}, deletedStreamIds: [] };
-    changeHero((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters: next }, heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters: next }, heroEvents.current));
   };
   // Multi-selection is an explicit targeting gesture. Otherwise coordination
   // safely uses the eligible Marble nails in the full-set workspace.
   const marbleTargetIds = () => (selectedNails.length > 1 ? selectedNails : Array.from({ length: 10 }, (_, index) => index)).map((index) => `nail-${index}`);
+  const revealMarbleMembers = coordination => {
+    const members = coordination.participatingNailIds.map(id => brushNailId(Number(id.slice(5))));
+    setUnpainted(ids => ids.filter(id => !members.includes(id)));
+  };
   const updateMarbleSet = (coordination) => {
     const normalized = normalizeMarbleSetCoordination(coordination);
+    revealMarbleMembers(normalized);
     setMarbleSetCoordination(normalized);
     changeFinishParameter('marbleSetCoordination', normalized);
   };
@@ -622,8 +645,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const normalized = normalizeMarbleSetCoordination({ ...preliminary, sharedFlowStreams: preliminary.mode === 'flow' ? deriveSharedFlowStreams(preliminary, resolvedSourceStreams) : [] });
     const localParameters = { ...handoff.materializedEffect.parameters, marbleSetCoordination: undefined };
     setMarbleNailStates((states) => ({ ...states, [sourceNailId]: localParameters }));
+    revealMarbleMembers(normalized);
     setMarbleSetCoordination(normalized);
-    changeHero((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters: { ...localParameters, marbleSetCoordination: normalized } }, heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, { ...current.document.nail.effect, parameters: { ...localParameters, marbleSetCoordination: normalized } }, heroEvents.current));
   };
   const randomizeMarbleSet = () => {
     const current = normalizeMarbleSetCoordination(heroDocument.nail.effect.parameters.marbleSetCoordination); const setSeed = createMarbleSetSeed(Date.now());
@@ -660,7 +684,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const nextSet = normalizeMarbleSetCoordination({ ...marbleSetCoordination, participatingNailIds: marbleSetCoordination.participatingNailIds.filter((id) => id !== nailId) });
     setMarbleNailStates((states) => ({ ...states, [nailId]: detached.parameters }));
     setMarbleSetCoordination(nextSet);
-    changeHero((current) => updateHeroEffect(current, { ...detached, parameters: { ...detached.parameters, marbleSetCoordination: nextSet } }, heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, { ...detached, parameters: { ...detached.parameters, marbleSetCoordination: nextSet } }, heroEvents.current));
   };
   const resetMarbleSet = () => {
     const frozen = { ...marbleNailStates };
@@ -700,7 +724,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setSelectedFinish(normalized.finish);
     setFinishFormulation(normalized);
     rememberPolish(normalized);
-    changeHero((current) => updateHeroEffect(current, heroEffectForPolish(normalized), heroEvents.current));
+    changePaint((current) => updateHeroEffect(current, heroEffectForPolish(normalized), heroEvents.current));
   };
   const togglePolishSaved = () => {
     const now = new Date().toISOString();
@@ -720,19 +744,19 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     rememberPolish(activeFormulation, true);
     setPolishPast((items) => [...items, nailPolishes]); setPolishFuture([]);
     setNailPolishes((current) => current.map((value, index) => targets.includes(index) ? { ...activeFormulation } : value));
-    setDirty(true); setSaveState('Save Changes'); setPolishNotice(`Applied ${polishDisplayHex(activeFormulation)} to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
+    setDirty(true); setPolishNotice(`Applied ${polishDisplayHex(activeFormulation)} to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
   };
 
   const changeActiveFrenchTip = (tip) => {
     setFrenchTips((current) => current.map((value, index) => index === activeNailIndex ? tip : value));
-    setDirty(true); setSaveState('Save Changes');
+    setDirty(true);
   };
   const applyFrenchTip = () => {
     const source = frenchTips[activeNailIndex];
     const targets = applicationScope === 'current' ? [activeNailIndex] : applicationScope === 'selected' ? selectedNails : applicationScope === 'left' ? [0,1,2,3,4] : applicationScope === 'right' ? [5,6,7,8,9] : [0,1,2,3,4,5,6,7,8,9];
     if (!targets.length) { setFrenchTipNotice('Select at least one nail before applying.'); return; }
     setFrenchTips((current) => current.map((value, index) => targets.includes(index) ? source : value));
-    setDirty(true); setSaveState('Save Changes'); setFrenchTipNotice(`Applied French Tip to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
+    setDirty(true); setFrenchTipNotice(`Applied French Tip to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
   };
 
   const selectActiveNail = (index) => {
@@ -894,20 +918,22 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setFuture([]);
     setDesignName(nextName);
     setDirty(true);
-    setSaveState('Save Changes');
   };
+  const preferences = { recentPolishes, savedPolishes, surface, leftPanelOpen, rightPanelOpen, focusMode };
   const newDesign = () => {
+    setSuccess(null);
     if (dirty && !window.confirm('Start a new design and discard unsaved changes?')) return;
-    replacement.current = true;
-    lastSavedDocument.current = null;
-    dispatchBrush({ type: 'new' });
-    editVersion.current++;
-    setSaveError('');
-    setDesignName('Untitled Design'); setHistory([]); setFuture([]); setDirty(false); setSaveState('Save');
+    onOpen({ raw: expectedRaw.current, document: blankDocument(), preferences });
   };
-  const duplicateDesign = () => { replacement.current = true; applyName(`${designName || 'Untitled Design'} Copy`.slice(0, 64)); };
+  const duplicateDesign = () => {
+    intent.current = {};
+    setSuccess(null);
+    setSaveError('');
+    applyName(`${designName || 'Untitled Design'} Copy`.slice(0, 64));
+  };
   const showDraft = () => {
     if (saving) return;
+    setSuccess(null);
     setListed(readDraft());
     setConfirmation(null);
     setSavedDesignsOpen(true);
@@ -921,17 +947,19 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       return;
     }
     if (dirty && !confirmed) setConfirmation({ action: 'open' });
-    else onOpen(latest);
+    else onOpen({ ...latest, preferences });
   };
   const saveDesign = async (confirmed = false) => {
-    if (!dirty || saveState === 'Saving…') return;
+    if (!canSave) return;
+    setSuccess(null);
+    const savingIntent = intent.current;
     const latest = readDraft();
     if (latest.error || latest.raw !== (expectedRaw.current ?? null)) {
       setConfirmation(null);
       setSaveError(latest.error || changedNotice);
       return;
     }
-    if (replacement.current && latest.source && confirmed !== true) {
+    if (savingIntent && latest.source && confirmed !== true) {
       setConfirmation({ action: 'replace', name: latest.source.metadata.name });
       return;
     }
@@ -947,16 +975,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       const previous = lastSavedDocument.current;
       const document = !otherDirty && previous ? { ...previous, layers } : {
         ...heroDocument, layers, nail: { ...heroDocument.nail, effect: documentEffect },
-        metadata: { ...heroDocument.metadata, ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes,
-          activePolishFormulation: activeFormulation, frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates },
+        metadata: { ...heroDocument.metadata, ...(metadata.unpaintedNails ? { unpaintedNails: unpainted } : {}), ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes,
+          activePolishFormulation: isBare(activeNailIndex) ? null : activeFormulation, frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates },
       };
       const adapter = new HeroLocalStoragePersistenceAdapter(window.localStorage);
       lastSavedDocument.current = await adapter.save(document);
       expectedRaw.current = JSON.stringify(lastSavedDocument.current);
-      if (editVersion.current === version) replacement.current = false;
+      if (intent.current === savingIntent) intent.current = null;
       dispatchBrush({ type: 'saved', snapshot: layers });
       if (editVersion.current === version) setOtherDirty(false);
-      setSaveState('Saved');
+      setSuccess({ first: Boolean(savingIntent) });
       window.setTimeout(() => setSaving(false), 150);
     } catch {
       setSaveError('Save failed. Your edits are still here. Try saving again.');
@@ -972,7 +1000,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (!history.length) return;
     const previous = history[history.length - 1];
     setHistory((items) => items.slice(0, -1)); setFuture((items) => [designName, ...items]);
-    setDesignName(previous); setDirty(true); setSaveState('Save Changes');
+    setDesignName(previous); setDirty(true);
   };
   const redo = () => {
     if (brushActive) { dispatchBrush({ type: 'redo', nailId: currentNail }); return; }
@@ -983,7 +1011,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (!future.length) return;
     const next = future[0];
     setFuture((items) => items.slice(1)); setHistory((items) => [...items, designName]);
-    setDesignName(next); setDirty(true); setSaveState('Save Changes');
+    setDesignName(next); setDirty(true);
   };
   const beginRename = () => { setDraftDesignName(designName); setIsRenaming(true); };
   const cancelRename = () => { cancelingRename.current = true; setDraftDesignName(designName); setIsRenaming(false); };
@@ -1006,8 +1034,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
 
   const command = (label, icon, onClick, options = {}) => (
-    <button key={options.ariaLabel || label} type="button" className="nail-design-studio__command-button"
-      onClick={onClick} disabled={options.disabled} aria-label={options.ariaLabel || label} title={options.ariaLabel || label}>
+    <button key={icon} type="button" className="nail-design-studio__command-button"
+      onClick={onClick} disabled={options.disabled} aria-label={options.ariaLabel || label} title={options.title || options.ariaLabel || label}>
       <CommandIcon name={icon} /><span>{options.visibleLabel || label}</span>
       {options.status && <i className="nail-design-studio__command-status" aria-hidden="true" />}
     </button>
@@ -1024,9 +1052,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           <h2>Design</h2><div className="nail-design-studio__command-row">
             {command('New Design', 'new', newDesign, { ariaLabel: 'New Design', disabled: saving })}
             {command('Open Saved Design', 'open', showDraft, { ariaLabel: 'Open Saved Design', disabled: saving })}
-            {command(saveState, 'save', saveDesign, { disabled: !dirty || saveState === 'Saving…', status: dirty, ariaLabel: saveState, visibleLabel: 'Save' })}
+            {command(saveState, 'save', saveDesign, { disabled: !canSave || confirmation?.action === 'replace', status: dirty, ariaLabel: saveState, visibleLabel: saveState })}
             {saveError && <span role="alert">{saveError}</span>}
-            {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As' })}
+            {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As', title: 'Save under a new name. One design can be saved per browser.' })}
           </div>
         </section>
 
@@ -1064,15 +1092,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       </header>
 
       {savedDesignsOpen && !confirmation && <div role="dialog" aria-label="Saved Designs" className="studio-local-draft">
-        <strong>Saved Designs</strong><p>One local draft in this browser</p>
+        <strong>Saved Designs</strong><p>One design can be saved per browser.</p>
         {listed?.source ? <button type="button" onClick={() => openDraft()}>{listed.source.metadata.name}</button>
-          : <p role="status">{listed?.error || 'No local draft has been saved.'}</p>}
+          : <p role="status">{listed?.error || 'No design has been saved in this browser.'}</p>}
         <button type="button" onClick={() => setSavedDesignsOpen(false)} aria-label="Close Saved Designs">Close</button>
       </div>}
       {confirmation && <DraftConfirmation {...confirmation}
         onCancel={() => { setConfirmation(null); setSavedDesignsOpen(false); }}
         onConfirm={() => confirmation.action === 'open' ? openDraft(true) : saveDesign(true)} />}
-      {replacement.current && !confirmation && <p role="status">Saving this design uses the single local draft slot.</p>}
+      {success && <div className="studio-save-notice" role="status" aria-live="polite">
+        <strong>{success.first ? 'Design Saved' : 'Design Updated'}</strong>
+        <p>{success.first ? 'Your nail design has been successfully saved.' : 'Your latest changes have been saved.'}</p>
+      </div>}
       {collectionOpen && <div role="dialog" aria-label="Add to Collection" className="nail-design-studio__bottom-workspace"><strong>Add to Collection</strong><button type="button" onClick={() => setCollectionOpen(false)} aria-label="Close Add to Collection">Close</button><p className="nail-design-studio__placeholder-copy">Collection organization will connect to the permanent workspace without reusing the legacy studio layout.</p></div>}
       {detailsOpen && <div role="dialog" aria-label="Design Details" className="nail-design-studio__bottom-workspace"><strong>Design Details</strong><button type="button" onClick={() => setDetailsOpen(false)} aria-label="Close Design Details">Close</button><label>Design name<input value={designName} maxLength={64} onChange={(event) => applyName(event.target.value)} /></label></div>}
 
@@ -1233,17 +1264,17 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 <button type="button" className={`nail-design-studio__nail-slot nail-design-studio__nail-slot--${handClass}`} data-testid="nail-slot" data-active={activeNailIndex === index} data-selected={selectedNails.includes(index)} key={index} onClick={(event) => { selectActiveNail(index); if (event.shiftKey || event.ctrlKey || event.metaKey) setSelectedNails((items) => items.includes(index) ? items.filter((item) => item !== index) : [...items, index]); }} aria-pressed={selectedNails.includes(index)} aria-label={`Select ${label}`}>
                   <span className="nail-design-studio__finger-label">{label}</span>
                   <svg className="nail-design-studio__hero-nail" data-testid="stage-nail" data-nail-shape={nailShape.toLowerCase()}
-                    data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)}
+                    data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={isBare(index) ? renderedSurface.materialStyle.baseTint : activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)}
                     data-lighting-color-model={surfaceMaterialFinish(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish)) === 'Cream' ? 'neutral-achromatic' : 'hero-environment'} data-effect-overlay-count={appliedEffect.id === 'Solid' ? '0' : Math.max(0, appliedEffect.layers.length - 1)}
                     data-hero-renderer="Hero Surface Rendering Engine" data-hero-mask={renderedSurface.maskId} data-design-layer-parent="true"
                     aria-label={`Hero Nail ${index + 1}`} viewBox={renderedSurface.viewBox} preserveAspectRatio="xMidYMid meet" role="img">
                     <defs><clipPath id={`hero-effect-mask-${index}`}><path d={renderedSurface.path}/></clipPath>{appliedEffect.id === 'NegativeSpace' && <mask id={`hero-negative-space-${index}`} maskUnits="userSpaceOnUse" x={renderedSurface.bounds.x} y={renderedSurface.bounds.y} width={renderedSurface.bounds.width} height={renderedSurface.bounds.height}><path d={renderedSurface.path} fill="white" /> <NegativeSpaceReveal layer={appliedEffect.layers[0]} bounds={renderedSurface.bounds} /></mask>}{appliedEffect.layers.map((layer, layerIndex) => layer.kind === 'linear-gradient' ? <linearGradient key={layerIndex} id={`hero-finish-${index}-${layerIndex}`} x1="0" y1="0" x2="1" y2="0" gradientTransform={`rotate(${layer.angle ?? 90} .5 .5)`}>{layer.colors.map((color, stop) => <stop key={stop} offset={`${stop / Math.max(1, layer.colors.length - 1) * 100}%`} stopColor={color} />)}</linearGradient> : layer.kind === 'radial-gradient' ? <radialGradient key={layerIndex} id={`hero-finish-${index}-${layerIndex}`} cx={`${layer.centerX * 100}%`} cy={`${layer.centerY * 100}%`} r={`${layer.radius * 100}%`} data-gradient-mode="center-glow-aura-blend">{layer.colors.map((color, stop) => <stop key={stop} offset={`${stop / Math.max(1, layer.colors.length - 1) * 100}%`} stopColor={color} stopOpacity={stop === 1 ? .82 : undefined}/>)}</radialGradient> : null)}<filter id={`hero-aura-softness-${index}`} x="-18%" y="-18%" width="136%" height="136%"><feGaussianBlur stdDeviation={(.6 + Number(appliedEffect.parameters.softness || 0) * 3.8).toFixed(2)}/></filter><radialGradient id={`hero-light-apex-${index}`} cx="50%" cy="28%" r="58%"><stop offset="0%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[3].color)} stopOpacity={nailStageLightingOpacity(index, 'apex', appliedLighting.reflections[3].opacity)} /><stop offset="56%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[3].color)} stopOpacity={nailStageLightingOpacity(index, 'apex', appliedLighting.reflections[3].opacity * .22)} /><stop offset="100%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[3].color)} stopOpacity="0" /></radialGradient><linearGradient id={`hero-light-primary-${index}`} x1="0" y1="0" x2="1" y2="0" gradientTransform={`rotate(${appliedLighting.reflections[0].angle} .5 .5)`}><stop offset="0%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity="0" /><stop offset="42%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity={nailStageLightingOpacity(index, 'primary', appliedLighting.reflections[0].opacity)} /><stop offset="62%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity={nailStageLightingOpacity(index, 'primary', appliedLighting.reflections[0].opacity * .36)} /><stop offset="100%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity="0" /></linearGradient><linearGradient id={`hero-light-edge-${index}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity={nailStageLightingOpacity(index, 'edge', appliedLighting.reflections[2].opacity)} /><stop offset="22%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity="0" /><stop offset="78%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity="0" /><stop offset="100%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity={nailStageLightingOpacity(index, 'edge', appliedLighting.reflections[2].opacity * .72)} /></linearGradient><linearGradient id={`hero-light-depth-${index}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#000000" stopOpacity="0" /><stop offset="100%" stopColor="#000000" stopOpacity={appliedLighting.reflections[4].opacity} /></linearGradient></defs>
-                    {appliedEffect.id === 'NegativeSpace' && <path data-hero-base-surface="true" data-material-id={renderedSurface.material.id} d={renderedSurface.path} fill={renderedSurface.materialStyle.baseTint} opacity={renderedSurface.materialStyle.opacity} />}
-                    <DesignCoverage active={appliedEffect.id === 'NegativeSpace'} maskId={`hero-negative-space-${index}`}>
+                    {(isBare(index) || appliedEffect.id === 'NegativeSpace') && <path data-hero-base-surface="true" data-material-id={renderedSurface.material.id} d={renderedSurface.path} fill={renderedSurface.materialStyle.baseTint} opacity={renderedSurface.materialStyle.opacity} />}
+                    {!isBare(index) && <DesignCoverage active={appliedEffect.id === 'NegativeSpace'} maskId={`hero-negative-space-${index}`}>
                     <MaterialLayers path={renderedSurface.path} surfaceBounds={renderedSurface.bounds} finish={surfaceMaterialFinish(activeFinish === 'NegativeSpace' ? activeFormulation.finish : (activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish)))} color={activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)} fleckColor={activeNailIndex === index ? activeFormulation.fleckColor : (nailPolishes[index]?.fleckColor || activeFormulation.fleckColor)} glitterDensity={activeNailIndex === index ? activeFormulation.glitterDensity : (nailPolishes[index]?.glitterDensity ?? activeFormulation.glitterDensity)} opacity={activeNailIndex === index ? (appliedEffect.id === 'NegativeSpace' ? activeFormulation.opacity : appliedEffect.id === 'Marble' ? appliedEffect.opacity : appliedEffect.layers[0].opacity) : (nailPolishes[index]?.opacity ?? (appliedEffect.id === 'Marble' ? appliedEffect.opacity : appliedEffect.layers[0].opacity))} shine={activeNailIndex === index ? appliedEffect.shine : (nailPolishes[index]?.shine ?? appliedEffect.shine)} uid={`hero-material-${index}`} baseProps={{ className: 'nail-design-studio__nail-polish', 'data-design-layer': 'polish', 'data-hero-material-layer': 'true', 'data-polish-finish': surfaceMaterialFinish(activeFinish === 'NegativeSpace' ? activeFormulation.finish : (activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish))), 'data-hero-effect': appliedEffect.id, 'data-hero-lighting': 'Hero Lighting Engine', 'data-hero-reflection': appliedLighting.profile.reflection, 'data-material-id': renderedSurface.material.id }}/>
                     {(appliedEffect.id === 'Marble' ? [] : appliedEffect.layers.slice(1)).map((layer, layerIndex) => layer.kind === 'color-block' ? <ColorBlockRegions key={layerIndex} layer={layer} bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`} /> : ['linear-gradient', 'radial-gradient'].includes(layer.kind) ? <path key={layerIndex} data-effect-layer={layer.kind === 'radial-gradient' ? 'aura' : undefined} d={renderedSurface.path} fill={`url(#hero-finish-${index}-${layerIndex + 1})`} opacity={layer.opacity} clipPath={layer.kind === 'radial-gradient' ? `url(#hero-effect-mask-${index})` : undefined} filter={layer.kind === 'radial-gradient' ? `url(#hero-aura-softness-${index})` : undefined} /> : layer.kind === 'veins' ? <MarbleVeins key={layerIndex} effect={marbleEffectForNail(index)} nailIdentity={`${heroDocument.metadata.id}:nail-${index}`} clipId={`hero-effect-mask-${index}`} /> : layer.paths?.map((path, pathIndex) => <path key={`${layerIndex}-${pathIndex}`} d={path} stroke={layer.color} opacity={layer.opacity} fill="none" vectorEffect="non-scaling-stroke" />))}
-                    </DesignCoverage>
-                    {appliedEffect.id === 'Marble' && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${heroDocument.metadata.id}:nail-${index}`} clipId={`hero-effect-mask-${index}`} />}
+                    </DesignCoverage>}
+                    {!isBare(index) && appliedEffect.id === 'Marble' && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${heroDocument.metadata.id}:nail-${index}`} clipId={`hero-effect-mask-${index}`} />}
                     <FrenchTipRegion data={frenchTips[index]} nailPath={renderedSurface.path} bounds={renderedSurface.bounds} uid={`hero-french-${index}`} />
                     <path data-hero-lighting-layer="full-surface-depth" data-surface-finish={appliedLighting.effectId} d={renderedSurface.path} fill={`url(#hero-light-depth-${index})`} opacity={appliedLighting.profile.veinPreservation} />
                     <path d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
@@ -1254,7 +1285,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
                         layer: brushMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid('detail-brush')) })}/>
-                    {appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${heroDocument.metadata.id}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
+                    {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${heroDocument.metadata.id}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                   </svg>
                 </button>
               ))}
@@ -1302,7 +1333,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--details" aria-label="Design Details summary">
           <div className="nail-design-studio__module-heading"><div><span>Design Details</span><strong>{designName}</strong></div></div>
           <dl className="nail-design-studio__details-list"><div><dt>Created</dt><dd>Today</dd></div><div><dt>Last Modified</dt><dd>{dirty ? 'Unsaved edits' : 'Saved'}</dd></div><div><dt>Dimensions</dt><dd>{activeComposition.nails} nail workspace</dd></div><div><dt>Nail Shape</dt><dd>{nailShape}</dd></div><div><dt>Collection</dt><dd>AnitaSet Atelier</dd></div></dl>
-          <button type="button" className="nail-design-studio__save-large" onClick={saveDesign} disabled={!dirty || saveState === 'Saving…'}>{saveState === 'Saved' ? 'Saved' : 'Save Changes'}</button>
+          <button type="button" className="nail-design-studio__save-large" onClick={saveDesign} disabled={!canSave}>{saveState}</button>
         </section>
         <nav className="nail-design-studio__workspace-nav" aria-label="Workspace Navigation">
           {COMPOSITIONS.filter((item) => ['single', 'left', 'right', 'full'].includes(item.id)).map((item) => <button type="button" key={item.id} aria-pressed={composition === item.id} onClick={() => changeComposition(item.id)}>{item.label}</button>)}
