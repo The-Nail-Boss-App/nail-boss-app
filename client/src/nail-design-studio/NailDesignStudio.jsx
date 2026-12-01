@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useReducer
 import {
   applyHeroEffectToSurface, applyHeroLightingToEffect, createHeroDesignDocument, createHeroSurfaceInput, HeroDesignEventBus,
   HeroEngineRegistry, HeroLocalStoragePersistenceAdapter, HeroSurfaceRenderingEngine, createMarbleVeinModel, deformMarbleControlPoints, nearestMarbleCenterlinePoint, marbleWidthBoundsForClass, CUSTOM_MARBLE_STREAM_LIMITS, marbleRibbonBounds, marbleRibbonParticleBounds, marbleRibbonPath, initialHeroDesignState,
-  heroDesignReducer, registerHeroEffectEngine, registerHeroLightingEngine, updateHeroEffect, updateHeroShape,
+  validateHeroDesignDocument, heroDesignReducer, registerHeroEffectEngine, registerHeroLightingEngine, updateHeroEffect, updateHeroShape,
 } from '../hero-design/index.ts';
 import { USER_FACING_NAIL_SHAPES } from '../config/features';
 import PolishBottle from '../design-studio/PolishBottle';
@@ -154,19 +154,6 @@ const STARTER_POLISHES = [
 const loadPolishRack = () => {
   try { const value = JSON.parse(window.localStorage.getItem(POLISH_RACK_KEY)); return Array.isArray(value) ? value : STARTER_POLISHES; } catch { return STARTER_POLISHES; }
 };
-const loadPerNailPolish = () => {
-  try { const stored = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero')); return Array.isArray(stored?.metadata?.polishFormulations) ? stored.metadata.polishFormulations.slice(0, 10) : Array(10).fill(null); } catch { return Array(10).fill(null); }
-};
-const loadActivePolish = () => {
-  try { return JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'))?.metadata?.activePolishFormulation || null; } catch { return null; }
-};
-const loadMarbleSetCoordination = () => {
-  try { return normalizeMarbleSetCoordination(JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'))?.metadata?.marbleSetCoordination); } catch { return normalizeMarbleSetCoordination(); }
-};
-const loadMarbleNailStates = () => {
-  try { const value = JSON.parse(window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'))?.metadata?.marbleNailStates; return value && typeof value === 'object' ? value : {}; } catch { return {}; }
-};
-
 const ASSET_SHORTCUTS = [
   { id: 'textures', label: 'Textures', gradient: 'linear-gradient(135deg, #2d2232, #9f6dd8)' },
   { id: 'foils', label: 'Foils', gradient: 'radial-gradient(circle at 35% 30%, #fff2a8, #d8a642 42%, #4d3210)' },
@@ -277,33 +264,79 @@ export const stageLightingOpacity = (finish, shine, role, opacity) => {
   return opacity;
 };
 
-export function initialNailDeskHeroState(savedSource) {
-  const fallback = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Untitled Design', shapeId: 'Almond', maskId: 'almond-mask' });
+const draftKey = 'anitaset.hero-design.v1:nail-desk-hero';
+const changedNotice = 'The local draft changed. Open Saved Design to review the latest version.';
+const invalidNotice = 'The saved design is unreadable. Its data has been preserved.';
+const unavailableNotice = 'Browser storage is unavailable. Try again when access is restored.';
+
+function readDraft() {
+  let raw;
   try {
-    const stored = window.localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero');
-    if (!stored) return heroDesignReducer(initialHeroDesignState, { type: 'createDesign', document: fallback });
-    const parsed = JSON.parse(stored);
+    raw = window.localStorage.getItem(draftKey);
+  } catch {
+    return { error: unavailableNotice };
+  }
+  if (raw === null) return { raw };
+  try {
+    const parsed = JSON.parse(raw);
+    const fallback = blankDocument();
+    if (parsed.metadata?.id !== fallback.metadata.id || typeof parsed.metadata.name !== 'string') return { raw, error: invalidNotice };
     const finish = interfaceFinish(parsed?.metadata?.activePolishFormulation?.finish || parsed?.nail?.effect?.id || 'Cream');
     const persistedParameters = parsed?.nail?.effect?.parameters || {};
     const normalized = normalizePolishForFinish({ ...persistedParameters, ...parsed?.metadata?.activePolishFormulation, ...(parsed?.nail?.effect?.id === 'Marble' ? { marbleGeometryVersion: persistedParameters.marbleGeometryVersion } : {}) }, finish, { marbleGeometryFallback: 1 });
     const persistedEffect = parsed?.nail?.effect;
     const mountedEffect = persistedEffect?.id === 'ColorBlock' ? colorBlockEffect(persistedEffect.parameters) : persistedEffect?.id === 'NegativeSpace' ? negativeSpaceEffect(persistedEffect.parameters) : normalizePersistedAuraEffect(persistedEffect);
-    const document = { ...parsed, nail: { ...parsed.nail, effect: mountedEffect || heroEffectForPolish(normalized) } };
-    if (savedSource) savedSource.current = { ...parsed, nail: { ...parsed.nail,
-      material: parsed.nail.material || fallback.nail.material, effect: parsed.nail.effect || document.nail.effect } };
-    return heroDesignReducer(initialHeroDesignState, { type: 'loadDesign', document });
+    const source = { ...parsed, nail: { ...parsed.nail, material: parsed.nail.material || fallback.nail.material,
+      effect: persistedEffect || heroEffectForPolish(normalized) } };
+    if (!validateHeroDesignDocument(source).valid) return { raw, error: invalidNotice };
+    const effect = persistedEffect?.id === 'Marble'
+      ? { ...persistedEffect, parameters: { ...persistedParameters, marbleGeometryVersion: persistedParameters.marbleGeometryVersion ?? 1 } }
+      : mountedEffect || heroEffectForPolish(normalized);
+    const document = { ...source, nail: { ...source.nail, effect } };
+    return { raw, source, document };
   } catch {
-    return heroDesignReducer(initialHeroDesignState, { type: 'createDesign', document: fallback });
+    return { raw, error: invalidNotice };
   }
+}
+
+function blankDocument() {
+  return createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Untitled Design', shapeId: 'Almond', maskId: 'almond-mask' });
+}
+
+export function initialNailDeskHeroState() {
+  const { document } = readDraft();
+  return heroDesignReducer(initialHeroDesignState, { type: document ? 'loadDesign' : 'createDesign', document: document || blankDocument() });
+}
+
+function DraftConfirmation({ action, name, onCancel, onConfirm }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    if (dialog.current.showModal) dialog.current.showModal();
+    else dialog.current.open = true;
+    dialog.current.querySelector('button').focus();
+  }, []);
+  return <dialog ref={dialog} role="alertdialog" aria-label="Protect design" onCancel={onCancel} className="studio-local-draft studio-local-draft--confirm">
+    <p>{action === 'open' ? 'Discard unsaved edits and open the local draft?' : `Replace the one local draft “${name}”?`}</p>
+    <button type="button" onClick={onCancel}>Keep Editing</button>
+    <button type="button" onClick={onConfirm}>{action === 'open' ? 'Discard and Open' : 'Replace Local Draft'}</button>
+  </dialog>;
 }
 
 function CommandIcon({ name }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={ICON_PATHS[name]} /></svg>;
 }
 
-const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
-  const lastSavedDocument = useRef(null);
-  const [heroState, setHeroState] = useState(() => initialNailDeskHeroState(lastSavedDocument));
+const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, ref) {
+  const lastSavedDocument = useRef(draft.source);
+  const expectedRaw = useRef(draft.raw);
+  const replacement = useRef(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const [listed, setListed] = useState(null);
+  const [heroState, setHeroState] = useState(() => heroDesignReducer(initialHeroDesignState, {
+    type: draft.document ? 'loadDesign' : 'createDesign', document: draft.document || blankDocument(),
+  }));
+  const metadata = heroState.document.metadata;
+  const initialPolish = draft.document?.metadata.activePolishFormulation;
   const [designName, setDesignName] = useState(heroState.document.metadata.name);
   const [otherDirty, setOtherDirty] = useState(false);
   const editVersion = useRef(0);
@@ -317,18 +350,18 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   const [savedPolishes, setSavedPolishes] = useState(loadPolishRack);
   const [projectPalette, setProjectPalette] = useState([]);
   const [recentPolishes, setRecentPolishes] = useState([]);
-  const [polishName, setPolishName] = useState(() => loadActivePolish()?.name || 'Blush Royalty');
-  const [selectedFinish, setSelectedFinish] = useState(() => ['ColorBlock', 'NegativeSpace'].includes(initialNailDeskHeroState().document.nail.effect.id) ? initialNailDeskHeroState().document.nail.effect.id : normalizePolishForFinish(loadActivePolish() || {}, loadActivePolish()?.finish || interfaceFinish(initialNailDeskHeroState().document.nail.effect.id)).finish);
-  const [finishFormulation, setFinishFormulation] = useState(() => normalizePolishForFinish(loadActivePolish() || {}, loadActivePolish()?.finish || 'Cream'));
+  const [polishName, setPolishName] = useState(() => initialPolish?.name || 'Blush Royalty');
+  const [selectedFinish, setSelectedFinish] = useState(() => ['ColorBlock', 'NegativeSpace'].includes(heroState.document.nail.effect.id) ? heroState.document.nail.effect.id : normalizePolishForFinish(initialPolish || {}, initialPolish?.finish || interfaceFinish(heroState.document.nail.effect.id)).finish);
+  const [finishFormulation, setFinishFormulation] = useState(() => normalizePolishForFinish(initialPolish || {}, initialPolish?.finish || 'Cream'));
   const [applicationScope, setApplicationScope] = useState('current');
   const [selectedNails, setSelectedNails] = useState([]);
-  const [nailPolishes, setNailPolishes] = useState(loadPerNailPolish);
+  const [nailPolishes, setNailPolishes] = useState(() => Array.from({ length: 10 }, (_, i) => metadata.polishFormulations?.[i] ?? null));
   const [polishPast, setPolishPast] = useState([]);
   const [polishFuture, setPolishFuture] = useState([]);
   const [polishNotice, setPolishNotice] = useState('');
   const [brushColor, setBrushColor] = useState('#171117');
   const [brushWidth, setBrushWidth] = useState(3);
-  const [frenchTips, setFrenchTips] = useState(() => loadFrenchTips(initialNailDeskHeroState().document));
+  const [frenchTips, setFrenchTips] = useState(() => loadFrenchTips(heroState.document));
   const [frenchTipNotice, setFrenchTipNotice] = useState('');
   const [hexDraft, setHexDraft] = useState('#D94C70');
   const [hexInvalid, setHexInvalid] = useState(false);
@@ -340,8 +373,18 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   const [draftDesignName, setDraftDesignName] = useState(designName);
   const [activeToolId, setActiveToolId] = useState(TOOL_CATEGORIES[0].id);
   const [focusedToolIndex, setFocusedToolIndex] = useState(0);
-  const [composition, setComposition] = useState('single');
-  const [activeNailIndex, setActiveNailIndex] = useState(0);
+  const [activeNailIndex, setActiveNailIndex] = useState(() => {
+    const savedIndex = Array.from({ length: 10 }, (_, index) => brushNailId(index)).indexOf(metadata.activeNailId);
+    if (savedIndex >= 0) return savedIndex;
+    // Older Marble drafts stored the active parameters both globally and on their nail.
+    const effect = draft.source?.nail.effect;
+    if (effect?.id !== 'Marble') return 0;
+    const authored = JSON.stringify({ ...effect.parameters, marbleSetCoordination: undefined });
+    const index = Array.from({ length: 10 }, (_, i) => metadata.marbleNailStates?.[`nail-${i}`])
+      .findIndex(state => JSON.stringify(state) === authored);
+    return Math.max(0, index);
+  });
+  const [composition, setComposition] = useState(activeNailIndex ? 'full' : 'single');
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [moveMarble, setMoveMarble] = useState(false);
@@ -349,9 +392,9 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   const [marbleHexDraft, setMarbleHexDraft] = useState('#8A405D');
   const [ombreFirstDraft, setOmbreFirstDraft] = useState('#FF2DA0');
   const [ombreSecondDraft, setOmbreSecondDraft] = useState('#39E6F2');
-  const [marbleSetCoordination, setMarbleSetCoordination] = useState(loadMarbleSetCoordination);
-  const [marbleNailStates, setMarbleNailStates] = useState(loadMarbleNailStates);
-  const [marbleSetMode, setMarbleSetMode] = useState(() => loadMarbleSetCoordination().mode);
+  const [marbleSetCoordination, setMarbleSetCoordination] = useState(() => normalizeMarbleSetCoordination(metadata.marbleSetCoordination));
+  const [marbleNailStates, setMarbleNailStates] = useState(() => metadata.marbleNailStates || {});
+  const [marbleSetMode, setMarbleSetMode] = useState(() => marbleSetCoordination.mode);
   const [marbleSetVariation, setMarbleSetVariation] = useState('medium');
   const [brush, dispatchBrush] = useReducer(brushReducer, heroState.document.layers, initialBrushHistory);
   const layers = useMemo(() => presentLayers(brush), [brush]);
@@ -366,7 +409,7 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   const history = brushActive ? brush.past[currentNail] || [] : nameHistory;
   const future = brushActive ? brush.future[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const [saveError, setSaveError] = useState(draft.error || '');
   const saveState = saving ? 'Saving…' : dirty ? 'Save Changes' : saveStatus === 'Save' ? 'Save' : 'Saved';
   const [nailShapeOpen, setNailShapeOpen] = useState(false);
   const [nailSizeOpen, setNailSizeOpen] = useState(false);
@@ -398,7 +441,7 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
     registerHeroLightingEngine(registry, heroEvents.current);
     heroEffectRegistry.current = registry;
   }
-  const heroPersistence = useRef(typeof window !== 'undefined' ? new HeroLocalStoragePersistenceAdapter(window.localStorage) : null);
+
 
   const activeTool = TOOL_CATEGORIES.find((tool) => tool.id === activeToolId) || TOOL_CATEGORIES[0];
   const activeComposition = COMPOSITIONS.find((item) => item.id === composition) || COMPOSITIONS[0];
@@ -630,7 +673,14 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
     changeFinishParameter('marbleSetCoordination', independent);
   };
 
-  useEffect(() => { window.localStorage.setItem(POLISH_RACK_KEY, JSON.stringify(savedPolishes)); }, [savedPolishes]);
+  const previousRack = useRef(savedPolishes);
+  useEffect(() => {
+    if (previousRack.current === savedPolishes) return;
+    try {
+      window.localStorage.setItem(POLISH_RACK_KEY, JSON.stringify(savedPolishes));
+      previousRack.current = savedPolishes;
+    } catch { setSaveError(unavailableNotice); }
+  }, [savedPolishes]);
   useEffect(() => { setHexDraft(activePolishColor); setHexInvalid(false); }, [activePolishColor]);
   useEffect(() => setOmbreFirstDraft(activePolishColor), [activePolishColor]);
   useEffect(() => setOmbreSecondDraft(heroDocument.nail.effect.parameters.colorB || '#39E6F2'), [heroDocument.nail.effect.parameters.colorB]);
@@ -848,15 +898,44 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
   };
   const newDesign = () => {
     if (dirty && !window.confirm('Start a new design and discard unsaved changes?')) return;
+    replacement.current = true;
     lastSavedDocument.current = null;
     dispatchBrush({ type: 'new' });
     editVersion.current++;
     setSaveError('');
     setDesignName('Untitled Design'); setHistory([]); setFuture([]); setDirty(false); setSaveState('Save');
   };
-  const duplicateDesign = () => applyName(`${designName || 'Untitled Design'} Copy`.slice(0, 64));
-  const saveDesign = async () => {
+  const duplicateDesign = () => { replacement.current = true; applyName(`${designName || 'Untitled Design'} Copy`.slice(0, 64)); };
+  const showDraft = () => {
+    if (saving) return;
+    setListed(readDraft());
+    setConfirmation(null);
+    setSavedDesignsOpen(true);
+  };
+  const openDraft = (confirmed = false) => {
+    if (saving) return;
+    const latest = readDraft();
+    if (latest.error || latest.raw !== listed.raw) {
+      setListed({ error: latest.error || changedNotice });
+      setConfirmation(null);
+      return;
+    }
+    if (dirty && !confirmed) setConfirmation({ action: 'open' });
+    else onOpen(latest);
+  };
+  const saveDesign = async (confirmed = false) => {
     if (!dirty || saveState === 'Saving…') return;
+    const latest = readDraft();
+    if (latest.error || latest.raw !== (expectedRaw.current ?? null)) {
+      setConfirmation(null);
+      setSaveError(latest.error || changedNotice);
+      return;
+    }
+    if (replacement.current && latest.source && confirmed !== true) {
+      setConfirmation({ action: 'replace', name: latest.source.metadata.name });
+      return;
+    }
+    setConfirmation(null);
     setSaving(true);
     setSaveError('');
     const version = editVersion.current;
@@ -868,10 +947,13 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
       const previous = lastSavedDocument.current;
       const document = !otherDirty && previous ? { ...previous, layers } : {
         ...heroDocument, layers, nail: { ...heroDocument.nail, effect: documentEffect },
-        metadata: { ...heroDocument.metadata, name: designName, polishFormulations: nailPolishes,
+        metadata: { ...heroDocument.metadata, ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes,
           activePolishFormulation: activeFormulation, frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates },
       };
-      lastSavedDocument.current = await heroPersistence.current.save(document);
+      const adapter = new HeroLocalStoragePersistenceAdapter(window.localStorage);
+      lastSavedDocument.current = await adapter.save(document);
+      expectedRaw.current = JSON.stringify(lastSavedDocument.current);
+      if (editVersion.current === version) replacement.current = false;
       dispatchBrush({ type: 'saved', snapshot: layers });
       if (editVersion.current === version) setOtherDirty(false);
       setSaveState('Saved');
@@ -940,8 +1022,8 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
 
         <section className="nail-design-studio__command-group nail-design-studio__command-group--design" aria-label="Design">
           <h2>Design</h2><div className="nail-design-studio__command-row">
-            {command('New Design', 'new', newDesign, { ariaLabel: 'New Design' })}
-            {command('Open Saved Design', 'open', () => setSavedDesignsOpen(true), { ariaLabel: 'Open Saved Design' })}
+            {command('New Design', 'new', newDesign, { ariaLabel: 'New Design', disabled: saving })}
+            {command('Open Saved Design', 'open', showDraft, { ariaLabel: 'Open Saved Design', disabled: saving })}
             {command(saveState, 'save', saveDesign, { disabled: !dirty || saveState === 'Saving…', status: dirty, ariaLabel: saveState, visibleLabel: 'Save' })}
             {saveError && <span role="alert">{saveError}</span>}
             {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As' })}
@@ -957,7 +1039,7 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
               aria-label="Rename design" autoFocus />
               : <button type="button" className="nail-design-studio__design-name" onClick={beginRename}
                 aria-label={`Rename current design: ${designName}`} title="Click to rename design">{designName}</button>}
-            <button type="button" className="nail-design-studio__design-menu" onClick={() => setSavedDesignsOpen(true)}
+            <button type="button" className="nail-design-studio__design-menu" onClick={showDraft} disabled={saving}
               aria-label="Open current design menu" title="Open current design menu" aria-haspopup="dialog" aria-expanded={savedDesignsOpen}>⌄</button>
           </div>
         </section>
@@ -981,7 +1063,16 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
         </section>
       </header>
 
-      {savedDesignsOpen && <div role="dialog" aria-label="Saved Designs" className="nail-design-studio__bottom-workspace"><strong>Saved Designs</strong><button type="button" onClick={() => setSavedDesignsOpen(false)} aria-label="Close Saved Designs">Close</button><p className="nail-design-studio__placeholder-copy">The new Saved Designs library will be connected during its dedicated construction section.</p></div>}
+      {savedDesignsOpen && !confirmation && <div role="dialog" aria-label="Saved Designs" className="studio-local-draft">
+        <strong>Saved Designs</strong><p>One local draft in this browser</p>
+        {listed?.source ? <button type="button" onClick={() => openDraft()}>{listed.source.metadata.name}</button>
+          : <p role="status">{listed?.error || 'No local draft has been saved.'}</p>}
+        <button type="button" onClick={() => setSavedDesignsOpen(false)} aria-label="Close Saved Designs">Close</button>
+      </div>}
+      {confirmation && <DraftConfirmation {...confirmation}
+        onCancel={() => { setConfirmation(null); setSavedDesignsOpen(false); }}
+        onConfirm={() => confirmation.action === 'open' ? openDraft(true) : saveDesign(true)} />}
+      {replacement.current && !confirmation && <p role="status">Saving this design uses the single local draft slot.</p>}
       {collectionOpen && <div role="dialog" aria-label="Add to Collection" className="nail-design-studio__bottom-workspace"><strong>Add to Collection</strong><button type="button" onClick={() => setCollectionOpen(false)} aria-label="Close Add to Collection">Close</button><p className="nail-design-studio__placeholder-copy">Collection organization will connect to the permanent workspace without reusing the legacy studio layout.</p></div>}
       {detailsOpen && <div role="dialog" aria-label="Design Details" className="nail-design-studio__bottom-workspace"><strong>Design Details</strong><button type="button" onClick={() => setDetailsOpen(false)} aria-label="Close Design Details">Close</button><label>Design name<input value={designName} maxLength={64} onChange={(event) => applyName(event.target.value)} /></label></div>}
 
@@ -1220,6 +1311,12 @@ const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
       </footer>
     </section>
   );
+});
+
+const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
+  const [session, setSession] = useState(() => ({ generation: 0, draft: readDraft() }));
+  const open = draft => setSession(previous => ({ generation: previous.generation + 1, draft }));
+  return <StudioWorkspace key={session.generation} ref={ref} draft={session.draft} onOpen={open} />;
 });
 
 export default NailDesignStudio;

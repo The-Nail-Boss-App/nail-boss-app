@@ -234,6 +234,12 @@ def trace(page, viewport):
     snapshot = read()
     assert snapshot['layers'][:2] == json.loads(saved)['layers']
     assert snapshot['metadata']['fixtureTag']=='preserve-me'
+    assert snapshot['metadata']['activeNailId'] == 'right-index'
+    active_nail = page.locator('[data-testid="nail-slot"][data-active=true]')
+    assert active_nail.get_by_test_id('stage-nail').get_attribute('aria-label') == 'Hero Nail 7'
+    active_mark = active_nail.locator('[data-brush-marks] polyline')
+    saved_points = active_mark.get_attribute('points')
+    saved_color = active_mark.get_attribute('stroke')
     records = snapshot['layers'][2:]
     assert [r['payload']['nailId'] for r in records] == ['right-index','right-middle']
     assert len({r['id'] for r in records})==2
@@ -260,6 +266,9 @@ def trace(page, viewport):
     command('Undo').click()
     page.reload()
     login(page)
+    assert active_nail.get_by_test_id('stage-nail').get_attribute('aria-label') == 'Hero Nail 7'
+    assert active_mark.get_attribute('points') == saved_points
+    assert active_mark.get_attribute('stroke') == saved_color
     assert page.locator('[data-design-layer="french-tip"]').count() >= 1
     page.get_by_label('Workspace View selector',exact=True).select_option('full')
     page.get_by_role('tab', name='Brush', exact=True).click()
@@ -268,7 +277,10 @@ def trace(page, viewport):
         count = page.get_by_test_id('nail-slot').nth(index).locator('[data-brush-marks] polyline').count()
         assert count == (1 if index in [6,7] else 0)
     assert read()==snapshot
-    # A clean mounted brush history starts here even though prior strokes render.
+    # Exercise a brush-only save on a different, previously unpainted nail.
+    page.get_by_test_id('nail-slot').nth(0).click()
+    assert active_nail.get_by_test_id('stage-nail').get_attribute('aria-label') == 'Hero Nail 1'
+    assert active_mark.count() == 0
     draw()
     command('Save Changes').click()
     command('Saved').wait_for()
