@@ -1,22 +1,12 @@
+import { applicationTracks, detailApplication, validFootprint } from './creativeApplication';
+export { MAX_POINTS } from './creativeApplication';
 // One immutable Hero layer per completed stroke. Layer order is paint order.
 // Undone layers retain their place until redo or a new edit on the same nail.
 const fingers = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 const nails = ['left', 'right'].flatMap(hand => fingers.map(finger => hand + '-' + finger));
 export const brushNailId = index => nails[index];
-export const MAX_POINTS = 4096;
 const MAX_STROKES_PER_NAIL = 256;
-const KIND = 'anitaset.detail-brush';
-
-function validFootprint(stroke) {
-  return !!stroke && Number.isInteger(stroke.width) &&
-    stroke.width >= 1 && stroke.width <= 12 && Array.isArray(stroke.points) &&
-    stroke.points.length > 0 && stroke.points.length <= MAX_POINTS &&
-    stroke.points.every(p => Number.isFinite(p?.x) && Number.isFinite(p.y) &&
-      Math.abs(p.x) <= 65536 && Math.abs(p.y) <= 65536);
-}
-
 const ERASE = 'anitaset.detail-erase';
-const validStroke = p => validFootprint(p) && /^#[\da-f]{6}$/i.test(p.color);
 const validTargets = ids => Array.isArray(ids) && ids.length > 0 && ids.length <= 256 &&
   ids.every(id => typeof id === 'string' && id.length) && new Set(ids).size === ids.length;
 
@@ -33,14 +23,16 @@ export function createErase(nailId, footprint, id) {
     payload: { kind: ERASE, version: 1, nailId, points: footprint.points, width: footprint.width, targets: footprint.targets } };
 }
 
-export function brushArtwork(layers) {
+export function brushArtwork(layers, profiles = [detailApplication]) {
   const byNail = {}, preceding = new Map(), counts = new Map();
   for (const layer of layers) counts.set(layer.id,(counts.get(layer.id)||0)+1);
   for (const layer of layers) {
     if (!layer.visible) continue;
-    const stroke = readStroke(layer);
-    if (stroke) {
-      const record = { id: layer.id, stroke, eligible: !layer.locked && counts.get(layer.id)===1, masks: [] };
+    const profile = profiles.find(item => item.kind === layer.payload?.kind && item.version === layer.payload?.version);
+    const tracks = profile ? layerTracks(layer, profile) : [];
+    if (tracks.length) {
+      const stroke = layer.payload;
+      const record = { id: layer.id, stroke, tracks, eligible: !layer.locked && counts.get(layer.id)===1, masks: [] };
       (byNail[stroke.nailId] ||= []).push(record);
       if (record.eligible) preceding.set(layer.id,record);
     } else {
@@ -55,18 +47,23 @@ export function brushArtwork(layers) {
   return byNail;
 }
 
-export function readStroke(layer) {
+function layerTracks(layer, profile) {
   const p = layer.payload;
-  if (layer.type === 'brush' && typeof layer.id === 'string' && layer.id.length > 0 && p?.kind === KIND && p.version === 1 &&
-      nails.includes(p.nailId) && validStroke(p)) return p;
-  return null;
+  if (layer.type !== 'brush' || typeof layer.id !== 'string' || !layer.id ||
+      p?.kind !== profile.kind || p.version !== profile.version || !nails.includes(p.nailId)) return [];
+  return applicationTracks(profile, p);
 }
 
-export function createStroke(nailId, stroke, id) {
-  if (typeof id !== 'string' || !id.length || !nails.includes(nailId) || !validStroke(stroke)) return null;
-  return { id, name: 'Detail Brush', type: 'brush', opacity: 1, visible: true, locked: false,
-    blendMode: 'normal', transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
-    payload: { kind: KIND, version: 1, nailId, color: stroke.color, width: stroke.width, points: stroke.points } };
+export function readStroke(layer) {
+  return layerTracks(layer, detailApplication).length ? layer.payload : null;
+}
+
+export function createStroke(nailId, stroke, id, profile = detailApplication) {
+  if (typeof id !== 'string' || !id || !nails.includes(nailId) || !stroke) return null;
+  const payload = { kind: profile.kind, version: profile.version, nailId, color: stroke.color, width: stroke.width, points: stroke.points };
+  if (!applicationTracks(profile, payload).length) return null;
+  return { id, name: profile.name, type: 'brush', opacity: 1, visible: true, locked: false,
+    blendMode: 'normal', transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }, payload };
 }
 
 export function initialBrushHistory(layers = []) {
