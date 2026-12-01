@@ -116,3 +116,28 @@ test('a confirmed replacement acknowledged during a newer edit becomes an ordina
   await act(async () => jest.advanceTimersByTime(4000));
   expect(host.querySelector('.studio-save-notice')).toBeNull();
 });
+
+test('a shape edit during a pending save keeps its own dirty version and snapshot', async () => {
+  await saveFirst();
+  const shape = async name => { await click('Nail Shape'); await click(name); };
+  await shape('Square');
+  const write = HeroLocalStoragePersistenceAdapter.prototype.save;
+  let acknowledge;
+  jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save').mockImplementationOnce(async function (doc) {
+    await new Promise(resolve => { acknowledge = resolve; });
+    return write.call(this, doc);
+  });
+  await click('Save Changes');
+  await shape('Oval');
+  await act(async () => acknowledge());
+  await act(async () => jest.advanceTimersByTime(150));
+  expect(JSON.parse(localStorage.getItem(key)).nail.shape.id).toBe('Square');
+  await click('Open Saved Design');
+  await click('Untitled Design Copy');
+  await click('Keep Editing');
+  await click('Save Changes');
+  await act(async () => jest.advanceTimersByTime(150));
+  expect(JSON.parse(localStorage.getItem(key)).nail.shape.id).toBe('Oval');
+  await shape('Oval');
+  expect(button('Save Changes').disabled).toBe(true);
+});

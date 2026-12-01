@@ -89,7 +89,7 @@ def trace(page, viewport):
             target.evaluate('e=>e.releasePointerCapture(1)')
         page.mouse.move(x+3,y+3)
         page.mouse.up()
-        assert bar.get_by_role('button',name='Design Saved',exact=True).is_disabled()
+        assert bar.get_by_role('button',name='Save Changes',exact=True).is_disabled()
         assert bar.get_by_role('button',name='Undo',exact=True).is_disabled()
     page.get_by_label('Brush color HEX').fill('#00FF00')
     width = page.get_by_role('slider', name='Brush width')
@@ -250,7 +250,7 @@ def trace(page, viewport):
     command('Undo').click()
     assert command('Save Changes').is_enabled()
     command('Redo').click()
-    assert command('Design Saved').is_disabled()
+    assert command('Save Changes').is_disabled()
     draw()
     page.once('dialog',lambda dialog:dialog.dismiss())
     command('New Design').click()
@@ -283,7 +283,8 @@ def trace(page, viewport):
     assert active_mark.count() == 0
     draw()
     command('Save Changes').click()
-    command('Design Saved').wait_for()
+    command('Save Changes').wait_for()
+    assert command('Save Changes').is_disabled()
     brush_only = read()
     assert {k:v for k,v in brush_only.items() if k!='layers'} == {k:v for k,v in snapshot.items() if k!='layers'}
     assert brush_only['layers'][:-1] == snapshot['layers']

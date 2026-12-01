@@ -48,7 +48,8 @@ def trace(page):
         }""",[image,x,y])
     def save():
         command('Save Changes').click()
-        command('Design Saved').wait_for()
+        command('Save Changes').wait_for()
+        assert command('Save Changes').is_disabled()
         return read()
     assert mode('Pen').is_checked()
     for view in ['Left Hand','Right Hand','Full Set','Single Nail']:
@@ -74,7 +75,7 @@ def trace(page):
         else: mode('Pan').focus();page.keyboard.press('Space')
         page.mouse.move(x+2,y);page.mouse.up()
         assert marks.locator('..').get_attribute('mask') is None
-        assert command('Design Saved').is_disabled() and read()==initial
+        assert command('Save Changes').is_disabled() and read()==initial
         mode('Eraser').check()
     page.mouse.click(x,y)
     page.mouse.move(1,1)
@@ -90,11 +91,11 @@ def trace(page):
     assert erased['metadata']['frenchTips']==json.loads(baseline)['metadata']['frenchTips']
     assert marks.locator('..').get_attribute('mask')
     page.mouse.click(x,y)
-    assert command('Design Saved').is_disabled()
+    assert command('Save Changes').is_disabled()
     command('Undo').click()
     assert marks.locator('..').get_attribute('mask') is None
     command('Redo').click()
-    assert command('Design Saved').is_disabled()
+    assert command('Save Changes').is_disabled()
     mode('Pen').check()
     x,y=center()
     pen('mousePressed',x-3,y)
@@ -115,7 +116,7 @@ def trace(page):
         pen('mousePressed',x,y);pen('mouseMoved',x+2,y);pen('mouseReleased',x+2,y)
         finger('touchMove',x+10,y+9);finger('touchEnd',x+10,y+9)
         assert stage.get_attribute('style')!=old, name
-        assert marks.count()==2 and command('Design Saved').is_disabled() and read()==painted
+        assert marks.count()==2 and command('Save Changes').is_disabled() and read()==painted
         page.get_by_role('button',name='Fit to View').click()
     page.reload()
     brush['login'](page)
@@ -139,7 +140,7 @@ def trace(page):
         else: page.mouse.move(x+3,y);page.mouse.up()
         assert marks.count()==3
         command('Undo').click()
-        assert marks.count()==2 and command('Design Saved').is_disabled()
+        assert marks.count()==2 and command('Save Changes').is_disabled()
     finger('touchStart',ox,oy);finger('touchMove',ox+8,oy+6);finger('touchEnd',ox+8,oy+6)
     assert active.get_attribute('aria-label')==first
     mode('Single Nail').check()

@@ -126,7 +126,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
       expect(new Set(final.layers.map(layer => layer.id)).size).toBe(3);
     }
     if (eraseCase && operation !== 'undo erase') expect(final.layers[2].payload).toMatchObject({kind:'anitaset.detail-erase',targets:expect.arrayContaining([final.layers[1].id])});
-    expect(command('Design Saved').disabled).toBe(true);
+    expect(command('Save Changes').disabled).toBe(true);
     await act(async () => root.render(<NailDesignStudio key="reopen" ref={studio}/>));
     expect(marks()).toEqual(edited);
     expect(await studio.current.prepareToLeave()).toBe(true);

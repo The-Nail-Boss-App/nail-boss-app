@@ -711,7 +711,7 @@ describe('new Nail Design Studio command bar', () => {
     await click(container.querySelector('button[aria-label="Save Design"],button[aria-label="Save Changes"]'));
     expect(container.querySelector('button[aria-label="Saving…"]').disabled).toBe(true);
     await act(async () => jest.advanceTimersByTime(150));
-    expect(container.querySelector('button[aria-label="Design Saved"]').disabled).toBe(true);
+    expect(container.querySelector('button[aria-label="Save Changes"]').disabled).toBe(true);
   });
 
   it('keeps collection and details workflows wired and dismissible', async () => {

@@ -423,7 +423,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const future = brushActive ? brush.future[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(draft.error || '');
-  const saveState = saving ? 'Saving…' : intent.current ? 'Save Design' : dirty ? 'Save Changes' : 'Design Saved';
+  const saveState = saving ? 'Saving…' : intent.current ? 'Save Design' : 'Save Changes';
   const canSave = !saving && (dirty || Boolean(intent.current));
   const [nailShapeOpen, setNailShapeOpen] = useState(false);
   const [nailSizeOpen, setNailSizeOpen] = useState(false);
@@ -505,10 +505,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   }, [moveMarble, selectedStream?.id, selectedStream?.visible]);
 
   const selectNailShape = (shapeId) => {
+    setNailShapeOpen(false);
+    if (shapeId === nailShape) return;
+    setDirty(true);
     lastSavedDocument.current = null;
     heroRenderer.current.invalidate('shape', heroDocument.metadata.id);
     setHeroState((current) => updateHeroShape(current, { shapeId }, heroEvents.current));
-    setNailShapeOpen(false);
   };
 
   const beginPaint = () => setUnpainted(ids => ids.includes(currentNail) ? ids.filter(id => id !== currentNail) : ids);
