@@ -9,14 +9,15 @@ import { eraseTargets } from './brushErase';
 // Diagnostic geometry only. The source gesture runs through an empty channel.
 const profile = {
   kind: 'fixture.separated', version: 1, name: 'Fixture',
-  tracks: stroke => [-.1, .1].map(offset => ({
+  validSettings: settings => Object.keys(settings).length === 1 && [.1, .2].includes(settings.offset),
+  tracks: stroke => [-stroke.settings.offset, stroke.settings.offset].map(offset => ({
     color: stroke.color, width: stroke.width,
     points: stroke.points.map(({ x, y }) => ({ x, y: y + offset })),
   })),
 };
 const bounds = { x: 0, y: 0, width: 100, height: 200 };
 const left = 'left-thumb', right = 'right-index';
-const ink = { points: [{ x: .1, y: .5 }, { x: .9, y: .5 }], width: 4, color: '#AA2288' };
+const ink = { points: [{ x: .1, y: .5 }, { x: .9, y: .5 }], width: 4, color: '#AA2288', settings: { offset: .1 } };
 const stroke = (id, nail = left) => createStroke(nail, ink, id, profile);
 const tap = y => ({ points: [{ x: .5, y }], width: 2 });
 const records = layers => brushArtwork(layers, [profile])[left];
@@ -65,4 +66,35 @@ test('invalid samples and over-budget derived geometry cannot create a partial o
     expect(createStroke(left, bad, 'bad', profile)).toBeNull();
   }
   expect(records([{ ...stroke('bad'), payload: { ...stroke('bad').payload, nailId: 'foreign' } }])).toBeUndefined();
+});
+
+test('a non-default track offset is captured independently and survives complete save and reopen', async () => {
+  const chosen = { ...ink, settings: { offset: .2 } };
+  const preview = applicationTracks(profile, chosen);
+  expect(preview.map(track => track.points[0].y)).toEqual([.3, .7]);
+  const layer = createStroke(left, chosen, 'wide', profile);
+  chosen.settings.offset = .1;
+  expect(layer.payload.settings).toEqual({ offset: .2 });
+  expect(records([layer])[0].tracks).toEqual(preview);
+  const doc = createHeroDesignDocument({ id: 'offset', name: 'Fixture', shapeId: 'Almond', maskId: 'almond-mask' });
+  const adapter = new HeroLocalStoragePersistenceAdapter(localStorage);
+  await adapter.save({ ...doc, layers: [layer] });
+  const { layers } = await adapter.load('offset');
+  expect(layers).toEqual([layer]);
+  expect(records(layers)[0].tracks).toEqual(preview);
+  expect(hit(layers, .31)).toEqual(['wide']);
+  expect(hit(layers, .4)).toEqual([]);
+  expect(hit(layers, .5)).toEqual([]);
+  expect(brushArtwork(layers)).toEqual({});
+});
+
+test('invalid stored or proposed settings never generate partial paint', () => {
+  for (const settings of [undefined, null, [], { offset: .3 }, { offset: Infinity },
+    { offset: { nested: .2 } }, { offset: .2, extra: 'x'.repeat(300) }]) {
+    const proposed = { ...ink, settings };
+    expect(applicationTracks(profile, proposed)).toEqual([]);
+    expect(createStroke(left, proposed, 'invalid', profile)).toBeNull();
+    const layer = stroke('saved');
+    expect(records([{ ...layer, payload: { ...layer.payload, settings } }])).toBeUndefined();
+  }
 });

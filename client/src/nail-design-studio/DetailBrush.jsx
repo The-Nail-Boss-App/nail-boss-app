@@ -49,7 +49,7 @@ export function ApplicationMarks({ tracks, bounds }) {
   return tracks.map((track, index) => <BrushMark key={index} stroke={track} bounds={bounds}/>);
 }
 
-export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication }) {
+export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame }) {
   const gesture = useRef(null);
   const hitPath = useRef(null);
   const [preview, setPreview] = useState(null);
@@ -135,9 +135,9 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
     </mask>)}</defs>
     <g pointerEvents="none" data-brush-marks="">{strokes.map((record,i) =>
       <g key={record.id || i} mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}>
-        <ApplicationMarks tracks={record.tracks || applicationTracks(profile, record.stroke || record)} bounds={bounds}/>
+        <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds}/>
       </g>)}</g>
-    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={applicationTracks(profile, preview)} bounds={bounds}/></g>}
+    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={applicationTracks(detailApplication, preview)} bounds={bounds}/></g>}
     {erasing && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
     {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" fill="transparent" pointerEvents="fill"
