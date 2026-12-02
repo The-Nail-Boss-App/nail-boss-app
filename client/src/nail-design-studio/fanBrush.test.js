@@ -87,3 +87,16 @@ test('broad fan strokes paint multiple substantial bands and preserve narrow leg
   expect(Math.max(...bands.map(track => track.width))).toBeGreaterThan(4 * Math.max(...legacy.map(track => track.width)));
   expect(legacy.every(track => track.width < stroke.width / 10)).toBe(true);
 });
+
+test('frayed fan strands split and end at distinct distances on both ends of each band', () => {
+  const settings = { ...stroke.settings, anchoredGaps: true, splayed: true, broad: true, frayed: true };
+  const tracks = applicationTracks(fanApplication, { ...stroke, settings });
+  const [bodyStart, bodyEnd, leadA, tailA, leadB, tailB] = tracks;
+  expect(tracks).toHaveLength(42);
+  for (const tip of [leadA, leadB, tailA, tailB]) expect(tip.width).toBeLessThan(bodyStart.width / 4);
+  expect(leadA.points[0].x).not.toBeCloseTo(leadB.points[0].x, 4);
+  expect(leadA.points[0].y).not.toBeCloseTo(leadB.points[0].y, 4);
+  expect(tailA.points.at(-1).y).not.toBeCloseTo(tailB.points.at(-1).y, 4);
+  expect(Math.max(...leadA.points.map(point => point.y))).toBeGreaterThan(bodyStart.points[0].y);
+  expect(Math.min(...tailA.points.map(point => point.y))).toBeLessThan(bodyEnd.points.at(-1).y);
+});
