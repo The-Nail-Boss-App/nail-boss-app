@@ -1,0 +1,48 @@
+import { applicationTracks } from './creativeApplication';
+import { brushArtwork, brushReducer, createStroke, initialBrushHistory, presentLayers } from './brushHistory';
+import { eraseTargets } from './brushErase';
+import { canonicalFanPoints, fanApplication } from './fanBrush';
+
+const bounds = { x: 0, y: 0, width: 100, height: 200 };
+const nail = 'left-index';
+const stroke = {
+  points: [{ x: .5, y: .15 }, { x: .5, y: .85 }],
+  width: 12, color: '#C31B86',
+  settings: { aspect: 2, seed: 37, spread: 100, opacity: 100 },
+};
+
+test('renders deterministic separate bristles and preserves their exact geometry on reopen', () => {
+  const fan = createStroke(nail, stroke, 'fan', fanApplication);
+  const detail = createStroke(nail, stroke, 'detail');
+  const tracks = applicationTracks(fanApplication, stroke);
+  expect(tracks).toHaveLength(28);
+  expect(tracks.every(track => track.opacity > 0 && track.width < stroke.width / 10)).toBe(true);
+  const reopened = brushArtwork(JSON.parse(JSON.stringify([detail, fan])))[nail];
+  expect(reopened.map(record => record.tracks.length)).toEqual([1, 28]);
+  expect(reopened[1].tracks).toEqual(tracks);
+  const history = brushReducer(initialBrushHistory([detail]), { type: 'commit', layer: fan, nailId: nail });
+  expect(presentLayers(brushReducer(history, { type: 'undo', nailId: nail }))).toEqual([detail]);
+  expect(presentLayers(brushReducer(history, { type: 'new' }))).toEqual([]);
+});
+
+test('shared eraser hits thin outer ink and ignores a swept path in a clean dry gap', () => {
+  const fan = createStroke(nail, stroke, 'fan', fanApplication);
+  const records = brushArtwork([fan])[nail];
+  const [,before,after] = records[0].tracks;
+  const ink = before.points[0];
+  const gap = { x: ink.x, y: (before.points.at(-1).y + after.points[0].y) / 2 };
+  expect(eraseTargets(records, { points: [ink], width: 1 }, bounds, () => true)).toEqual(['fan']);
+  expect(eraseTargets(records, { points: [gap, { ...gap, y: gap.y + .003 }], width: 1 }, bounds, () => true)).toEqual([]);
+});
+
+test('coalesces collinear samples, keeps reversals and rejects over-budget geometry', () => {
+  const [start, end] = stroke.points;
+  const line = Array.from({ length: 500 }, (_, i) => ({ x: start.x, y: start.y + i / 499 * (end.y - start.y) }));
+  expect(canonicalFanPoints([...line, start], 2)).toEqual([start, end, start]);
+  const reverse = applicationTracks(fanApplication, { ...stroke, points: [start, end, start] });
+  expect(reverse.length).toBeGreaterThan(28);
+  expect(reverse.slice(0, 4).every(track => track.points.every(point => point.x > .5))).toBe(true);
+  const zigzag = Array.from({ length: 400 }, (_, i) => ({ x: i % 2 ? .6 : .4, y: i / 400 }));
+  expect(canonicalFanPoints(zigzag, 2)).toEqual([]);
+  expect(applicationTracks(fanApplication, { ...stroke, points: zigzag })).toEqual([]);
+});

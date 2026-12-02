@@ -1,8 +1,10 @@
+import { fanApplication } from './fanBrush';
+
 export const MAX_POINTS = 4096;
 
-export function validFootprint(stroke) {
-  return !!stroke && Number.isInteger(stroke.width) &&
-    stroke.width >= 1 && stroke.width <= 12 && Array.isArray(stroke.points) &&
+export function validFootprint(stroke, fractional = false) {
+  return !!stroke && (fractional ? Number.isFinite(stroke.width) && stroke.width > 0 :
+    Number.isInteger(stroke.width) && stroke.width >= 1) && stroke.width <= 12 && Array.isArray(stroke.points) &&
     stroke.points.length > 0 && stroke.points.length <= MAX_POINTS &&
     stroke.points.every(p => Number.isFinite(p?.x) && Number.isFinite(p.y) &&
       Math.abs(p.x) <= 65536 && Math.abs(p.y) <= 65536);
@@ -21,6 +23,8 @@ export const detailApplication = {
   tracks: stroke => [stroke],
 };
 
+export const brushApplications = [detailApplication, fanApplication];
+
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
 function boundedSettings(settings) {
@@ -37,6 +41,7 @@ function boundedSettings(settings) {
 export function applicationTracks(profile, stroke) {
   if (!validFootprint(stroke) || !/^#[\da-f]{6}$/i.test(stroke.color)) return [];
   const { points, width, color, settings } = stroke;
+  if (profile.maxSamples && points.length > profile.maxSamples) return [];
   const application = { points, width, color };
   if (profile.validSettings) {
     if (!boundedSettings(settings) || !profile.validSettings(settings)) return [];
@@ -48,7 +53,8 @@ export function applicationTracks(profile, stroke) {
   for (const track of tracks) {
     if (!Array.isArray(track?.points)) return [];
     samples += track.points.length;
-    if (samples > MAX_POINTS || !validFootprint(track) || !/^#[\da-f]{6}$/i.test(track.color)) return [];
+    if (profile.fractionalTracks && !(track.opacity > 0 && track.opacity <= 1)) return [];
+    if (samples > MAX_POINTS || !validFootprint(track, profile.fractionalTracks) || !/^#[\da-f]{6}$/i.test(track.color)) return [];
   }
   return tracks;
 }

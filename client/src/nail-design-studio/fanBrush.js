@@ -1,0 +1,147 @@
+const MAX_SAMPLES = 384;
+const MAX_RUNS = 12;
+const MAX_VERTICES = 3584;
+const TOLERANCE = .0025;
+
+function distanceFromSegment(point, start, end, aspect) {
+  const dx = end.x - start.x;
+  const dy = (end.y - start.y) * aspect;
+  const x = point.x - start.x;
+  const y = (point.y - start.y) * aspect;
+  const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - t * dx, y - t * dy);
+}
+
+export function canonicalFanPoints(points, aspect) {
+  const unique = points.filter((point, i) => !i || point.x !== points[i - 1].x || point.y !== points[i - 1].y);
+  if (unique.length < 3) return unique;
+  const keep = [0];
+  for (let i = 1; i < unique.length - 1; i++) {
+    const [a,b,c] = [unique[i - 1], unique[i], unique[i + 1]];
+    const dx = b.x - a.x, dy = (b.y - a.y) * aspect;
+    const ex = c.x - b.x, ey = (c.y - b.y) * aspect;
+    if (dx * ex + dy * ey < .5 * Math.hypot(dx,dy) * Math.hypot(ex,ey)) keep.push(i);
+  }
+  keep.push(unique.length - 1);
+  const pending = keep.slice(1).map((end, i) => [keep[i], end]);
+  while (pending.length) {
+    const [start, end] = pending.pop();
+    let farthest = TOLERANCE, split = -1;
+    for (let i = start + 1; i < end; i++) {
+      const distance = distanceFromSegment(unique[i], unique[start], unique[end], aspect);
+      if (distance > farthest) { farthest = distance; split = i; }
+    }
+    if (split < 0) continue;
+    keep.push(split);
+    if (keep.length > MAX_SAMPLES) return [];
+    pending.push([start, split], [split, end]);
+  }
+  return keep.length <= MAX_SAMPLES ? keep.sort((a,b) => a-b).map(i => unique[i]) : [];
+}
+
+function variation(seed, index) {
+  return (Math.imul(seed ^ Math.imul(index + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) / 4294967296;
+}
+
+function sweepSegments(points, aspect) {
+  let axis, previous, length = 0;
+  return points.slice(1).map((end, i) => {
+    const start = points[i];
+    const dx = end.x - start.x, dy = (end.y - start.y) * aspect;
+    const span = Math.hypot(dx, dy);
+    if (!span) return null;
+    const tangent = { x: dx / span, y: dy / span };
+    const normal = { x: -tangent.y, y: tangent.x };
+    if (axis && normal.x * axis.x + normal.y * axis.y < 0) {
+      normal.x *= -1;
+      normal.y *= -1;
+    }
+    const dot = previous ? previous.x * tangent.x + previous.y * tangent.y : 1;
+    const split = dot < 0;
+    const join = axis && !split ? {
+      x: (axis.x + normal.x) / 2, y: (axis.y + normal.y) / 2,
+    } : normal;
+    const segment = { start, end, from: length, to: length + span, normal, join, split };
+    axis = normal;
+    previous = tangent;
+    length += span;
+    return segment;
+  }).filter(Boolean);
+}
+
+function tracks({ points, width, color, settings }) {
+  const { aspect, seed, spread, opacity } = settings;
+  const segments = sweepSegments(points, aspect);
+  const length = segments.at(-1)?.to || 0;
+  const result = [];
+  let vertices = 0;
+  for (let lane = 0; lane < 7; lane++) {
+    const weight = 1 - Math.abs(lane - 3) * .15;
+    const offset = (lane - 3 + (variation(seed,lane) - .5) * .26) * width / 700 * (.35 + .95 * spread / 100);
+    const pigment = opacity / 100 * (.55 + .4 * variation(seed,lane + 7)) * weight;
+    const bristle = width * (.05 + .035 * weight);
+    const project = (point, normal) => {
+      // Compress the fan footprint slightly along the curved sidewalls.
+      const curvature = 1 - .22 * Math.min(1, Math.abs(point.x - .5) * 2) ** 2;
+      return { x: point.x + normal.x * offset * curvature, y: point.y + normal.y * offset / aspect };
+    };
+    if (!length) {
+      result.push({ points: [project(points[0], { x: 1, y: 0 })], width: bristle, color, opacity: pigment });
+      continue;
+    }
+    const reach = Math.min(length * .16, width / 100);
+    const start = reach * variation(seed,lane + 14);
+    const end = length - reach * variation(seed,lane + 21);
+    const fade = Math.min((end - start) / 5, .035);
+    const gapStart = start + (end - start) * (.25 + .45 * variation(seed,lane + 28));
+    const gapEnd = gapStart + Math.min((end - start) * .16, .055);
+    const intervals = [
+      [start, start + fade, .55],
+      [start + fade, gapStart, 1],
+      [gapEnd, end - fade, 1],
+      [end - fade, end, .4],
+    ];
+    let runs = 0;
+    for (const [from,to,load] of intervals) {
+      let run = [];
+      function flush() {
+        if (!run.length) return;
+        result.push({ points: run, width: bristle * load, color, opacity: pigment * load });
+        vertices += run.length;
+        runs++;
+        run = [];
+      }
+      for (let i = 0; i < segments.length; i++) {
+        const segment = segments[i];
+        const left = Math.max(from, segment.from), right = Math.min(to, segment.to);
+        if (right <= left) continue;
+        if (segment.split) flush();
+        const at = (s, normal) => {
+          const t = (s - segment.from) / (segment.to - segment.from);
+          return project({ x: segment.start.x + (segment.end.x - segment.start.x) * t,
+            y: segment.start.y + (segment.end.y - segment.start.y) * t }, normal);
+        };
+        if (!run.length) run.push(at(left, left === segment.from ? segment.join : segment.normal));
+        const next = segments[i + 1];
+        run.push(at(right, right === segment.to && next && !next.split ? next.join : segment.normal));
+      }
+      flush();
+    }
+    if (runs > MAX_RUNS || vertices > MAX_VERTICES) return [];
+  }
+  return result;
+}
+
+export const fanApplication = {
+  kind: 'anitaset.fan-brush',
+  version: 1,
+  name: 'Signature Fan Brush',
+  fractionalTracks: true,
+  maxSamples: MAX_SAMPLES,
+  validSettings: ({ aspect, seed, spread, opacity }) =>
+    Number.isFinite(aspect) && aspect >= .1 && aspect <= 20 &&
+    Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff &&
+    Number.isInteger(spread) && spread >= 0 && spread <= 100 &&
+    Number.isInteger(opacity) && opacity >= 1 && opacity <= 100,
+  tracks,
+};

@@ -5,16 +5,23 @@ import { eraseTargets } from './brushErase';
 import { MAX_POINTS } from './brushHistory';
 
 import { applicationTracks, detailApplication, normalizePoint } from './creativeApplication';
+import { canonicalFanPoints, fanApplication } from './fanBrush';
 export { normalizePoint } from './creativeApplication';
 
-export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode }) {
+export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode, profile = detailApplication, onProfile, spread, onSpread, opacity, onOpacity }) {
   const [draft, setDraft] = useState(color);
   function changeColor(value) {
     setDraft(value);
     if (/^#[0-9a-f]{6}$/i.test(value)) onColor(value.toUpperCase());
   }
   return <section className="studio-detail-brush" aria-label="Detail Brush controls">
-    <h3>Detail Brush</h3>
+    <h3>{profile.name}</h3>
+    {mode === 'Pen' && onProfile && <label>Brush
+      <select value={profile.kind} onChange={event => onProfile(event.target.value)}>
+        <option value={detailApplication.kind}>{detailApplication.name}</option>
+        <option value={fanApplication.kind}>{fanApplication.name}</option>
+      </select>
+    </label>}
     <fieldset><legend>Brush mode</legend>{['Pen','Eraser','Pan'].map(tool =>
       <label key={tool}><input type="radio" name="detail-brush-mode" checked={mode === tool} onChange={() => onMode(tool)}/>{tool}</label>)}</fieldset>
     {mode === 'Pen' && <CreativeColor label="Brush color" value={color} hexValue={draft}
@@ -22,6 +29,12 @@ export function DetailBrushControls({ color, width, onColor, onWidth, notice, mo
       onHexBlur={() => setDraft(color)} />}
     {mode !== 'Pan' && <CreativeSlider label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} aria-label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} min={1} max={12} value={width}
       valueLabel={width + '%'} onChange={event => onWidth(Number(event.target.value))} />}
+    {mode === 'Pen' && profile === fanApplication && <>
+      <CreativeSlider label="Bristle Spread" aria-label="Bristle Spread" min={0} max={100} value={spread} valueLabel={spread + '%'}
+        onChange={event => onSpread(Number(event.target.value))} />
+      <CreativeSlider label="Opacity" aria-label="Opacity" min={1} max={100} value={opacity} valueLabel={opacity + '%'}
+        onChange={event => onOpacity(Number(event.target.value))} />
+    </>}
     <small>{mode === 'Pan' ? 'Drag to move the Nail Desk.' : 'Use Save Changes to keep edits on the active nail.'}</small>
     {notice && <span role="alert">{notice}</span>}
   </section>;
@@ -39,18 +52,19 @@ function BrushMark({ stroke, bounds }) {
   const width = bounds.width * stroke.width / 100;
   if (vertices.every(vertex => vertex === vertices[0])) {
     const p = stroke.points[0];
-    return <circle cx={bounds.x + p.x * bounds.width} cy={bounds.y + p.y * bounds.height} r={width / 2} fill={stroke.color} />;
+    return <circle cx={bounds.x + p.x * bounds.width} cy={bounds.y + p.y * bounds.height} r={width / 2} fill={stroke.color} opacity={stroke.opacity} />;
   }
   return <polyline points={vertices.join(' ')} fill="none" stroke={stroke.color} strokeWidth={width}
-    strokeLinejoin="round" strokeLinecap="round" />;
+    opacity={stroke.opacity} strokeLinejoin="round" strokeLinecap="round" />;
 }
 
 export function ApplicationMarks({ tracks, bounds }) {
   return tracks.map((track, index) => <BrushMark key={index} stroke={track} bounds={bounds}/>);
 }
 
-export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame }) {
+export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100 }) {
   const gesture = useRef(null);
+  const previewFrame = useRef(null);
   const hitPath = useRef(null);
   const [preview, setPreview] = useState(null);
   const [hover, setHover] = useState(null);
@@ -60,6 +74,8 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
       gesture.current = null;
       if (active && owner?.current === active) owner.current = null;
       if (active?.target.hasPointerCapture?.(active.id)) active.target.releasePointerCapture(active.id);
+      if (previewFrame.current !== null) cancelAnimationFrame(previewFrame.current);
+      previewFrame.current = null;
       setPreview(null);
       setHover(null);
     }
@@ -79,7 +95,7 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
       observer?.disconnect();
       discard();
     };
-  }, [mode, enabled, path, frame, owner]);
+  }, [mode, enabled, path, frame, owner, profile]);
   function start(event) {
     if (!event.isPrimary || event.pointerType === 'touch' || mode === 'Pan' || event.button !== 0 ||
         event.shiftKey || event.ctrlKey || event.metaKey || owner?.current || gesture.current) return;
@@ -88,7 +104,12 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     const stroke = { color, width, points: [point] };
-    const active = { id: event.pointerId, stroke, target: event.currentTarget,
+    const fan = mode === 'Pen' && profile === fanApplication;
+    if (fan) stroke.settings = {
+      aspect: bounds.height / bounds.width, spread, opacity,
+      seed: crypto.getRandomValues(new Uint32Array(1))[0],
+    };
+    const active = { id: event.pointerId, stroke, fan, target: event.currentTarget,
       matrix: event.currentTarget.getScreenCTM().toString() };
     gesture.current = active;
     owner.current = active;
@@ -98,6 +119,8 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
     if (!gesture.current || gesture.current.id !== event.pointerId) return;
     gesture.current = null;
     owner.current = null;
+    if (previewFrame.current !== null) cancelAnimationFrame(previewFrame.current);
+    previewFrame.current = null;
     setPreview(null);
   }
   function update(event, finish) {
@@ -106,8 +129,33 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
     event.stopPropagation();
     const point = sample(event, bounds);
     if (!point || event.currentTarget.getScreenCTM().toString() !== active.matrix) { discard(event); return; }
-    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, 'A gesture can contain at most 4,096 samples.'); return; }
+    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.fan ? 'Try a shorter Fan Brush sweep.' : 'A gesture can contain at most 4,096 samples.'); return; }
     const stroke = { ...active.stroke, points: [...active.stroke.points, point] };
+    if (active.fan) {
+      active.stroke = stroke;
+      function prepare() {
+        const raw = active.stroke;
+        const canonical = { ...raw, points: canonicalFanPoints(raw.points, raw.settings.aspect) };
+        const tracks = applicationTracks(fanApplication, canonical);
+        return tracks.length ? { ...canonical, tracks } : null;
+      }
+      if (!finish) {
+        if (previewFrame.current === null) previewFrame.current = requestAnimationFrame(() => {
+          previewFrame.current = null;
+          const canonical = prepare();
+          if (canonical) setPreview(canonical);
+        });
+        return;
+      }
+      const canonical = prepare();
+      discard(event);
+      if (!canonical) {
+        commit(null, 'Try a shorter Fan Brush sweep.');
+        return;
+      }
+      commit(canonical);
+      return;
+    }
     if (!finish) { active.stroke = stroke; setPreview(stroke); return; }
     discard(event);
     if (mode === 'Eraser') {
@@ -137,7 +185,7 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
       <g key={record.id || i} mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}>
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds}/>
       </g>)}</g>
-    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={applicationTracks(detailApplication, preview)} bounds={bounds}/></g>}
+    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(preview.settings ? fanApplication : detailApplication, preview)} bounds={bounds}/></g>}
     {erasing && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
     {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" fill="transparent" pointerEvents="fill"
