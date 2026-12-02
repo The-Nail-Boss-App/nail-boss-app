@@ -77,7 +77,7 @@ export function fanCursorWidth(width, spread) {
 }
 
 function tracks({ points, width, color, settings }) {
-  const { aspect, seed, spread, opacity, anchoredGaps, splayed, broad } = settings;
+  const { aspect, seed, spread, opacity, anchoredGaps, splayed, broad, frayed } = settings;
   const segments = sweepSegments(points, aspect);
   const length = segments.at(-1)?.to || 0;
   const result = [];
@@ -91,12 +91,13 @@ function tracks({ points, width, color, settings }) {
     // extending the gesture never changes how far earlier bristles spread.
     const openingLength = .04 + width / 100;
     const openAt = [openingLength * .25, openingLength * .5, openingLength];
-    const project = (point, normal, distance = 0) => {
+    const project = (point, normal, distance = 0, filamentOffset = 0) => {
       const opening = Math.min(1, distance / openingLength);
       const splay = splayed ? .52 + (fullSplay(spread) - .52) * opening * (2 - opening) : 1;
       // Compress the fan footprint slightly along the curved sidewalls.
       const curvature = 1 - .22 * Math.min(1, Math.abs(point.x - .5) * 2) ** 2;
-      return { x: point.x + normal.x * offset * splay * curvature, y: point.y + normal.y * offset * splay / aspect };
+      const lateral = offset * splay + filamentOffset;
+      return { x: point.x + normal.x * lateral * curvature, y: point.y + normal.y * lateral / aspect };
     };
     if (!length) {
       result.push({ points: [project(points[0], { x: 1, y: 0 })], width: bristle, color, opacity: pigment });
@@ -112,7 +113,7 @@ function tracks({ points, width, color, settings }) {
     const gapOffset = variation(seed,lane + 28);
     const gapStart = anchoredGaps ? .16 + .14 * gapOffset : start + (end - start) * (.25 + .45 * gapOffset);
     const gapEnd = gapStart + (anchoredGaps ? .035 + .02 * gapOffset : Math.min((end - start) * .16, .055));
-    const intervals = anchoredGaps ? [
+    let intervals = anchoredGaps ? [
       [start, Math.min(start + fade, gapStart), .55],
       [start + fade, Math.min(gapStart, end - fade), 1],
       [gapEnd, end - fade, 1],
@@ -124,8 +125,35 @@ function tracks({ points, width, color, settings }) {
       [gapEnd, end - fade, 1],
       [end - fade, end, .4],
     ];
+    if (frayed) {
+      const bodyStart = Math.min(end, start + fade);
+      const bodyEnd = Math.max(bodyStart, end - fade);
+      const taper = fade * .45;
+      intervals = [
+        [bodyStart, Math.min(gapStart, bodyEnd), 1],
+        [Math.max(gapEnd, bodyStart), bodyEnd, 1],
+      ];
+      // Split each painted end into two independently staggered bristles.
+      for (const side of [-1, 1]) {
+        const jitter = variation(seed, lane * 2 + 48 + Number(side > 0));
+        const lateral = side * bristle / 360;
+        const lead = start + fade * .55 * jitter;
+        const tail = end - fade * .62 * (1 - jitter);
+        intervals.push(
+          [lead, Math.min(bodyStart + taper, gapStart), .12 + .1 * jitter, lateral],
+          [Math.max(bodyEnd - taper, gapEnd), tail, .12 + .1 * (1 - jitter), lateral],
+        );
+      }
+      // A short stroke may end before or inside its dry gap.
+      if (bodyEnd - taper < gapStart) {
+        intervals.push(
+          [bodyEnd - taper, Math.min(end - fade * .22, gapStart), .31, -bristle / 440],
+          [bodyEnd - taper, Math.min(end - fade * .52, gapStart), .16, bristle / 440],
+        );
+      }
+    }
     let runs = 0;
-    for (const [from,to,load] of intervals) {
+    for (const [from,to,load,filamentOffset] of intervals) {
       let run = [];
       function flush() {
         if (!run.length) return;
@@ -142,7 +170,7 @@ function tracks({ points, width, color, settings }) {
         const at = (s, normal) => {
           const t = (s - segment.from) / (segment.to - segment.from);
           return project({ x: segment.start.x + (segment.end.x - segment.start.x) * t,
-            y: segment.start.y + (segment.end.y - segment.start.y) * t }, normal, s);
+            y: segment.start.y + (segment.end.y - segment.start.y) * t }, normal, s, filamentOffset);
         };
         if (!run.length) run.push(at(left, left === segment.from ? segment.join : segment.normal));
         if (splayed) for (const distance of openAt) {
@@ -153,7 +181,7 @@ function tracks({ points, width, color, settings }) {
       }
       flush();
     }
-    if (runs > MAX_RUNS || vertices > MAX_VERTICES) return [];
+    if (runs > MAX_RUNS + (frayed ? 4 : 0) || vertices > MAX_VERTICES) return [];
   }
   return result;
 }
@@ -164,7 +192,8 @@ export const fanApplication = {
   name: 'Signature Fan Brush',
   fractionalTracks: true,
   maxSamples: MAX_SAMPLES,
-  validSettings: ({ aspect, seed, spread, opacity, anchoredGaps, splayed, broad }) =>
+  validSettings: ({ aspect, seed, spread, opacity, anchoredGaps, splayed, broad, frayed }) =>
+    (frayed === undefined || (frayed === true && broad === true)) &&
     (broad === undefined || (broad === true && splayed === true)) &&
     (splayed === undefined || (splayed === true && anchoredGaps === true)) &&
     (anchoredGaps === undefined || anchoredGaps === true) &&
