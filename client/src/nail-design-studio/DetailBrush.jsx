@@ -134,7 +134,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const stroke = { color, width, points: [point] };
     const fan = mode === 'Pen' && profile === fanApplication;
     if (fan) stroke.settings = {
-      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true,
+      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
     };
     const active = { id: event.pointerId, stroke, fan, target: event.currentTarget,
