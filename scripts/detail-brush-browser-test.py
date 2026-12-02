@@ -326,13 +326,32 @@ def fan_roundtrip(page):
     assert marks.count() == 0
     bar.get_by_role('button', name='Redo', exact=True).click()
     assert marks.count() == len(preview_points)
+    page.get_by_role('radio', name='Eraser', exact=True).check()
+    page.get_by_role('slider', name='Eraser width').fill('1')
+    ink = marks.nth(1).evaluate('''mark => {
+      const p = mark.points[0].matrixTransform(mark.getScreenCTM());
+      return [p.x, p.y];
+    }''')
+    page.mouse.click(*ink)
+    masked = page.locator('[data-brush-marks] > g[mask]')
+    assert masked.count() == 1
+    bar.get_by_role('button', name='Undo', exact=True).click()
+    assert masked.count() == 0
+    bar.get_by_role('button', name='Redo', exact=True).click()
+    assert masked.count() == 1
     bar.get_by_role('button', name='Save Design', exact=True).click()
-    page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 1", arg=key)
+    page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 2", arg=key)
     saved = json.loads(page.evaluate('k => localStorage.getItem(k)', key))
     assert saved['layers'][0]['payload']['settings']['opacity'] == 75
+    assert saved['layers'][1]['payload']['targets'] == [saved['layers'][0]['id']]
+    bar.get_by_role('button', name='Open Saved Design', exact=True).click()
+    page.get_by_role('button', name=saved['metadata']['name'], exact=True).click()
+    assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
+    assert masked.count() == 1
     page.reload()
     login(page)
     marks.first.wait_for()
+    assert masked.count() == 1
     assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
 
 

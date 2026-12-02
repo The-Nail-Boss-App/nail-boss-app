@@ -39,7 +39,11 @@ test('an edit made after the adapter takes its save snapshot stays dirty', async
   }
 });
 
-test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brush %s during Save remains pending until a second save', async operation => {
+test.each([
+  ...['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'].map(operation => ['Detail', operation]),
+  ['Fan', 'commit'],
+  ['Fan', 'erase'],
+])('%s Brush %s during Save remains pending until a second save', async (profile, operation) => {
   jest.useFakeTimers();
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -52,8 +56,11 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
   });
   const stored = () => JSON.parse(localStorage.getItem('anitaset.hero-design.v1:nail-desk-hero'));
   const marks = () => Array.from(host.querySelectorAll('[data-brush-marks] polyline'), line => line.getAttribute('points'));
+  const strokeCount = () => host.querySelectorAll('[data-brush-marks] > g').length;
   const finishTransition = () => act(async () => jest.advanceTimersByTime(150));
   const originalPoint = window.DOMPoint;
+  const originalCrypto = window.crypto;
+  if (!originalCrypto) window.crypto = { getRandomValues: values => values.fill(37) };
   // jsdom lacks the SVG coordinate and capture APIs. Gestures still run the mounted handlers.
   window.DOMPoint = class {
     constructor(x, y) { Object.assign(this, { x, y }); }
@@ -76,6 +83,13 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
   try {
     await act(async () => root.render(<NailDesignStudio ref={studio}/>));
     await click(host.querySelector('#nail-tool-brush'));
+    if (profile === 'Fan') {
+      const selector = host.querySelector('.studio-detail-brush select');
+      await act(async () => {
+        selector.value = 'anitaset.fan-brush';
+        selector.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
     await draw(40);
     await draw(50);
     const eraseCase = operation.includes('erase');
@@ -90,7 +104,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
       beforeUndo = stored();
       await click(command('Undo'));
     }
-    expect(marks()).toHaveLength(2);
+    expect(strokeCount()).toBe(2);
     const oldDocument = stored();
     let release, start;
     save.mockImplementationOnce(async function (doc) {
@@ -104,11 +118,13 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
     else if (operation === 'commit') await draw(60);
     else await click(command(operation.startsWith('undo') ? 'Undo' : 'Redo'));
     const edited = marks();
-    expect(edited).toHaveLength(eraseCase ? 2 : operation === 'undo' ? 1 : 3);
+    const editedCount = strokeCount();
+    expect(editedCount).toBe(eraseCase ? 2 : operation === 'undo' ? 1 : 3);
     expect(stored()).toEqual(oldDocument);
     await act(async () => release());
     await finishTransition();
     expect(stored()).toEqual(start);
+    if (profile === 'Fan') expect(start.layers[0].payload.kind).toBe('anitaset.fan-brush');
     expect(start.layers).toHaveLength(operation === 'undo erase' ? 3 : 2);
     expect(command('Save Changes').disabled).toBe(false);
     expect(await studio.current.prepareToLeave()).toBe(false);
@@ -117,7 +133,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
     await finishTransition();
     const final = stored();
     expect(final).toEqual({ ...start, layers: final.layers });
-    expect(final.layers).toHaveLength(eraseCase ? operation === 'undo erase' ? 2 : 3 : edited.length);
+    expect(final.layers).toHaveLength(eraseCase ? operation === 'undo erase' ? 2 : 3 : editedCount);
     if (operation === 'undo erase') expect(final.layers).toEqual(start.layers.slice(0,2));
     else if (operation.startsWith('redo')) expect(final.layers).toEqual(beforeUndo.layers);
     else if (operation === 'undo') expect(final.layers).toEqual(start.layers.slice(0, 1));
@@ -137,6 +153,7 @@ test.each(['commit', 'undo', 'redo', 'erase', 'undo erase', 'redo erase'])('Brus
     confirm.mockRestore();
     if (originalPoint) window.DOMPoint = originalPoint;
     else delete window.DOMPoint;
+    if (!originalCrypto) delete window.crypto;
     localStorage.clear();
     jest.useRealTimers();
   }
