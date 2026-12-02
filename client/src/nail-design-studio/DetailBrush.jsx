@@ -4,6 +4,9 @@ import './DetailBrush.css';
 import { eraseTargets } from './brushErase';
 import { MAX_POINTS } from './brushHistory';
 
+import { applicationTracks, detailApplication, normalizePoint } from './creativeApplication';
+export { normalizePoint } from './creativeApplication';
+
 export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode }) {
   const [draft, setDraft] = useState(color);
   function changeColor(value) {
@@ -24,11 +27,6 @@ export function DetailBrushControls({ color, width, onColor, onWidth, notice, mo
   </section>;
 }
 
-export function normalizePoint(x, y, bounds) {
-  // Keep outside samples: the silhouette clips the line at its actual intersection.
-  return { x: (x - bounds.x) / bounds.width, y: (y - bounds.y) / bounds.height };
-}
-
 function sample(event, bounds) {
   const matrix = event.currentTarget.getScreenCTM();
   if (!matrix) return null;
@@ -45,6 +43,10 @@ function BrushMark({ stroke, bounds }) {
   }
   return <polyline points={vertices.join(' ')} fill="none" stroke={stroke.color} strokeWidth={width}
     strokeLinejoin="round" strokeLinecap="round" />;
+}
+
+export function ApplicationMarks({ tracks, bounds }) {
+  return tracks.map((track, index) => <BrushMark key={index} stroke={track} bounds={bounds}/>);
 }
 
 export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame }) {
@@ -133,9 +135,9 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
     </mask>)}</defs>
     <g pointerEvents="none" data-brush-marks="">{strokes.map((record,i) =>
       <g key={record.id || i} mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}>
-        <BrushMark stroke={record.stroke || record} bounds={bounds}/>
+        <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds}/>
       </g>)}</g>
-    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><BrushMark stroke={preview} bounds={bounds}/></g>}
+    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={applicationTracks(detailApplication, preview)} bounds={bounds}/></g>}
     {erasing && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
     {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" fill="transparent" pointerEvents="fill"

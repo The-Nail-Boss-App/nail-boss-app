@@ -89,7 +89,7 @@ export function eraseTargets(records, eraser, bounds, inside) {
     return [low-radius,high+radius];
   }
   const [eraseTop,eraseBottom] = verticalRange(eraser);
-  function hit({ stroke, masks }) {
+  function hit(stroke, masks) {
     const [inkTop,inkBottom] = verticalRange(stroke);
     const top = Math.max(bounds.y,eraseTop,inkTop);
     const height = Math.min(bounds.y+bounds.height,eraseBottom,inkBottom)-top;
@@ -128,5 +128,5 @@ export function eraseTargets(records, eraser, bounds, inside) {
     }
     return false;
   }
-  return records.filter(record=>record.eligible && hit(record)).map(record=>record.id);
+  return records.filter(record=>record.eligible && record.tracks.some(track => hit(track, record.masks))).map(record=>record.id);
 }

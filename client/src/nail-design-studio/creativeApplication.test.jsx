@@ -1,0 +1,100 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createHeroDesignDocument } from '../hero-design/contracts';
+import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
+import { ApplicationMarks, DetailBrushLayer } from './DetailBrush';
+import { applicationTracks, MAX_POINTS } from './creativeApplication';
+import { brushArtwork, brushReducer, createErase, createStroke, initialBrushHistory, presentLayers } from './brushHistory';
+import { eraseTargets } from './brushErase';
+
+// Diagnostic geometry only. The source gesture runs through an empty channel.
+const profile = {
+  kind: 'fixture.separated', version: 1, name: 'Fixture',
+  validSettings: settings => Object.keys(settings).length === 1 && [.1, .2].includes(settings.offset),
+  tracks: stroke => [-stroke.settings.offset, stroke.settings.offset].map(offset => ({
+    color: stroke.color, width: stroke.width,
+    points: stroke.points.map(({ x, y }) => ({ x, y: y + offset })),
+  })),
+};
+const bounds = { x: 0, y: 0, width: 100, height: 200 };
+const left = 'left-thumb', right = 'right-index';
+const ink = { points: [{ x: .1, y: .5 }, { x: .9, y: .5 }], width: 4, color: '#AA2288', settings: { offset: .1 } };
+const stroke = (id, nail = left) => createStroke(nail, ink, id, profile);
+const tap = y => ({ points: [{ x: .5, y }], width: 2 });
+const records = layers => brushArtwork(layers, [profile])[left];
+const hit = (layers, y) => eraseTargets(records(layers), tap(y), bounds, () => true);
+
+test('preview and decoded paint share disjoint tracks, including empty space between them', () => {
+  const layer = stroke('original');
+  const preview = renderToStaticMarkup(<ApplicationMarks tracks={applicationTracks(profile, ink)} bounds={bounds}/>);
+  const committed = renderToStaticMarkup(<DetailBrushLayer strokes={records([layer])} bounds={bounds} clipId="fixture"/>);
+  expect(committed).toContain(preview);
+  expect(preview).toContain('10,80 90,80');
+  expect(preview).toContain('10,120 90,120');
+  expect(hit([layer], .41)).toEqual(['original']);
+  expect(hit([layer], .5)).toEqual([]);
+  expect(brushArtwork([layer])).toEqual({});
+});
+
+test('visible tracks respect masks, later ink, nail history and complete Hero save/reopen', async () => {
+  const first = stroke('first'), second = stroke('second'), other = stroke('other', right);
+  const erase = createErase(left, { ...tap(.4), targets: hit([first], .4) }, 'mask');
+  const opaque = { ...first, id: 'future', payload: { ...first.payload, version: 2 } };
+  let state = initialBrushHistory([opaque]);
+  for (const layer of [first, other, erase, second]) {
+    state = brushReducer(state, { type: 'commit', layer, nailId: layer.payload.nailId });
+  }
+  expect(hit(presentLayers(state), .4)).toEqual(['second']);
+  state = brushReducer(state, { type: 'undo', nailId: left });
+  expect(hit(presentLayers(state), .4)).toEqual([]);
+  expect(hit(presentLayers(state), .6)).toEqual(['first']);
+  expect(presentLayers(state)).toContain(other);
+  state = brushReducer(state, { type: 'redo', nailId: left });
+  const doc = createHeroDesignDocument({ id: 'tracks', name: 'Fixture', shapeId: 'Almond', maskId: 'almond-mask' });
+  const adapter = new HeroLocalStoragePersistenceAdapter(localStorage);
+  const layers = presentLayers(state);
+  await adapter.save({ ...doc, layers });
+  const restored = await adapter.load('tracks');
+  expect(restored.layers).toEqual([opaque, first, other, erase, second]);
+  expect(hit(restored.layers, .4)).toEqual(['second']);
+  expect(hit(restored.layers, .5)).toEqual([]);
+});
+
+test('invalid samples and over-budget derived geometry cannot create a partial operation', () => {
+  for (const bad of [{ ...ink, width: 0 }, { ...ink, points: [{ x: NaN, y: .5 }] },
+    { ...ink, points: Array(MAX_POINTS / 2 + 1).fill(ink.points[0]) }]) {
+    expect(applicationTracks(profile, bad)).toEqual([]);
+    expect(createStroke(left, bad, 'bad', profile)).toBeNull();
+  }
+  expect(records([{ ...stroke('bad'), payload: { ...stroke('bad').payload, nailId: 'foreign' } }])).toBeUndefined();
+});
+
+test('a non-default track offset is captured independently and survives complete save and reopen', async () => {
+  const chosen = { ...ink, settings: { offset: .2 } };
+  const preview = applicationTracks(profile, chosen);
+  expect(preview.map(track => track.points[0].y)).toEqual([.3, .7]);
+  const layer = createStroke(left, chosen, 'wide', profile);
+  chosen.settings.offset = .1;
+  expect(layer.payload.settings).toEqual({ offset: .2 });
+  expect(records([layer])[0].tracks).toEqual(preview);
+  const doc = createHeroDesignDocument({ id: 'offset', name: 'Fixture', shapeId: 'Almond', maskId: 'almond-mask' });
+  const adapter = new HeroLocalStoragePersistenceAdapter(localStorage);
+  await adapter.save({ ...doc, layers: [layer] });
+  const { layers } = await adapter.load('offset');
+  expect(layers).toEqual([layer]);
+  expect(records(layers)[0].tracks).toEqual(preview);
+  expect(hit(layers, .31)).toEqual(['wide']);
+  expect(hit(layers, .4)).toEqual([]);
+  expect(hit(layers, .5)).toEqual([]);
+  expect(brushArtwork(layers)).toEqual({});
+});
+
+test('invalid stored or proposed settings never generate partial paint', () => {
+  for (const settings of [undefined, null, [], { offset: .3 }, { offset: Infinity },
+    { offset: { nested: .2 } }, { offset: .2, extra: 'x'.repeat(300) }]) {
+    const proposed = { ...ink, settings };
+    expect(applicationTracks(profile, proposed)).toEqual([]);
+    expect(createStroke(left, proposed, 'invalid', profile)).toBeNull();
+    const layer = stroke('saved');
+    expect(records([{ ...layer, payload: { ...layer.payload, settings } }])).toBeUndefined();
+  }
+});
