@@ -1,4 +1,4 @@
-import { applicationTracks, detailApplication, validFootprint } from './creativeApplication';
+import { applicationTracks, brushApplications, detailApplication, validFootprint } from './creativeApplication';
 export { MAX_POINTS } from './creativeApplication';
 // One immutable Hero layer per completed stroke. Layer order is paint order.
 // Undone layers retain their place until redo or a new edit on the same nail.
@@ -23,7 +23,7 @@ export function createErase(nailId, footprint, id) {
     payload: { kind: ERASE, version: 1, nailId, points: footprint.points, width: footprint.width, targets: footprint.targets } };
 }
 
-export function brushArtwork(layers, profiles = [detailApplication]) {
+export function brushArtwork(layers, profiles = brushApplications) {
   const byNail = {}, preceding = new Map(), counts = new Map();
   for (const layer of layers) counts.set(layer.id,(counts.get(layer.id)||0)+1);
   for (const layer of layers) {
@@ -47,15 +47,22 @@ export function brushArtwork(layers, profiles = [detailApplication]) {
   return byNail;
 }
 
+const derivedTracks = new WeakMap();
+
 function layerTracks(layer, profile) {
   const p = layer.payload;
   if (layer.type !== 'brush' || typeof layer.id !== 'string' || !layer.id ||
       p?.kind !== profile.kind || p.version !== profile.version || !nails.includes(p.nailId)) return [];
-  return applicationTracks(profile, p);
+  const cached = derivedTracks.get(p);
+  if (cached?.profile === profile) return cached.tracks;
+  const tracks = applicationTracks(profile, p);
+  derivedTracks.set(p, { profile, tracks });
+  return tracks;
 }
 
 export function readStroke(layer) {
-  return layerTracks(layer, detailApplication).length ? layer.payload : null;
+  const profile = brushApplications.find(item => item.kind === layer.payload?.kind && item.version === layer.payload?.version);
+  return profile && layerTracks(layer, profile).length ? layer.payload : null;
 }
 
 export function createStroke(nailId, stroke, id, profile = detailApplication) {
@@ -87,7 +94,7 @@ export function brushReducer(state, { type, nailId, layer, snapshot, notice }) {
       const abandoned = new Set(future);
       const layers = state.layers.filter(item => !abandoned.has(item));
       if (layers.filter(item => item.type === 'brush' && item.payload?.kind === layer.payload.kind && item.payload.nailId === nailId).length >= MAX_STROKES_PER_NAIL)
-        return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The Detail Brush stroke limit for this nail has been reached.' };
+        return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
       return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
         future: { ...state.future, [nailId]: [] }, notice: '' };
     }

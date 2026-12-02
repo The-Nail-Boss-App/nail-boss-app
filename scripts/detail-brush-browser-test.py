@@ -299,6 +299,62 @@ def trace(page, viewport):
     print(viewport, 'endpoint error px',round(error,4),'stroke SVG width',measured[6],'clip',measured[7],'interior/exterior RGB',colors)
 
 
+def fan_roundtrip(page):
+    key = 'anitaset.hero-design.v1:nail-desk-hero'
+    page.get_by_role('tab', name='Brush', exact=True).click()
+    page.get_by_role('combobox', name='Brush', exact=True).select_option('anitaset.fan-brush')
+    page.get_by_role('slider', name='Brush width').fill('12')
+    page.get_by_role('slider', name='Bristle Spread').fill('100')
+    page.get_by_role('slider', name='Opacity').fill('75')
+    target = page.locator('.studio-detail-brush-hit')
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(x, y - 12)
+    page.mouse.down()
+    page.mouse.move(x + 2, y, steps=5)
+    page.mouse.move(x, y + 10, steps=5)
+    preview = page.locator('[data-brush-preview] polyline')
+    preview.first.wait_for()
+    preview_points = preview.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))")
+    page.mouse.up()
+    marks = page.locator('[data-brush-marks] polyline')
+    assert len(preview_points) > 7
+    assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    bar.get_by_role('button', name='Undo', exact=True).click()
+    assert marks.count() == 0
+    bar.get_by_role('button', name='Redo', exact=True).click()
+    assert marks.count() == len(preview_points)
+    page.get_by_role('radio', name='Eraser', exact=True).check()
+    page.get_by_role('slider', name='Eraser width').fill('1')
+    ink = marks.nth(1).evaluate('''mark => {
+      const p = mark.points[0].matrixTransform(mark.getScreenCTM());
+      return [p.x, p.y];
+    }''')
+    page.mouse.click(*ink)
+    masked = page.locator('[data-brush-marks] > g[mask]')
+    assert masked.count() == 1
+    bar.get_by_role('button', name='Undo', exact=True).click()
+    assert masked.count() == 0
+    bar.get_by_role('button', name='Redo', exact=True).click()
+    assert masked.count() == 1
+    bar.get_by_role('button', name='Save Design', exact=True).click()
+    page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 2", arg=key)
+    saved = json.loads(page.evaluate('k => localStorage.getItem(k)', key))
+    assert saved['layers'][0]['payload']['settings']['opacity'] == 75
+    assert saved['layers'][1]['payload']['targets'] == [saved['layers'][0]['id']]
+    bar.get_by_role('button', name='Open Saved Design', exact=True).click()
+    page.get_by_role('button', name=saved['metadata']['name'], exact=True).click()
+    assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
+    assert masked.count() == 1
+    page.reload()
+    login(page)
+    marks.first.wait_for()
+    assert masked.count() == 1
+    assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
+
+
 if __name__ == '__main__':
     assert os.environ['NODE_ENV'] == 'test' and os.environ['DATABASE_URL'] == ''
     fixture = Path(os.environ['ANITASET_TEST_DB_FILE'])
@@ -317,5 +373,12 @@ if __name__ == '__main__':
             login(page)
             trace(page,{'width':w,'height':h})
             page.close()
+            fan_page = browser.new_page(viewport={'width':w,'height':h})
+            fan_page.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
+                       else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            fan_page.goto(origin)
+            login(fan_page)
+            fan_roundtrip(fan_page)
+            fan_page.close()
         browser.close()
     server.shutdown()

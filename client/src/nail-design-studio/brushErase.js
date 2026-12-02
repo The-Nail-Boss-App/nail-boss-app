@@ -78,35 +78,49 @@ export function eraseTargets(records, eraser, bounds, inside) {
   const resolution = 512;
   // Refine the sampling domain for grazing contact. Disk and capsule sections
   // are analytic; only a positive-width interval with an interior Hero witness counts.
-  function verticalRange(shape) {
-    let low = Infinity, high = -Infinity;
+  function footprintBounds(shape) {
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
     for (const point of shape.points) {
+      const x = bounds.x + point.x * bounds.width;
       const y = bounds.y + point.y * bounds.height;
-      low = Math.min(low,y);
-      high = Math.max(high,y);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
     }
     const radius = bounds.width * shape.width / 200;
-    return [low-radius,high+radius];
+    return { left: left - radius, right: right + radius, top: top - radius, bottom: bottom + radius };
   }
-  const [eraseTop,eraseBottom] = verticalRange(eraser);
+  const sweepBounds = footprintBounds(eraser);
+  const maskBounds = new Map();
+  function overlapsSweep(mask) {
+    if (!maskBounds.has(mask)) maskBounds.set(mask, footprintBounds(mask));
+    const box = maskBounds.get(mask);
+    return box.right > sweepBounds.left && box.left < sweepBounds.right &&
+      box.bottom > sweepBounds.top && box.top < sweepBounds.bottom;
+  }
   function hit(stroke, masks) {
-    const [inkTop,inkBottom] = verticalRange(stroke);
-    const top = Math.max(bounds.y,eraseTop,inkTop);
-    const height = Math.min(bounds.y+bounds.height,eraseBottom,inkBottom)-top;
+    const ink = footprintBounds(stroke);
+    if (ink.right <= sweepBounds.left || sweepBounds.right <= ink.left) return false;
+    const top = Math.max(bounds.y, sweepBounds.top, ink.top);
+    const height = Math.min(bounds.y + bounds.height, sweepBounds.bottom, ink.bottom) - top;
     if (height <= 1e-8) return false;
+    // Fan bristles benefit from the analytic witness when existing masks
+    // cannot touch this sweep. Keep the established Detail path unchanged.
+    if (stroke.opacity !== undefined) masks = masks.filter(overlapsSweep);
     const rows = Math.max(8,Math.ceil(resolution*height/bounds.height));
     if (!masks.length && stroke.points.length*eraser.points.length <= 4096 &&
         contactWitness(stroke,eraser,bounds,inside)) return true;
     const scan = { top, height, rows };
     const sweep = sections(eraser,bounds,scan);
-    const ink = sections(stroke,bounds,scan);
+    const inkSections = sections(stroke,bounds,scan);
     const cache = new Map();
     const section = mask => {
       if (!cache.has(mask)) cache.set(mask,sections(mask,bounds,scan));
       return cache.get(mask);
     };
     for (let row = 0; row < rows; row++) {
-      for (const [a,b] of sweep[row]) for (const [c,d] of ink[row]) {
+      for (const [a,b] of sweep[row]) for (const [c,d] of inkSections[row]) {
         let left = Math.max(a,c,bounds.x);
         const right = Math.min(b,d,bounds.x+bounds.width);
         if (left >= right) continue;
