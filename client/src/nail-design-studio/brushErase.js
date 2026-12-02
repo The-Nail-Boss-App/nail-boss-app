@@ -92,12 +92,22 @@ export function eraseTargets(records, eraser, bounds, inside) {
     return { left: left - radius, right: right + radius, top: top - radius, bottom: bottom + radius };
   }
   const sweepBounds = footprintBounds(eraser);
+  const maskBounds = new Map();
+  function overlapsSweep(mask) {
+    if (!maskBounds.has(mask)) maskBounds.set(mask, footprintBounds(mask));
+    const box = maskBounds.get(mask);
+    return box.right > sweepBounds.left && box.left < sweepBounds.right &&
+      box.bottom > sweepBounds.top && box.top < sweepBounds.bottom;
+  }
   function hit(stroke, masks) {
     const ink = footprintBounds(stroke);
     if (ink.right <= sweepBounds.left || sweepBounds.right <= ink.left) return false;
     const top = Math.max(bounds.y, sweepBounds.top, ink.top);
     const height = Math.min(bounds.y + bounds.height, sweepBounds.bottom, ink.bottom) - top;
     if (height <= 1e-8) return false;
+    // Fan bristles benefit from the analytic witness when existing masks
+    // cannot touch this sweep. Keep the established Detail path unchanged.
+    if (stroke.opacity !== undefined) masks = masks.filter(overlapsSweep);
     const rows = Math.max(8,Math.ceil(resolution*height/bounds.height));
     if (!masks.length && stroke.points.length*eraser.points.length <= 4096 &&
         contactWitness(stroke,eraser,bounds,inside)) return true;

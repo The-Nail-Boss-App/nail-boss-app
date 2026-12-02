@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
 import './DetailBrush.css';
 import { eraseTargets } from './brushErase';
@@ -58,11 +58,39 @@ function BrushMark({ stroke, bounds }) {
     opacity={stroke.opacity} strokeLinejoin="round" strokeLinecap="round" />;
 }
 
-export function ApplicationMarks({ tracks, bounds }) {
+export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds }) {
   return tracks.map((track, index) => <BrushMark key={index} stroke={track} bounds={bounds}/>);
+});
+
+const fanMaskRegions = new WeakMap();
+
+function maskRegion(record, bounds) {
+  const { tracks } = record;
+  if (!tracks?.length || tracks[0].opacity === undefined) return bounds;
+  const cached = fanMaskRegions.get(tracks);
+  if (cached?.bounds === bounds) return cached.region;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const track of tracks) {
+    const padding = bounds.width * track.width / 200 + 1;
+    for (const point of track.points) {
+      const x = bounds.x + point.x * bounds.width;
+      const y = bounds.y + point.y * bounds.height;
+      left = Math.min(left, x - padding);
+      top = Math.min(top, y - padding);
+      right = Math.max(right, x + padding);
+      bottom = Math.max(bottom, y + padding);
+    }
+  }
+  const x = Math.max(bounds.x, left);
+  const y = Math.max(bounds.y, top);
+  const width = Math.min(bounds.x + bounds.width, right) - x;
+  const height = Math.min(bounds.y + bounds.height, bottom) - y;
+  const region = width > 0 && height > 0 ? { x, y, width, height } : bounds;
+  fanMaskRegions.set(tracks, { bounds, region });
+  return region;
 }
 
-export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100 }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100 }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -106,7 +134,7 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
     const stroke = { color, width, points: [point] };
     const fan = mode === 'Pen' && profile === fanApplication;
     if (fan) stroke.settings = {
-      aspect: bounds.height / bounds.width, spread, opacity,
+      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
     };
     const active = { id: event.pointerId, stroke, fan, target: event.currentTarget,
@@ -178,7 +206,7 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
   if (!enabled && !strokes.length) return null;
   return <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     <defs>{Array.from(footprints, ([shape,id]) => <g key={id} id={id}><BrushMark bounds={bounds} stroke={{...shape,color:'black'}}/></g>)}
-      {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...bounds}>
+      {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...maskRegion(strokes[i], bounds)}>
       <rect {...bounds} fill="white"/>{items.map((item,j) => <use key={j} href={'#'+footprints.get(item)}/>)}
     </mask>)}</defs>
     <g pointerEvents="none" data-brush-marks="">{strokes.map((record,i) =>
@@ -195,4 +223,15 @@ export function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, 
       }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
       onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>}
   </g>;
-}
+}, (before, after) => {
+  // An inactive nail has no input handlers and only needs to update when
+  // its rendered geometry, ink or masks change.
+  if (before.enabled || after.enabled || before.bounds !== after.bounds ||
+      before.clipId !== after.clipId) return false;
+  const a = before.strokes;
+  const b = after.strokes;
+  if (a === b) return true;
+  return !!a && !!b && a.length === b.length && a.every((record, i) =>
+    record.id === b[i].id && record.tracks && record.tracks === b[i].tracks &&
+    record.masks.length === b[i].masks.length && record.masks.every((mask, j) => mask === b[i].masks[j]));
+});

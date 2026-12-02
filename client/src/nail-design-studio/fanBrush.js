@@ -70,7 +70,7 @@ function sweepSegments(points, aspect) {
 }
 
 function tracks({ points, width, color, settings }) {
-  const { aspect, seed, spread, opacity } = settings;
+  const { aspect, seed, spread, opacity, anchoredGaps } = settings;
   const segments = sweepSegments(points, aspect);
   const length = segments.at(-1)?.to || 0;
   const result = [];
@@ -90,12 +90,22 @@ function tracks({ points, width, color, settings }) {
       continue;
     }
     const reach = Math.min(length * .16, width / 100);
-    const start = reach * variation(seed,lane + 14);
+    const startReach = anchoredGaps ? width / 100 : reach;
+    const start = Math.min(length * .8, startReach * variation(seed,lane + 14));
     const end = length - reach * variation(seed,lane + 21);
     const fade = Math.min((end - start) / 5, .035);
-    const gapStart = start + (end - start) * (.25 + .45 * variation(seed,lane + 28));
-    const gapEnd = gapStart + Math.min((end - start) * .16, .055);
-    const intervals = [
+    // Anchor the dry gap to distance travelled from the start of the swipe.
+    // Previously authored draft strokes retain their original geometry.
+    const gapOffset = variation(seed,lane + 28);
+    const gapStart = anchoredGaps ? .16 + .14 * gapOffset : start + (end - start) * (.25 + .45 * gapOffset);
+    const gapEnd = gapStart + (anchoredGaps ? .035 + .02 * gapOffset : Math.min((end - start) * .16, .055));
+    const intervals = anchoredGaps ? [
+      [start, Math.min(start + fade, gapStart), .55],
+      [start + fade, Math.min(gapStart, end - fade), 1],
+      [gapEnd, end - fade, 1],
+      [Math.max(start, end - fade), Math.min(end, gapStart), .4],
+      [Math.max(end - fade, gapEnd), end, .4],
+    ] : [
       [start, start + fade, .55],
       [start + fade, gapStart, 1],
       [gapEnd, end - fade, 1],
@@ -138,7 +148,8 @@ export const fanApplication = {
   name: 'Signature Fan Brush',
   fractionalTracks: true,
   maxSamples: MAX_SAMPLES,
-  validSettings: ({ aspect, seed, spread, opacity }) =>
+  validSettings: ({ aspect, seed, spread, opacity, anchoredGaps }) =>
+    (anchoredGaps === undefined || anchoredGaps === true) &&
     Number.isFinite(aspect) && aspect >= .1 && aspect <= 20 &&
     Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff &&
     Number.isInteger(spread) && spread >= 0 && spread <= 100 &&

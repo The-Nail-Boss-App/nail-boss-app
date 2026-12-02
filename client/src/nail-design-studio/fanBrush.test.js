@@ -46,3 +46,21 @@ test('coalesces collinear samples, keeps reversals and rejects over-budget geome
   expect(canonicalFanPoints(zigzag, 2)).toEqual([]);
   expect(applicationTracks(fanApplication, { ...stroke, points: zigzag })).toEqual([]);
 });
+
+test('extending a new swipe does not move an earlier dry gap', () => {
+  const start = { x: .5, y: .15 };
+  const settings = { ...stroke.settings, anchoredGaps: true };
+  const draw = y => applicationTracks(fanApplication, {
+    ...stroke, points: [start, { ...start, y }], settings,
+  });
+  const paused = draw(.45);
+  const extended = draw(.85);
+  expect(paused).toHaveLength(28);
+  expect(extended).toHaveLength(28);
+  for (let lane = 0; lane < 7; lane++) {
+    const near = lane * 4 + 1;
+    const far = lane * 4 + 2;
+    expect(paused[near].points.at(-1).y).toBeCloseTo(extended[near].points.at(-1).y, 12);
+    expect(paused[far].points[0].y).toBeCloseTo(extended[far].points[0].y, 12);
+  }
+});
