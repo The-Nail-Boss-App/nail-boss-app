@@ -69,28 +69,41 @@ function sweepSegments(points, aspect) {
   }).filter(Boolean);
 }
 
+const broadSpread = spread => .78 + .67 * spread / 100;
+const fullSplay = spread => 2.22 + .65 * spread / 100;
+
+export function fanCursorWidth(width, spread) {
+  return (6 / 7 * broadSpread(spread) * fullSplay(spread) + .44) * width / 100;
+}
+
 function tracks({ points, width, color, settings }) {
-  const { aspect, seed, spread, opacity, anchoredGaps } = settings;
+  const { aspect, seed, spread, opacity, anchoredGaps, splayed, broad } = settings;
   const segments = sweepSegments(points, aspect);
   const length = segments.at(-1)?.to || 0;
   const result = [];
   let vertices = 0;
   for (let lane = 0; lane < 7; lane++) {
     const weight = 1 - Math.abs(lane - 3) * .15;
-    const offset = (lane - 3 + (variation(seed,lane) - .5) * .26) * width / 700 * (.35 + .95 * spread / 100);
+    const offset = (lane - 3 + (variation(seed,lane) - .5) * .26) * width / 700 * (broad ? broadSpread(spread) : .35 + .95 * spread / 100);
     const pigment = opacity / 100 * (.55 + .4 * variation(seed,lane + 7)) * weight;
-    const bristle = width * (.05 + .035 * weight);
-    const project = (point, normal) => {
+    const bristle = width * (broad ? .25 + .19 * weight : .05 + .035 * weight);
+    // Give new sweeps an opening footprint measured from the start, so
+    // extending the gesture never changes how far earlier bristles spread.
+    const openingLength = .04 + width / 100;
+    const openAt = [openingLength * .25, openingLength * .5, openingLength];
+    const project = (point, normal, distance = 0) => {
+      const opening = Math.min(1, distance / openingLength);
+      const splay = splayed ? .52 + (fullSplay(spread) - .52) * opening * (2 - opening) : 1;
       // Compress the fan footprint slightly along the curved sidewalls.
       const curvature = 1 - .22 * Math.min(1, Math.abs(point.x - .5) * 2) ** 2;
-      return { x: point.x + normal.x * offset * curvature, y: point.y + normal.y * offset / aspect };
+      return { x: point.x + normal.x * offset * splay * curvature, y: point.y + normal.y * offset * splay / aspect };
     };
     if (!length) {
       result.push({ points: [project(points[0], { x: 1, y: 0 })], width: bristle, color, opacity: pigment });
       continue;
     }
     const reach = Math.min(length * .16, width / 100);
-    const startReach = anchoredGaps ? width / 100 : reach;
+    const startReach = splayed ? width / 400 : anchoredGaps ? width / 100 : reach;
     const start = Math.min(length * .8, startReach * variation(seed,lane + 14));
     const end = length - reach * variation(seed,lane + 21);
     const fade = Math.min((end - start) / 5, .035);
@@ -129,9 +142,12 @@ function tracks({ points, width, color, settings }) {
         const at = (s, normal) => {
           const t = (s - segment.from) / (segment.to - segment.from);
           return project({ x: segment.start.x + (segment.end.x - segment.start.x) * t,
-            y: segment.start.y + (segment.end.y - segment.start.y) * t }, normal);
+            y: segment.start.y + (segment.end.y - segment.start.y) * t }, normal, s);
         };
         if (!run.length) run.push(at(left, left === segment.from ? segment.join : segment.normal));
+        if (splayed) for (const distance of openAt) {
+          if (left < distance && distance < right) run.push(at(distance, segment.normal));
+        }
         const next = segments[i + 1];
         run.push(at(right, right === segment.to && next && !next.split ? next.join : segment.normal));
       }
@@ -148,7 +164,9 @@ export const fanApplication = {
   name: 'Signature Fan Brush',
   fractionalTracks: true,
   maxSamples: MAX_SAMPLES,
-  validSettings: ({ aspect, seed, spread, opacity, anchoredGaps }) =>
+  validSettings: ({ aspect, seed, spread, opacity, anchoredGaps, splayed, broad }) =>
+    (broad === undefined || (broad === true && splayed === true)) &&
+    (splayed === undefined || (splayed === true && anchoredGaps === true)) &&
     (anchoredGaps === undefined || anchoredGaps === true) &&
     Number.isFinite(aspect) && aspect >= .1 && aspect <= 20 &&
     Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff &&

@@ -64,3 +64,26 @@ test('extending a new swipe does not move an earlier dry gap', () => {
     expect(paused[far].points[0].y).toBeCloseTo(extended[far].points[0].y, 12);
   }
 });
+
+test('new fan strokes open outward and finish wider than saved legacy strokes', () => {
+  const settings = { ...stroke.settings, anchoredGaps: true, splayed: true };
+  const draw = options => applicationTracks(fanApplication, { ...stroke, settings: options });
+  const legacy = draw({ ...stroke.settings, anchoredGaps: true });
+  const fan = draw(settings);
+  const span = (tracks, at) => Math.abs(tracks[at].points[0].x - tracks[at + 24].points[0].x);
+  expect(fan).toHaveLength(28);
+  expect(span(fan, 2)).toBeGreaterThan(span(fan, 0) * 2);
+  expect(span(fan, 2)).toBeGreaterThan(span(legacy, 2) * 2);
+  expect(span(draw({ ...settings, spread: 100 }), 2)).toBeGreaterThan(span(draw({ ...settings, spread: 25 }), 2));
+});
+
+test('broad fan strokes paint multiple substantial bands and preserve narrow legacy output', () => {
+  const settings = { ...stroke.settings, anchoredGaps: true, splayed: true };
+  const draw = options => applicationTracks(fanApplication, { ...stroke, settings: options });
+  const broad = draw({ ...settings, broad: true });
+  const legacy = draw(settings);
+  const bands = broad.filter(track => track.width >= stroke.width / 4);
+  expect(bands.length).toBeGreaterThanOrEqual(7);
+  expect(Math.max(...bands.map(track => track.width))).toBeGreaterThan(4 * Math.max(...legacy.map(track => track.width)));
+  expect(legacy.every(track => track.width < stroke.width / 10)).toBe(true);
+});

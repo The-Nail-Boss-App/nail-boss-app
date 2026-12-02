@@ -5,7 +5,7 @@ import { eraseTargets } from './brushErase';
 import { MAX_POINTS } from './brushHistory';
 
 import { applicationTracks, detailApplication, normalizePoint } from './creativeApplication';
-import { canonicalFanPoints, fanApplication } from './fanBrush';
+import { canonicalFanPoints, fanApplication, fanCursorWidth } from './fanBrush';
 export { normalizePoint } from './creativeApplication';
 
 export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode, profile = detailApplication, onProfile, spread, onSpread, opacity, onOpacity }) {
@@ -90,6 +90,19 @@ function maskRegion(record, bounds) {
   return region;
 }
 
+function FanCursor({ point, bounds, width, spread }) {
+  const size = bounds.width * fanCursorWidth(width, spread);
+  const x = bounds.x + point.x * bounds.width;
+  const y = bounds.y + point.y * bounds.height;
+  return <g aria-hidden="true" pointerEvents="none" data-fan-cursor=""
+    transform={`translate(${x} ${y}) scale(${size})`}>
+    <path d="M-.5 -.07 Q0 -.39 .5 -.07 L.09 .31 L.055 .62 H-.055 L-.09 .31 Z"
+      fill="#232029" fillOpacity=".25" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+    <path d="M-.29 -.14 L-.05 .3 M0 -.22 V.3 M.29 -.14 L.05 .3"
+      fill="none" stroke="#fff" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+  </g>;
+}
+
 export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100 }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
@@ -134,7 +147,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const stroke = { color, width, points: [point] };
     const fan = mode === 'Pen' && profile === fanApplication;
     if (fan) stroke.settings = {
-      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true,
+      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
     };
     const active = { id: event.pointerId, stroke, fan, target: event.currentTarget,
@@ -196,6 +209,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     commit(stroke);
   }
   const erasing = mode === 'Eraser' && enabled;
+  const fanning = mode === 'Pen' && enabled && profile === fanApplication;
+  const trackHover = event => {
+    if ((erasing || fanning) && event.pointerType !== 'touch') setHover(sample(event, bounds));
+  };
   const ring = preview?.points.at(-1) || hover;
   const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
   // Store a swept path once even when the gesture affects hundreds of strokes.
@@ -204,7 +221,8 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     if (!footprints.has(mask)) footprints.set(mask,clipId+'-sweep-'+footprints.size);
   }
   if (!enabled && !strokes.length) return null;
-  return <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
+  return <>
+  <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     <defs>{Array.from(footprints, ([shape,id]) => <g key={id} id={id}><BrushMark bounds={bounds} stroke={{...shape,color:'black'}}/></g>)}
       {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...maskRegion(strokes[i], bounds)}>
       <rect {...bounds} fill="white"/>{items.map((item,j) => <use key={j} href={'#'+footprints.get(item)}/>)}
@@ -216,13 +234,15 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(preview.settings ? fanApplication : detailApplication, preview)} bounds={bounds}/></g>}
     {erasing && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" fill="transparent" pointerEvents="fill"
-      onPointerDown={start} onPointerMove={event => {
-        if (erasing && event.pointerType !== 'touch') setHover(sample(event,bounds));
+    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={fanning && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+      onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
+        trackHover(event);
         update(event,false);
       }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
       onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>}
-  </g>;
+  </g>
+  {fanning && hover && <FanCursor point={hover} bounds={bounds} width={width} spread={spread}/>}
+  </>;
 }, (before, after) => {
   // An inactive nail has no input handlers and only needs to update when
   // its rendered geometry, ink or masks change.

@@ -311,6 +311,14 @@ def fan_roundtrip(page):
     box = target.bounding_box()
     x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
     page.mouse.move(x, y - 12)
+    cursor = page.locator('[data-fan-cursor]')
+    cursor.wait_for()
+    width_control = page.get_by_role('slider', name='Brush width')
+    full_width = cursor.bounding_box()['width']
+    width_control.fill('4')
+    assert cursor.bounding_box()['width'] < full_width * .5
+    width_control.fill('12')
+    assert abs(cursor.bounding_box()['width'] - full_width) < 1
     page.mouse.down()
     page.mouse.move(x + 2, y, steps=5)
     page.mouse.move(x, y + 10, steps=5)
