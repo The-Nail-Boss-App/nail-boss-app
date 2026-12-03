@@ -76,7 +76,7 @@ export function createStroke(nailId, stroke, id, profile = detailApplication) {
 }
 
 export function initialBrushHistory(layers = []) {
-  return { layers, past: {}, future: {}, baseline: layers, notice: '' };
+  return { layers, past: {}, future: {}, placementPast: {}, placementFuture: {}, baseline: layers, notice: '' };
 }
 
 export function presentLayers(state) {
@@ -84,7 +84,46 @@ export function presentLayers(state) {
   return state.layers.filter(layer => !undone.has(layer));
 }
 
-export function brushReducer(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId }) {
+const placementActions = new Set(['add-sticker', 'change-sticker', 'edit-sticker', 'reorder-sticker', 'remove-sticker']);
+
+function stickerSnapshot(layers, ids) {
+  return layers.flatMap((layer, index) => ids.includes(layer.id) ? [{ layer, index }] : []);
+}
+
+export function brushReducer(state, action) {
+  if (action.type === 'undo-placement' || action.type === 'redo-placement') {
+    const { nailId } = action;
+    const undo = action.type === 'undo-placement';
+    const past = state.placementPast[nailId] || [];
+    const future = state.placementFuture[nailId] || [];
+    const edit = (undo ? past : future).at(-1);
+    if (!edit) return state;
+    const layers = state.layers.filter(layer => !edit.ids.includes(layer.id));
+    for (const { layer, index } of undo ? edit.before : edit.after) layers.splice(index, 0, layer);
+    return {
+      ...state,
+      layers,
+      placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
+      placementFuture: { ...state.placementFuture, [nailId]: undo ? [...future, edit] : future.slice(0, -1) },
+    };
+  }
+
+  const next = reduceLayers(state, action);
+  if (!placementActions.has(action.type)) return next;
+  const ids = action.layer ? [action.layer.id] : [action.id, action.neighborId].filter(Boolean);
+  const before = stickerSnapshot(state.layers, ids);
+  const after = stickerSnapshot(next.layers, ids);
+  if (before.length === after.length && before.every(({ layer, index }, i) =>
+    after[i].layer === layer && after[i].index === index)) return state;
+  const nailId = (after[0] || before[0]).layer.payload.nailId;
+  return {
+    ...next,
+    placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { ids, before, after }] },
+    placementFuture: { ...state.placementFuture, [nailId]: [] },
+  };
+}
+
+function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {

@@ -3,11 +3,13 @@ import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
 import { loveNotes, LoveNotesArtwork, DecalPreview } from './LoveNotes';
 import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { artistHearts, ArtistHeartArtwork } from './ArtistHearts';
+import { embellishments, EmbellishmentArtwork } from './Embellishments';
 import { CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const allDecals = [...artistHearts, ...loveNotes, ...artistFlorals, ...stickers];
-const stickerCatalog = new Map(allDecals.map(asset => [asset.id, asset]));
+const stickerCatalog = new Map([...allDecals, ...embellishments].map(asset => [asset.id, asset]));
+export const stickerTool = layer => stickerCatalog.get(layer.payload.assetId)?.tool ?? 'sticker-studio';
 const kind = 'anitaset.sticker';
 const uploadedAssetId = 'uploaded-image';
 const uploadFormats = ['image/png', 'image/jpeg', 'image/webp'];
@@ -99,7 +101,7 @@ const clampPosition = value => Math.round(Math.min(.98, Math.max(.02, value)) * 
 export function createSticker(asset, nailId, id) {
   return {
     id, name: asset.name, type: 'sticker', visible: true, locked: false, blendMode: 'normal', opacity: 1,
-    transform: { x: .5, y: .46, scaleX: .44, scaleY: .44, rotation: 0 },
+    transform: { x: .5, y: .46, scaleX: asset.size ?? .44, scaleY: asset.size ?? .44, rotation: 0 },
     payload: { kind, version: 1, assetId: asset.id, nailId, ...(asset.src ? { src: asset.src } : {}) },
   };
 }
@@ -129,17 +131,22 @@ export function stickerArtwork(layers) {
   return byNail;
 }
 
-export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove }) {
+export function StickerControls({ tool = 'sticker-studio', layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove }) {
+  const isEmbellishment = tool !== 'sticker-studio';
+  const item = isEmbellishment ? 'piece' : 'sticker';
+  const itemLabel = isEmbellishment ? 'Piece' : 'Sticker';
+  const panelName = tool === 'gems' ? 'Gems & Rhinestones' : tool === 'charm-studio' ? 'Charm Studio' : 'Sticker Studio';
   const selectedIndex = layers.indexOf(selected);
   const [category, setCategory] = useState('hearts');
   const [search, setSearch] = useState('');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
   const categoryDecals = category === 'hearts' ? artistHearts : category === 'florals' ? artistFlorals : allDecals;
-  const results = (terms.length ? allDecals : categoryDecals).filter(asset => {
+  const decals = (terms.length ? allDecals : categoryDecals).filter(asset => {
     const searchable = [asset.name, asset.artist?.artistName, asset.artist?.shopName, asset.style?.tags,
       asset.id.startsWith('florals-') ? 'florals flower petals' : asset.id.startsWith('hearts-') ? 'hearts romance love' : undefined].filter(Boolean).join(' ').toLowerCase().replace(/['’]/g, '');
     return terms.every(term => searchable.includes(term));
   });
+  const results = isEmbellishment ? embellishments.filter(asset => asset.tool === tool) : decals;
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
@@ -176,66 +183,69 @@ export function StickerControls({ layers, selected, onAdd, onSelect, onChange, o
       setUploading(false);
     }
   };
-  return <section className="studio-stickers" aria-label="Sticker Studio">
-    <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
-      {uploading ? 'Preparing sticker…' : 'Upload image'}
-    </button>
-    <input type="file" accept={uploadFormats.join(',')} aria-label="Choose sticker image" hidden ref={fileInput} onChange={upload} />
-    {candidate && <div className="studio-sticker-preview">
-      <img src={candidate.cutout ?? candidate.asset.src} alt="Sticker preview" />
-      <button className="studio-sticker-upload" type="button" disabled={busy} onClick={toggleBackground}>
-        {removingBackground ? 'Removing background…' : candidate.cutout ? 'Restore background' : 'Remove background'}
+  return <section className="studio-stickers" aria-label={panelName}>
+    {!isEmbellishment && <>
+      <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
+        {uploading ? 'Preparing sticker…' : 'Upload image'}
       </button>
-      <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => {
-        onAdd({ ...candidate.asset, src: candidate.cutout ?? candidate.asset.src });
-        setCandidate(null);
-        setUploadError('');
-      }}>Place sticker</button>
-      <button className="studio-sticker-remove" type="button" disabled={busy} onClick={() => {
-        setCandidate(null);
-        setUploadError('');
-      }}>Cancel upload</button>
-    </div>}
-    {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
-    <label className="studio-sticker-selection">Search decals
-      <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Design, artist, or shop" />
-    </label>
-    <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
-      <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
-      <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
-      <button type="button" aria-pressed={category === 'all'} onClick={() => { setCategory('all'); setSearch(''); }}>All Decals</button>
-    </div>
-    {!terms.length && category === 'hearts' && <h3 className="studio-sticker-pack-name">Artist Hearts</h3>}
-    {!terms.length && category === 'florals' && <h3 className="studio-sticker-pack-name">Artist Florals</h3>}
-    {!results.length && <p role="status">No decals match your search.</p>}
+      <input type="file" accept={uploadFormats.join(',')} aria-label="Choose sticker image" hidden ref={fileInput} onChange={upload} />
+      {candidate && <div className="studio-sticker-preview">
+        <img src={candidate.cutout ?? candidate.asset.src} alt="Sticker preview" />
+        <button className="studio-sticker-upload" type="button" disabled={busy} onClick={toggleBackground}>
+          {removingBackground ? 'Removing background…' : candidate.cutout ? 'Restore background' : 'Remove background'}
+        </button>
+        <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => {
+          onAdd({ ...candidate.asset, src: candidate.cutout ?? candidate.asset.src });
+          setCandidate(null);
+          setUploadError('');
+        }}>Place sticker</button>
+        <button className="studio-sticker-remove" type="button" disabled={busy} onClick={() => {
+          setCandidate(null);
+          setUploadError('');
+        }}>Cancel upload</button>
+      </div>}
+      {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
+      <label className="studio-sticker-selection">Search decals
+        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Design, artist, or shop" />
+      </label>
+      <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
+        <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
+        <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
+        <button type="button" aria-pressed={category === 'all'} onClick={() => { setCategory('all'); setSearch(''); }}>All Decals</button>
+      </div>
+      {!terms.length && category === 'hearts' && <h3 className="studio-sticker-pack-name">Artist Hearts</h3>}
+      {!terms.length && category === 'florals' && <h3 className="studio-sticker-pack-name">Artist Florals</h3>}
+      {!results.length && <p role="status">No decals match your search.</p>}
+    </>}
     <div className="studio-sticker-tray">
       {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
-        {!asset.defaultColor ? <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview> :
+        {asset.tool ? <svg viewBox="-42 -42 84 84" aria-hidden="true"><CatalogArtwork asset={asset} /></svg> :
+          !asset.defaultColor ? <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview> :
           <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>}
         <span>{asset.name}</span>
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
     </div>
-    {layers.length > 0 && <label className="studio-sticker-selection">Sticker on this nail
+    {layers.length > 0 && <label className="studio-sticker-selection">{isEmbellishment ? 'Piece on this nail' : 'Sticker on this nail'}
       <select value={selected?.id ?? ''} onChange={event => onSelect(event.target.value)}>
-        <option value="">Select a sticker</option>
+        <option value="">Select a {item}</option>
         {layers.map((layer, index) => <option key={layer.id} value={layer.id}>{index + 1}. {layer.name}</option>)}
       </select>
     </label>}
-    {selected && <section className="studio-sticker-adjust" aria-label="Adjust sticker">
-      <CreativeSlider label="Horizontal" aria-label="Sticker horizontal position" min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
-      <CreativeSlider label="Vertical" aria-label="Sticker vertical position" min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
-      <CreativeSlider label="Size" aria-label="Sticker size" min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
-      <CreativeSlider label="Rotation" aria-label="Sticker rotation" min={-180} max={180} step={1} value={selected.transform.rotation} onChange={event => onChange(selected.id, { rotation: event.target.valueAsNumber })} />
-      <CreativeSlider label="Opacity" aria-label="Sticker opacity" min={0} max={100} step={1} value={Math.round(selected.opacity * 100)} onChange={event => onEdit(selected.id, { opacity: event.target.valueAsNumber / 100 })} />
-      <div className="studio-sticker-browse" role="group" aria-label="Decal actions">
+    {selected && <section className="studio-sticker-adjust" aria-label={`Adjust ${item}`}>
+      <CreativeSlider label="Horizontal" aria-label={`${itemLabel} horizontal position`} min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
+      <CreativeSlider label="Vertical" aria-label={`${itemLabel} vertical position`} min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
+      <CreativeSlider label="Size" aria-label={`${itemLabel} size`} min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
+      <CreativeSlider label="Rotation" aria-label={`${itemLabel} rotation`} min={-180} max={180} step={1} value={selected.transform.rotation} onChange={event => onChange(selected.id, { rotation: event.target.valueAsNumber })} />
+      <CreativeSlider label="Opacity" aria-label={`${itemLabel} opacity`} min={0} max={100} step={1} value={Math.round(selected.opacity * 100)} onChange={event => onEdit(selected.id, { opacity: event.target.valueAsNumber / 100 })} />
+      <div className="studio-sticker-browse" role="group" aria-label={isEmbellishment ? 'Embellishment actions' : 'Decal actions'}>
         <button type="button" aria-pressed={selected.payload.flipHorizontal === true} onClick={() => onEdit(selected.id, { flip: 'flipHorizontal' })}>Flip Horizontal</button>
         <button type="button" aria-pressed={selected.payload.flipVertical === true} onClick={() => onEdit(selected.id, { flip: 'flipVertical' })}>Flip Vertical</button>
         <button type="button" onClick={() => onDuplicate(selected)}>Duplicate</button>
         <button type="button" disabled={selectedIndex === layers.length - 1} onClick={() => onReorder(selected.id, layers[selectedIndex + 1].id)}>Bring Forward</button>
         <button type="button" disabled={selectedIndex === 0} onClick={() => onReorder(selected.id, layers[selectedIndex - 1].id)}>Send Backward</button>
       </div>
-      <button className="studio-sticker-remove" type="button" onClick={() => onRemove(selected.id)}>Remove sticker</button>
+      <button className="studio-sticker-remove" type="button" onClick={() => onRemove(selected.id)}>Remove {item}</button>
     </section>}
   </section>;
 }
@@ -277,6 +287,7 @@ function surfaceStrips(bounds, clipId) {
 }
 
 function CatalogArtwork({ asset }) {
+  if (asset.tool) return <EmbellishmentArtwork asset={asset} />;
   if (asset.id.startsWith('hearts-')) return <ArtistHeartArtwork asset={asset} />;
   if (asset.artist) return <ArtistFloralArtwork asset={asset} />;
   if (asset.defaultColor) return renderAssetShapes(asset.id, asset.defaultColor);
@@ -294,7 +305,11 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
   const radius = scaleX * bounds.width * .71;
   const flipX = layer.payload.flipHorizontal === true ? -1 : 1;
   const flipY = layer.payload.flipVertical === true ? -1 : 1;
-  const artworkTransform = `translate(${centerX} ${bounds.y + y * bounds.height}) rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
+  const centerY = bounds.y + y * bounds.height;
+  const anchor = asset?.tool
+    ? `translate(${bounds.x + crownX(x) * bounds.width} ${centerY + crownY(x) * bounds.width})`
+    : `translate(${centerX} ${centerY})`;
+  const artworkTransform = `${anchor} rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
   const start = event => {
     if (!editable || event.button !== 0 || drag.current) return;
     const node = event.currentTarget;
@@ -337,24 +352,32 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
     }}
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
-    <defs><g id={artworkId} transform={artworkTransform}>
-      {asset ? <CatalogArtwork asset={asset} /> :
-        <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
-    </g></defs>
-    {strips.filter(strip => strip.x + strip.width >= centerX - radius && strip.x <= centerX + radius).map(strip =>
-      <g key={strip.id} transform={strip.transform} data-sticker-surface-strip="">
-        <g clipPath={`url(#${strip.id})`}><use href={`#${artworkId}`} /></g>
-      </g>)}
+    {asset?.tool ? <>
+      <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
+        fill="#160e20" opacity=".27" pointerEvents="none" />
+      <g transform={artworkTransform}><CatalogArtwork asset={asset} /></g>
+    </> : <>
+      <defs><g id={artworkId} transform={artworkTransform}>
+        {asset ? <CatalogArtwork asset={asset} /> :
+          <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
+      </g></defs>
+      {strips.filter(strip => strip.x + strip.width >= centerX - radius && strip.x <= centerX + radius).map(strip =>
+        <g key={strip.id} transform={strip.transform} data-sticker-surface-strip="">
+          <g clipPath={`url(#${strip.id})`}><use href={`#${artworkId}`} /></g>
+        </g>)}
+    </>}
   </g>;
 }
 
-export function StickerLayer({ layers, clipId, bounds, ...props }) {
-  if (!layers?.length) return null;
-  const strips = surfaceStrips(bounds, clipId);
+export function StickerLayer({ layers, clipId, bounds, raised = false, ...props }) {
+  const visibleLayers = layers?.filter(layer => (stickerTool(layer) !== 'sticker-studio') === raised);
+  if (!visibleLayers?.length) return null;
+  const strips = raised ? [] : surfaceStrips(bounds, clipId);
   return <g clipPath={`url(#${clipId})`} data-sticker-layer="">
     <defs>{strips.map(strip => <clipPath key={strip.id} id={strip.id}>
       <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
     </clipPath>)}</defs>
-    {layers.map(layer => <Sticker key={layer.id} layer={layer} strips={strips} bounds={bounds} clipId={clipId} {...props} />)}
+    {visibleLayers.map(layer => <Sticker key={layer.id} layer={layer} strips={strips} bounds={bounds} clipId={clipId}
+      {...props} editable={props.editable && props.tool === stickerTool(layer)} />)}
   </g>;
 }
