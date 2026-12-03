@@ -858,6 +858,35 @@
   display: grid;
   gap: 10px;
 }
+.studio-gem-prompt {
+  margin: 0;
+  font-size: .8rem;
+  color: #e9e2e7;
+}
+.studio-gem-colors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #624487;
+  border-radius: 8px;
+  background: #21172f;
+}
+.studio-gem-colors legend { padding: 0 4px; font-weight: 700; }
+.studio-gem-colors label { display: grid; gap: 4px; font-size: .75rem; }
+.studio-gem-colors input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid #a385bf;
+  border-radius: 6px;
+  background: #100c17;
+  cursor: pointer;
+}
+.studio-gem-colors button { grid-column: 1 / -1; }
 .studio-sticker-tray {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
