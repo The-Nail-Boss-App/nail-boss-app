@@ -924,3 +924,13 @@
 }
 .studio-sticker-pack-name { margin: 0; }
 .studio-sticker-tray .studio-love-notes-preview { width: 49px; height: 80px; }
+
+.studio-sticker-selection input[type="search"] {
+  min-width: 0;
+  border: 1px solid #655075;
+  border-radius: 8px;
+  padding: 8px;
+  background: #21172f;
+  color: #fff4ff;
+}
+.studio-decal-credit { color: #dfc1df; font-size: .7rem; line-height: 1.3; }

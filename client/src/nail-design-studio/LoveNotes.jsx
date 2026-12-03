@@ -94,19 +94,19 @@ export function LoveNotesArtwork({ asset }) {
   }
 }
 
-export function LoveNotesPreview({ asset }) {
+export function DecalPreview({ children, polish }) {
   const id = useId();
   return <svg className="studio-love-notes-preview" viewBox="0 0 64 104" aria-hidden="true">
     <defs>
       <linearGradient id={id}>
         <stop stopColor="#a45f72" />
-        <stop offset=".44" stopColor="#eab0b4" />
-        <stop offset=".76" stopColor="#e7a6ae" />
+        <stop offset=".44" stopColor={polish || "#eab0b4"} />
+        <stop offset=".76" stopColor={polish || "#e7a6ae"} />
         <stop offset="1" stopColor="#ac697b" />
       </linearGradient>
     </defs>
     <path d="M32 3C54 3 61 16 59 37C57 63 46 91 34 100Q32 102 30 100C18 91 7 63 5 37C3 16 10 3 32 3Z" fill={`url(#${id})`} />
-    <g transform="translate(32 45) scale(.57)"><LoveNotesArtwork asset={asset} /></g>
+    <g transform="translate(32 45) scale(.57)">{children}</g>
     <path d="M39 8Q53 8 53 25Q53 52 45 73Q48 42 46 25Q44 13 39 8Z" fill="#fff8fa" opacity=".35" />
   </svg>;
 }
