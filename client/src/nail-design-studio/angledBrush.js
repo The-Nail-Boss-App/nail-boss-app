@@ -5,8 +5,17 @@ const TRACKS = 8;
 
 // A fixed bevel on a sweep-aligned nib. The transported cross-sweep axis
 // preserves which edge carries which color, even when the hand reverses.
+function mixColor(left, right, fraction) {
+  const channels = [1, 3, 5].map(i => {
+    const start = parseInt(left.slice(i, i + 2), 16);
+    const end = parseInt(right.slice(i, i + 2), 16);
+    return Math.round(start + (end - start) * fraction).toString(16).padStart(2, '0');
+  });
+  return '#' + channels.join('').toUpperCase();
+}
+
 function angledTracks({ points, color, width, settings }) {
-  const { aspect, secondColor } = settings;
+  const { aspect, secondColor, bristleTexture } = settings;
   const segments = sweepSegments(points, aspect);
   const length = segments.at(-1)?.to ?? 0;
   const stations = segments.length
@@ -23,9 +32,10 @@ function angledTracks({ points, color, width, settings }) {
   }
   return Array.from({ length: TRACKS }, (_, lane) => {
     const across = (lane - (TRACKS - 1) / 2) * width / (100 * TRACKS);
+    const blend = Math.max(0, Math.min(1, (lane - 2) / 3));
     return {
       width: width / TRACKS * 1.25,
-      color: lane < TRACKS / 2 ? color : secondColor,
+      color: bristleTexture === true && blend > 0 && blend < 1 ? mixColor(color, secondColor, blend) : lane < TRACKS / 2 ? color : secondColor,
       opacity: 1,
       points: stations.map(({ point, axis, distance }) => {
         const taperLength = Math.min(length / 2, width / 100);

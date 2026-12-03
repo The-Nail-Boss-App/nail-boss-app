@@ -68,9 +68,9 @@ export function readStroke(layer) {
 export function createStroke(nailId, stroke, id, profile = detailApplication) {
   if (typeof id !== 'string' || !id || !nails.includes(nailId) || !stroke) return null;
   const payload = { kind: profile.kind, version: profile.version, nailId, color: stroke.color, width: stroke.width, points: stroke.points };
-  if (profile.validSettings) payload.settings = stroke.settings;
+  if (profile.validSettings && stroke.settings !== undefined && (!profile.optionalSettings || stroke.settings?.bristleTexture === true)) payload.settings = stroke.settings;
   if (!applicationTracks(profile, payload).length) return null;
-  if (profile.validSettings) payload.settings = { ...payload.settings };
+  if (payload.settings) payload.settings = { ...payload.settings };
   return { id, name: profile.name, type: 'brush', opacity: 1, visible: true, locked: false,
     blendMode: 'normal', transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }, payload };
 }

@@ -156,7 +156,8 @@ def trace(page, viewport):
       const ctx=canvas.getContext('2d'); ctx.drawImage(image,0,0);
       return [[x+2,y],[end,y+6]].map(([a,b])=>Array.from(ctx.getImageData(a,b,1,1).data).slice(0,3));
     }""",[screenshot,x,y,end])
-    assert colors[0] == [0,255,0] and colors[1] != colors[0], colors
+    assert colors[0][1] > 220 and max(colors[0][0], colors[0][2]) < 85 and colors[1] != colors[0], colors
+    assert slot.locator('[data-brush-marks] [data-brush-grain]').count() == 2
     width.press('Home')
     assert width.input_value() == '1'
     hit.scroll_into_view_if_needed()
@@ -328,6 +329,7 @@ def fan_roundtrip(page):
     page.mouse.up()
     marks = page.locator('[data-brush-marks] polyline')
     assert len(preview_points) > 7
+    assert page.locator('[data-brush-marks] [data-brush-grain]').count() > 0
     assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
     bar = page.get_by_test_id('nail-design-studio-command-bar')
     bar.get_by_role('button', name='Undo', exact=True).click()
@@ -390,7 +392,9 @@ def angled_roundtrip(page):
     preview.first.wait_for()
     read = "marks => marks.map(e => [e.getAttribute('stroke'), e.getAttribute('points')])"
     snapshot = preview.evaluate_all(read)
-    assert {record[0] for record in snapshot} == {'#AD236B', '#FFE7F3'}
+    colors = {record[0] for record in snapshot}
+    assert {'#AD236B', '#FFE7F3'} < colors
+    assert len(colors) == 4
     page.mouse.up()
     marks = page.locator('[data-brush-marks] polyline')
     assert marks.evaluate_all(read) == snapshot
@@ -410,7 +414,9 @@ def angled_roundtrip(page):
     bar.get_by_role('button', name='Save Design', exact=True).click()
     page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 2", arg=key)
     saved = json.loads(page.evaluate('k => localStorage.getItem(k)', key))
+    assert page.locator('[data-brush-marks] [data-brush-grain]').count() == 8
     assert saved['layers'][0]['payload']['width'] == 24
+    assert saved['layers'][0]['payload']['settings']['bristleTexture'] is True
     assert saved['layers'][0]['payload']['settings']['secondColor'] == '#FFE7F3'
     assert saved['layers'][1]['payload']['targets'] == [saved['layers'][0]['id']]
     page.reload()

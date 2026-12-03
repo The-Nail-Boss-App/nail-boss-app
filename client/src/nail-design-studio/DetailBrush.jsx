@@ -63,8 +63,19 @@ function BrushMark({ stroke, bounds }) {
     const p = stroke.points[0];
     return <circle cx={bounds.x + p.x * bounds.width} cy={bounds.y + p.y * bounds.height} r={width / 2} fill={stroke.color} opacity={stroke.opacity} />;
   }
-  return <polyline points={vertices.join(' ')} fill="none" stroke={stroke.color} strokeWidth={width}
-    opacity={stroke.opacity} strokeLinejoin="round" strokeLinecap="round" />;
+  return <>
+    <polyline points={vertices.join(' ')} fill="none" stroke={stroke.color} strokeWidth={width}
+          opacity={stroke.grainReveal ? (stroke.opacity ?? 1) * .86 : stroke.opacity}
+      strokeLinejoin="round" strokeLinecap="round" />
+    {stroke.grain && <path data-brush-grain="" d={'M' + vertices.join(' L')} pathLength="100"
+      fill="none" stroke={stroke.color} strokeWidth={width * .55}
+      strokeLinecap="round" strokeLinejoin="round" opacity={(stroke.opacity ?? 1) * .62}
+      strokeDasharray="0 5 29 5 19 6 25 11" strokeDashoffset={-stroke.grainOffset / 4} />}
+    {stroke.grain && <path data-brush-grain="" d={'M' + vertices.join(' L')} pathLength="100"
+      fill="none" stroke="#fff" strokeWidth={width * .11}
+      strokeLinecap="round" strokeLinejoin="round" opacity={(stroke.opacity ?? 1) * .16}
+      strokeDasharray="0 9 18 5 13 9 16 30" strokeDashoffset={-stroke.grainOffset / 4} />}
+  </>;
 }
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds }) {
@@ -157,10 +168,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const fan = mode === 'Pen' && profile === fanApplication;
     const angled = mode === 'Pen' && profile === angledApplication;
     if (fan) stroke.settings = {
-      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true, frayed: true,
+      aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true, frayed: true, bristleTexture: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
     };
-    if (angled) stroke.settings = { aspect: bounds.height / bounds.width, secondColor };
+    if (angled) stroke.settings = { aspect: bounds.height / bounds.width, secondColor, bristleTexture: true };
+    if (!fan && !angled && mode === 'Pen') stroke.settings = { bristleTexture: true };
     const application = fan || angled ? profile : detailApplication;
     const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
       matrix: event.currentTarget.getScreenCTM().toString() };
@@ -182,9 +194,9 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     event.stopPropagation();
     const point = sample(event, bounds);
     if (!point || event.currentTarget.getScreenCTM().toString() !== active.matrix) { discard(event); return; }
-    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.stroke.settings ? 'Try a shorter brush stroke.' : 'A gesture can contain at most 4,096 samples.'); return; }
+    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.application !== detailApplication ? 'Try a shorter brush stroke.' : 'A gesture can contain at most 4,096 samples.'); return; }
     const stroke = { ...active.stroke, points: [...active.stroke.points, point] };
-    if (active.stroke.settings) {
+    if (active.application !== detailApplication) {
       active.stroke = stroke;
       function prepare() {
         const raw = active.stroke;
