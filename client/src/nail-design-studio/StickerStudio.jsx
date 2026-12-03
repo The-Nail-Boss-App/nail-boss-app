@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
+import { loveNotes, LoveNotesArtwork, LoveNotesPreview } from './LoveNotes';
 import { CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
-const stickerCatalog = new Map(stickers.map(asset => [asset.id, asset]));
+const allDecals = [...loveNotes, ...stickers];
+const stickerCatalog = new Map(allDecals.map(asset => [asset.id, asset]));
 const kind = 'anitaset.sticker';
 const uploadedAssetId = 'uploaded-image';
 const uploadFormats = ['image/png', 'image/jpeg', 'image/webp'];
@@ -117,6 +119,7 @@ export function stickerArtwork(layers) {
 }
 
 export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onRemove }) {
+  const [category, setCategory] = useState('hearts');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
@@ -174,9 +177,15 @@ export function StickerControls({ layers, selected, onAdd, onSelect, onChange, o
       }}>Cancel upload</button>
     </div>}
     {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
+    <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
+      <button type="button" aria-pressed={category === 'hearts'} onClick={() => setCategory('hearts')}>Hearts &amp; Romance</button>
+      <button type="button" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All Decals</button>
+    </div>
+    {category === 'hearts' && <h3 className="studio-sticker-pack-name">Love Notes</h3>}
     <div className="studio-sticker-tray">
-      {stickers.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
-        <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>
+      {(category === 'hearts' ? loveNotes : allDecals).map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
+        {!asset.defaultColor ? <LoveNotesPreview asset={asset} /> :
+          <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>}
         <span>{asset.name}</span>
       </button>)}
     </div>
@@ -285,7 +294,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
     <defs><g id={artworkId} transform={artworkTransform}>
-      {asset ? renderAssetShapes(asset.id, asset.defaultColor) :
+      {asset ? (asset.defaultColor ? renderAssetShapes(asset.id, asset.defaultColor) : <LoveNotesArtwork asset={asset} />) :
         <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
     </g></defs>
     {strips.filter(strip => strip.x + strip.width >= centerX - radius && strip.x <= centerX + radius).map(strip =>

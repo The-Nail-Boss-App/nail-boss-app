@@ -904,3 +904,23 @@
 }
 .studio-saved-design-list li { display: grid; gap: .2rem; }
 .studio-saved-design-list time { font-size: .75rem; color: #d0c2df; }
+
+.studio-sticker-browse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-sticker-browse button {
+  background: #21172f;
+  border: 1px solid #655075;
+  border-radius: 14px;
+  color: #fff4ff;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+.studio-sticker-browse button[aria-pressed="true"] {
+  background: #512045;
+  border-color: #e685ca;
+}
+.studio-sticker-pack-name { margin: 0; }
+.studio-sticker-tray .studio-love-notes-preview { width: 49px; height: 80px; }
