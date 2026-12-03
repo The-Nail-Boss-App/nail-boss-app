@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
 import NailDesignStudio from './NailDesignStudio';
 
+jest.mock('./deskPaint', () => ({ waitForDeskPaint: async () => {} }));
+
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 test('an edit made after the adapter takes its save snapshot stays dirty', async () => {
