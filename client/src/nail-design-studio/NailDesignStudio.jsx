@@ -1,3 +1,4 @@
+import { angledApplication } from './angledBrush';
 import { brushApplications, detailApplication } from './creativeApplication';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useReducer, useState } from 'react';
 import {
@@ -376,6 +377,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [brushColor, setBrushColor] = useState('#171117');
   const [brushSecondColor, setBrushSecondColor] = useState('#F59BC4');
   const [brushWidth, setBrushWidth] = useState(3);
+  const [angledBrushWidth, setAngledBrushWidth] = useState(3);
   const [brushKind, setBrushKind] = useState(detailApplication.kind);
   const [bristleSpread, setBristleSpread] = useState(65);
   const [brushOpacity, setBrushOpacity] = useState(100);
@@ -420,6 +422,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const brushStrokes = useMemo(() => brushArtwork(layers), [layers]);
   const [brushMode, setBrushMode] = useState('Pen');
   const [eraseWidth, setEraseWidth] = useState(8);
+  const angledBrushSelected = brushProfile === angledApplication;
+  const currentBrushWidth = brushMode === 'Eraser' ? eraseWidth : angledBrushSelected ? angledBrushWidth : brushWidth;
+  const setCurrentBrushWidth = brushMode === 'Eraser' ? setEraseWidth : angledBrushSelected ? setAngledBrushWidth : setBrushWidth;
   const deskOwner = useRef(null);
   const blockedClicks = useRef(new Set());
   const dirty = otherDirty || layers.length !== brush.baseline.length || layers.some((layer, i) => layer !== brush.baseline[i]);
@@ -1144,7 +1149,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} onProfile={setBrushKind} spread={bristleSpread} onSpread={setBristleSpread} opacity={brushOpacity} onOpacity={setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={brushMode === 'Eraser' ? eraseWidth : brushWidth} onColor={setBrushColor} onWidth={brushMode === 'Eraser' ? setEraseWidth : setBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
+          {activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} onProfile={setBrushKind} spread={bristleSpread} onSpread={setBristleSpread} opacity={brushOpacity} onOpacity={setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={currentBrushWidth} onColor={setBrushColor} onWidth={setCurrentBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
             <div className="nail-design-studio__active-polish" data-testid="active-polish-card" data-marble-simplified={activeTool.id === 'effects' && activeFinish === 'Marble' || undefined}>
               <div className="nail-design-studio__active-polish-heading"><span>{activeTool.id === 'effects' ? 'Active Effect' : 'Active Polish'}</span>{activeTool.id === 'polish' && <button type="button" className="nail-design-studio__polish-star" aria-label={activePolishSaved ? "Remove polish from Polish Rack" : "Save polish to Polish Rack"} aria-pressed={activePolishSaved} onClick={togglePolishSaved}>{activePolishSaved ? "★" : "☆"}</button>}</div>
               {!(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
@@ -1289,7 +1294,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <DetailBrushLayer secondColor={brushSecondColor} profile={brushProfile} spread={bristleSpread} opacity={brushOpacity} enabled={activeTool.id === 'brush' && activeNailIndex === index}
-                      strokes={brushStrokes[brushNailId(index)]} color={brushColor} width={brushMode === 'Eraser' ? eraseWidth : brushWidth} mode={brushMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
+                      strokes={brushStrokes[brushNailId(index)]} color={brushColor} width={currentBrushWidth} mode={brushMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
                         layer: brushMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid('detail-brush'), brushProfile) })}/>

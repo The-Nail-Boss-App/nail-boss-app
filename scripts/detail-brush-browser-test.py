@@ -369,7 +369,14 @@ def angled_roundtrip(page):
     page.get_by_role('combobox', name='Brush', exact=True).select_option('anitaset.angled-brush')
     page.get_by_role('textbox', name='First color HEX').fill('#AD236B')
     page.get_by_role('textbox', name='Second color HEX').fill('#FFE7F3')
-    page.get_by_role('slider', name='Brush width').fill('12')
+    width = page.get_by_role('slider', name='Brush width')
+    width.press('End')
+    assert width.input_value() == '24'
+    brush = page.get_by_role('combobox', name='Brush', exact=True)
+    brush.select_option('anitaset.fan-brush')
+    assert width.get_attribute('max') == '12'
+    brush.select_option('anitaset.angled-brush')
+    assert width.input_value() == '24'
     target = page.locator('.studio-detail-brush-hit')
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
@@ -403,6 +410,7 @@ def angled_roundtrip(page):
     bar.get_by_role('button', name='Save Design', exact=True).click()
     page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 2", arg=key)
     saved = json.loads(page.evaluate('k => localStorage.getItem(k)', key))
+    assert saved['layers'][0]['payload']['width'] == 24
     assert saved['layers'][0]['payload']['settings']['secondColor'] == '#FFE7F3'
     assert saved['layers'][1]['payload']['targets'] == [saved['layers'][0]['id']]
     page.reload()

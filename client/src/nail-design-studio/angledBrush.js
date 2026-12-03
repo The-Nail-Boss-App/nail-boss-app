@@ -44,6 +44,7 @@ export const angledApplication = {
   version: 1,
   fractionalTracks: true,
   maxSamples: 384,
+  maxWidth: 24,
   validSettings: ({ aspect, secondColor }) => Number.isFinite(aspect) &&
     aspect >= .1 && aspect <= 20 && typeof secondColor === 'string' && /^#[\da-f]{6}$/i.test(secondColor),
   tracks: angledTracks,
