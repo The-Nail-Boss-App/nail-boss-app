@@ -918,6 +918,10 @@
   padding: 6px 9px;
   cursor: pointer;
 }
+.studio-sticker-browse button:disabled {
+  opacity: .5;
+  cursor: default;
+}
 .studio-sticker-browse button[aria-pressed="true"] {
   background: #512045;
   border-color: #e685ca;
