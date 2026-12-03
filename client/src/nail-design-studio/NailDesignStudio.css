@@ -405,8 +405,12 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 36%, rgba(200, 163, 255, .54), rgba(107, 48, 227, .25) 55%, transparent 85%);
-  box-shadow: inset 0 0 36px rgba(145, 74, 255, .28);
+  background: radial-gradient(ellipse at 50% 32%,
+    rgba(239, 220, 255, .88),
+    rgba(184, 113, 255, .72) 35%,
+    rgba(113, 52, 236, .46) 65%,
+    rgba(68, 24, 163, .16) 100%);
+  box-shadow: inset 0 0 48px rgba(153, 76, 255, .48);
 }
 /* Use the desk's inline gutter for clipping while preserving the stage's content box. */
 .nail-design-studio__desk-surface[data-full-set-fit] {
