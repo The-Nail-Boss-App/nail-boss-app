@@ -82,7 +82,10 @@ describe('DS-03 Polish Studio repair', () => {
     const undo = () => click(container.querySelector('[aria-label="Undo"]'));
     const redo = () => click(container.querySelector('[aria-label="Redo"]'));
 
+    await click(container.querySelector('[aria-label="Collapse creative tools panel"]'));
+    expect(container.querySelector('#creative-tools-panel')).toBeNull();
     await click(container.querySelector('#nail-tool-gems'));
+    expect(container.textContent).toContain('Add a gem or rhinestone to choose its colors.');
     await add('Clear Round Rhinestone');
     await add('Emerald-Cut Gem');
     await type(container.querySelector('[aria-label="Gem Colors"] label:first-of-type input'), '#d62b88');
@@ -135,6 +138,12 @@ describe('DS-03 Polish Studio repair', () => {
     expect(pieces().map(piece => piece.dataset.stickerTransform)).toEqual(transforms);
     expect(pieces()[1].innerHTML).toMatch(/#d62b88/i);
     expect(pieces()[1].innerHTML).toMatch(/#04b1e6/i);
+    await click(container.querySelector('#nail-tool-gems'));
+    const controls = container.querySelector('[aria-label="Gem Colors"]');
+    expect(controls.querySelector('label:first-of-type input').value).toBe('#d62b88');
+    expect(controls.querySelector('label:nth-of-type(2) input').value).toBe('#04b1e6');
+    expect(controls.compareDocumentPosition(container.querySelector('.studio-sticker-tray'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('rub-applies chrome without changing the base and restores the silver stroke after saving', async () => {

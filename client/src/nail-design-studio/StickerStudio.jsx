@@ -184,6 +184,14 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       setUploading(false);
     }
   };
+  const selectPlacedPiece = layers.length > 0 && (
+    <label className="studio-sticker-selection">{isEmbellishment ? 'Piece on this nail' : 'Sticker on this nail'}
+      <select value={selected?.id ?? ''} onChange={event => onSelect(event.target.value)}>
+        {tool !== 'gems' && <option value="">Select a {item}</option>}
+        {layers.map((layer, index) => <option key={layer.id} value={layer.id}>{index + 1}. {layer.name}</option>)}
+      </select>
+    </label>
+  );
   return <section className="studio-stickers" aria-label={panelName}>
     {!isEmbellishment && <>
       <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
@@ -218,6 +226,19 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       {!terms.length && category === 'florals' && <h3 className="studio-sticker-pack-name">Artist Florals</h3>}
       {!results.length && <p role="status">No decals match your search.</p>}
     </>}
+    {tool === 'gems' && !layers.length && <p className="studio-gem-prompt">Add a gem or rhinestone to choose its colors.</p>}
+    {tool === 'gems' && selectPlacedPiece}
+    {gem?.colors && <fieldset className="studio-gem-colors" aria-label="Gem Colors">
+      <legend>Gem Colors</legend>
+      {Object.entries(gem.colors).map(([region, fallback]) =>
+        <label key={region}>{region === 'center' ? 'Center Color' : 'Facet Color'}
+          <input type="color" value={selected.payload.gemColors?.[region] ?? fallback}
+            onChange={event => onEdit(selected.id, { gemColor: { region, value: event.target.value } })} />
+        </label>
+      )}
+      {selected.payload.gemColors && <button type="button" className="studio-sticker-upload"
+        onClick={() => onEdit(selected.id, { gemColor: null })}>Reset Gem Colors</button>}
+    </fieldset>}
     <div className="studio-sticker-tray">
       {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
         {asset.tool ? <svg viewBox="-42 -42 84 84" aria-hidden="true"><CatalogArtwork asset={asset} /></svg> :
@@ -227,24 +248,8 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
     </div>
-    {layers.length > 0 && <label className="studio-sticker-selection">{isEmbellishment ? 'Piece on this nail' : 'Sticker on this nail'}
-      <select value={selected?.id ?? ''} onChange={event => onSelect(event.target.value)}>
-        <option value="">Select a {item}</option>
-        {layers.map((layer, index) => <option key={layer.id} value={layer.id}>{index + 1}. {layer.name}</option>)}
-      </select>
-    </label>}
+    {tool !== 'gems' && selectPlacedPiece}
     {selected && <section className="studio-sticker-adjust" aria-label={`Adjust ${item}`}>
-      {gem?.colors && <fieldset aria-label="Gem Colors">
-        <legend>Colors</legend>
-        {Object.entries(gem.colors).map(([region, fallback]) =>
-          <label key={region}>{region === 'center' ? 'Center Color' : 'Facet Color'}
-            <input type="color" value={selected.payload.gemColors?.[region] ?? fallback}
-              onChange={event => onEdit(selected.id, { gemColor: { region, value: event.target.value } })} />
-          </label>
-        )}
-        {selected.payload.gemColors && <button type="button"
-          onClick={() => onEdit(selected.id, { gemColor: null })}>Reset Gem Colors</button>}
-      </fieldset>}
       <CreativeSlider label="Horizontal" aria-label={`${itemLabel} horizontal position`} min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
       <CreativeSlider label="Vertical" aria-label={`${itemLabel} vertical position`} min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
       <CreativeSlider label="Size" aria-label={`${itemLabel} size`} min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />

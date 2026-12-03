@@ -485,7 +485,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDirty(true);
   };
   const activeStickers = (stickersByNail[currentNail] || []).filter(layer => stickerTool(layer) === activeToolId);
-  const selectedSticker = activeStickers.find(layer => layer.id === selectedStickerId);
+  const selectedSticker = activeStickers.find(layer => layer.id === selectedStickerId)
+    ?? (activeToolId === 'gems' ? activeStickers.at(-1) : undefined);
   const placeSticker = layer => {
     dispatchBrush({ type: 'add-sticker', layer });
     setSelectedStickerId(layer.id);
@@ -502,6 +503,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [nailShapeOpen, setNailShapeOpen] = useState(false);
   const [nailSizeOpen, setNailSizeOpen] = useState(false);
   const [surface, setSurface] = useState(draft.preferences?.surface ?? WORKSPACE_SURFACES[0].id);
+  const creativeToolsPanel = useRef(null);
   const [leftPanelOpen, setLeftPanelOpen] = useState(draft.preferences?.leftPanelOpen ?? true);
   const [rightPanelOpen, setRightPanelOpen] = useState(draft.preferences?.rightPanelOpen ?? true);
   const [focusMode, setFocusMode] = useState(draft.preferences?.focusMode ?? false);
@@ -968,6 +970,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     toolRefs.current[index]?.focus();
   };
 
+  const activateTool = toolId => {
+    setActiveToolId(toolId);
+    if (toolId === 'gems') {
+      setLeftPanelOpen(true);
+      setFocusMode(false);
+      creativeToolsPanel.current?.scrollTo?.({ top: 0 });
+    }
+  };
+
   const handleToolKeyDown = (event, index) => {
     let nextIndex;
     if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TOOL_CATEGORIES.length) % TOOL_CATEGORIES.length;
@@ -979,7 +990,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       focusTool(nextIndex);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      setActiveToolId(TOOL_CATEGORIES[index].id);
+      activateTool(TOOL_CATEGORIES[index].id);
     }
   };
 
@@ -1232,7 +1243,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               aria-controls="creative-tools-panel"
               tabIndex={focusedToolIndex === index ? 0 : -1}
               onFocus={() => setFocusedToolIndex(index)}
-              onClick={() => setActiveToolId(tool.id)}
+              onClick={() => activateTool(tool.id)}
               onKeyDown={(event) => handleToolKeyDown(event, index)}
             ><ToolIcon tool={tool} /><span>{tool.label}</span><i aria-hidden="true" /></button>;
           })}
@@ -1240,7 +1251,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       </nav>
       <div className={`nail-design-studio__workspace${leftPanelOpen && !focusMode ? '' : ' nail-design-studio__workspace--left-closed'}${rightPanelOpen && !focusMode ? '' : ' nail-design-studio__workspace--right-closed'}`}>
         {!focusMode && <button type="button" className="nail-design-studio__panel-toggle nail-design-studio__panel-toggle--left" onClick={() => setLeftPanelOpen((open) => !open)} aria-expanded={leftPanelOpen} aria-controls="creative-tools-panel" aria-label={`${leftPanelOpen ? 'Collapse' : 'Expand'} creative tools panel`}>{leftPanelOpen ? '‹' : '›'}</button>}
-        {leftPanelOpen && !focusMode && <aside id="creative-tools-panel" className="nail-design-studio__panel nail-design-studio__creative-tools" role="tabpanel" aria-labelledby={`nail-tool-${activeTool.id}`} tabIndex="0" onWheelCapture={(event) => {
+        {leftPanelOpen && !focusMode && <aside ref={creativeToolsPanel} id="creative-tools-panel" className="nail-design-studio__panel nail-design-studio__creative-tools" role="tabpanel" aria-labelledby={`nail-tool-${activeTool.id}`} tabIndex="0" onWheelCapture={(event) => {
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
