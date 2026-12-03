@@ -104,6 +104,15 @@ export function createSticker(asset, nailId, id) {
   };
 }
 
+export function duplicateSticker(layer, id) {
+  const offset = value => clampPosition(value + (value > .92 ? -.06 : .06));
+  return {
+    ...layer,
+    id,
+    transform: { ...layer.transform, x: offset(layer.transform.x), y: offset(layer.transform.y) },
+  };
+}
+
 function validStickerAsset(payload) {
   return payload.assetId === uploadedAssetId ? isStickerImage(payload.src) : stickerCatalog.has(payload.assetId);
 }
@@ -120,7 +129,8 @@ export function stickerArtwork(layers) {
   return byNail;
 }
 
-export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onRemove }) {
+export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove }) {
+  const selectedIndex = layers.indexOf(selected);
   const [category, setCategory] = useState('hearts');
   const [search, setSearch] = useState('');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
@@ -217,6 +227,14 @@ export function StickerControls({ layers, selected, onAdd, onSelect, onChange, o
       <CreativeSlider label="Vertical" aria-label="Sticker vertical position" min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
       <CreativeSlider label="Size" aria-label="Sticker size" min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
       <CreativeSlider label="Rotation" aria-label="Sticker rotation" min={-180} max={180} step={1} value={selected.transform.rotation} onChange={event => onChange(selected.id, { rotation: event.target.valueAsNumber })} />
+      <CreativeSlider label="Opacity" aria-label="Sticker opacity" min={0} max={100} step={1} value={Math.round(selected.opacity * 100)} onChange={event => onEdit(selected.id, { opacity: event.target.valueAsNumber / 100 })} />
+      <div className="studio-sticker-browse" role="group" aria-label="Decal actions">
+        <button type="button" aria-pressed={selected.payload.flipHorizontal === true} onClick={() => onEdit(selected.id, { flip: 'flipHorizontal' })}>Flip Horizontal</button>
+        <button type="button" aria-pressed={selected.payload.flipVertical === true} onClick={() => onEdit(selected.id, { flip: 'flipVertical' })}>Flip Vertical</button>
+        <button type="button" onClick={() => onDuplicate(selected)}>Duplicate</button>
+        <button type="button" disabled={selectedIndex === layers.length - 1} onClick={() => onReorder(selected.id, layers[selectedIndex + 1].id)}>Bring Forward</button>
+        <button type="button" disabled={selectedIndex === 0} onClick={() => onReorder(selected.id, layers[selectedIndex - 1].id)}>Send Backward</button>
+      </div>
       <button className="studio-sticker-remove" type="button" onClick={() => onRemove(selected.id)}>Remove sticker</button>
     </section>}
   </section>;
@@ -274,7 +292,9 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
   const artworkId = `${clipId}-decal-${layer.id}`;
   const centerX = bounds.x + x * bounds.width;
   const radius = scaleX * bounds.width * .71;
-  const artworkTransform = `translate(${centerX} ${bounds.y + y * bounds.height}) rotate(${rotation}) scale(${scale})`;
+  const flipX = layer.payload.flipHorizontal === true ? -1 : 1;
+  const flipY = layer.payload.flipVertical === true ? -1 : 1;
+  const artworkTransform = `translate(${centerX} ${bounds.y + y * bounds.height}) rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
   const start = event => {
     if (!editable || event.button !== 0 || drag.current) return;
     const node = event.currentTarget;
