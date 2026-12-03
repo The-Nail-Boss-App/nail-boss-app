@@ -132,7 +132,8 @@ test.each([
     await click(command(stored() ? 'Save Changes' : 'Save Design'));
     await finishTransition();
     const final = stored();
-    expect(final).toEqual({ ...start, layers: final.layers });
+    expect(final).toEqual({ ...start, layers: final.layers, revision: start.revision + 1,
+      metadata: { ...start.metadata, updatedAt: final.metadata.updatedAt } });
     expect(final.layers).toHaveLength(eraseCase ? operation === 'undo erase' ? 2 : 3 : editedCount);
     if (operation === 'undo erase') expect(final.layers).toEqual(start.layers.slice(0,2));
     else if (operation.startsWith('redo')) expect(final.layers).toEqual(beforeUndo.layers);

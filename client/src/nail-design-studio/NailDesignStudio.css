@@ -893,3 +893,14 @@
   background-size: 16px 16px;
   border-radius: 8px;
 }
+
+.studio-saved-design-list {
+  max-height: min(50vh, 24rem);
+  overflow-y: auto;
+  display: grid;
+  gap: .65rem;
+  list-style: none;
+  padding: 0;
+}
+.studio-saved-design-list li { display: grid; gap: .2rem; }
+.studio-saved-design-list time { font-size: .75rem; color: #d0c2df; }

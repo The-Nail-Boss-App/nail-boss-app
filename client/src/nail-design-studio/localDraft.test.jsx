@@ -45,13 +45,11 @@ test.each(['empty', 'malformed', 'unavailable'])('reports %s local storage witho
   expect(write).not.toHaveBeenCalled();
 });
 
-test('New leaves the saved slot intact and confirms a named replacement; failed writes can retry', async () => {
+test('New saves a separate design, preserves the original, and can retry a failed write', async () => {
   const original = await saveFirst();
   await click('New Design');
   expect(localStorage.getItem(key)).toBe(original);
   await click('Save As');
-  await click('Save Design');
-  expect(host.querySelector('[role=alertdialog]').textContent).toContain(JSON.parse(original).metadata.name);
   const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('quota'); });
   await click('Save Design');
   expect(localStorage.getItem(key)).toBe(original);
@@ -59,8 +57,11 @@ test('New leaves the saved slot intact and confirms a named replacement; failed 
   expect(host.querySelector('[role=alert]').textContent).toMatch(/Save failed/);
   write.mockRestore();
   await click('Save Design');
-  await click('Save Design');
   expect(button('Saving…')).toBeTruthy();
+  await act(async () => jest.advanceTimersByTime(150));
+  expect(localStorage.getItem(key)).toBe(original);
+  await click('Open Saved Design');
+  expect(host.querySelectorAll('.studio-saved-design-list li')).toHaveLength(2);
 });
 
 test('an external change blocks ordinary save and also invalidates a pending discard', async () => {
@@ -85,11 +86,9 @@ test('an external change blocks ordinary save and also invalidates a pending dis
   expect(localStorage.getItem(key)).toBe(original);
 });
 
-test('a confirmed replacement acknowledged during a newer edit becomes an ordinary update', async () => {
+test('a new design saved during a newer edit becomes an ordinary update to its own slot', async () => {
   const original = await saveFirst();
   await click('New Design');
-  await click('Save Design');
-  expect(document.activeElement).toBe(button('Cancel'));
   const write = HeroLocalStoragePersistenceAdapter.prototype.save;
   let acknowledge;
   jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save').mockImplementationOnce(async function (doc) {
@@ -108,11 +107,14 @@ test('a confirmed replacement acknowledged during a newer edit becomes an ordina
   await act(async () => acknowledge());
   await act(async () => jest.advanceTimersByTime(150));
   expect(host.querySelector('.studio-save-notice strong').textContent).toBe('Design Saved');
-  expect(JSON.parse(localStorage.getItem(key)).metadata.name).toBe('Untitled Design');
+  const newKey = Object.keys(localStorage).find(item => item.includes('nail-desk-set-'));
+  expect(JSON.parse(localStorage.getItem(newKey)).metadata.name).toBe('Untitled Design');
+  expect(localStorage.getItem(key)).toBe(original);
   await click('Save Changes');
   expect(host.querySelector('[role=alertdialog]')).toBeNull();
   expect(host.querySelector('.studio-save-notice p').textContent).toBe('Your latest changes have been saved.');
-  expect(JSON.parse(localStorage.getItem(key)).metadata.name).toBe('Fictional Late Edit');
+  expect(JSON.parse(localStorage.getItem(newKey)).metadata.name).toBe('Fictional Late Edit');
+  expect(localStorage.getItem(key)).toBe(original);
   await act(async () => jest.advanceTimersByTime(4000));
   expect(host.querySelector('.studio-save-notice')).toBeNull();
 });
@@ -140,4 +142,21 @@ test('a shape edit during a pending save keeps its own dirty version and snapsho
   expect(JSON.parse(localStorage.getItem(key)).nail.shape.id).toBe('Oval');
   await shape('Oval');
   expect(button('Save Changes').disabled).toBe(true);
+});
+
+test('Save As creates a copy that reopens independently from the legacy design', async () => {
+  await saveFirst();
+  const original = localStorage.getItem(key);
+  await click('Save As');
+  await click('Nail Shape');
+  await click('Square');
+  await click('Save Design');
+  await act(async () => jest.advanceTimersByTime(150));
+  expect(localStorage.getItem(key)).toBe(original);
+  await click('Open Saved Design');
+  await click('Untitled Design Copy');
+  expect(host.querySelector('[data-testid="stage-nail"]').dataset.nailShape).toBe('almond');
+  await click('Open Saved Design');
+  await click('Untitled Design Copy Copy');
+  expect(host.querySelector('[data-testid="stage-nail"]').dataset.nailShape).toBe('square');
 });
