@@ -5,14 +5,46 @@ import { CreativeSlider } from './StudioPrimitives';
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const stickerCatalog = new Map(stickers.map(asset => [asset.id, asset]));
 const kind = 'anitaset.sticker';
+const uploadedAssetId = 'uploaded-image';
+const uploadFormats = ['image/png', 'image/jpeg', 'image/webp'];
+const maxUploadBytes = 15 * 1024 * 1024;
+const maxStickerEdge = 384;
+const isStickerImage = value => typeof value === 'string' && value.length <= 850000 &&
+  /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(value);
+
+async function stickerFromFile(file) {
+  if (!uploadFormats.includes(file.type)) throw new Error('Choose a PNG, JPG, or WebP image.');
+  if (file.size > maxUploadBytes) throw new Error('Choose an image under 15 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const ratio = Math.min(1, maxStickerEdge / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const src = canvas.toDataURL('image/webp', .9);
+    if (!isStickerImage(src)) throw new Error('This image could not be turned into a sticker.');
+    const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 64) || 'Uploaded sticker';
+    return { id: uploadedAssetId, name, src };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 const clampPosition = value => Math.round(Math.min(.98, Math.max(.02, value)) * 1000) / 1000;
 
 export function createSticker(asset, nailId, id) {
   return {
     id, name: asset.name, type: 'sticker', visible: true, locked: false, blendMode: 'normal', opacity: 1,
     transform: { x: .5, y: .46, scaleX: .44, scaleY: .44, rotation: 0 },
-    payload: { kind, version: 1, assetId: asset.id, nailId },
+    payload: { kind, version: 1, assetId: asset.id, nailId, ...(asset.src ? { src: asset.src } : {}) },
   };
+}
+
+function validStickerAsset(payload) {
+  return payload.assetId === uploadedAssetId ? isStickerImage(payload.src) : stickerCatalog.has(payload.assetId);
 }
 
 export function stickerArtwork(layers) {
@@ -20,7 +52,7 @@ export function stickerArtwork(layers) {
   for (const layer of layers) {
     const { payload, transform } = layer;
     if (layer.type !== 'sticker' || !layer.visible || payload?.kind !== kind || payload.version !== 1 ||
-        !stickerCatalog.has(payload.assetId) || !transform ||
+        !transform || !validStickerAsset(payload) ||
         ![transform.x, transform.y, transform.scaleX, transform.rotation].every(Number.isFinite)) continue;
     (byNail[payload.nailId] ||= []).push(layer);
   }
@@ -28,7 +60,29 @@ export function stickerArtwork(layers) {
 }
 
 export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onRemove }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileInput = useRef(null);
+  const upload = async event => {
+    const file = event.currentTarget.files[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      onAdd(await stickerFromFile(file));
+    } catch (error) {
+      setUploadError(error instanceof DOMException ? 'This image could not be opened. Choose another file.' : error.message);
+    } finally {
+      setUploading(false);
+    }
+  };
   return <section className="studio-stickers" aria-label="Sticker Studio">
+    <button className="studio-sticker-upload" type="button" disabled={uploading} onClick={() => fileInput.current.click()}>
+      {uploading ? 'Preparing sticker…' : 'Upload image'}
+    </button>
+    <input type="file" accept={uploadFormats.join(',')} aria-label="Choose sticker image" hidden ref={fileInput} onChange={upload} />
+    {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
     <div className="studio-sticker-tray">
       {stickers.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
         <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>
@@ -99,7 +153,8 @@ function Sticker({ layer, bounds, editable, onSelect, onChange }) {
     }}
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
-    {renderAssetShapes(asset.id, asset.defaultColor)}
+    {asset ? renderAssetShapes(asset.id, asset.defaultColor) :
+      <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
   </g>;
 }
 

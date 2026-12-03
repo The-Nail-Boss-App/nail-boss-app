@@ -851,7 +851,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.studio-sticker-tray button, .studio-sticker-remove, .studio-sticker-selection select {
+.studio-sticker-tray button, .studio-sticker-upload, .studio-sticker-remove, .studio-sticker-selection select {
   min-width: 0;
   border: 1px solid #624487;
   border-radius: 8px;
@@ -865,7 +865,7 @@
   gap: 4px;
   cursor: pointer;
 }
-.studio-sticker-tray button:hover, .studio-sticker-remove:hover {
+.studio-sticker-tray button:hover, .studio-sticker-upload:hover, .studio-sticker-remove:hover {
   border-color: #d49bff;
   background: #39234d;
 }
@@ -875,3 +875,7 @@
 }
 .studio-sticker-draggable { cursor: grab; touch-action: none; }
 .studio-sticker-draggable:active { cursor: grabbing; }
+
+.studio-sticker-upload, .studio-sticker-remove { cursor: pointer; }
+.studio-sticker-upload:disabled { cursor: wait; opacity: .7; }
+.studio-sticker-error { color: #ffc3dc; margin: 0; }
