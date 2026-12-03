@@ -841,3 +841,37 @@
   pointer-events: none;
 }
 .studio-save-notice p { margin: 4px 0 0; }
+
+.studio-stickers, .studio-sticker-adjust, .studio-sticker-selection {
+  display: grid;
+  gap: 10px;
+}
+.studio-sticker-tray {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.studio-sticker-tray button, .studio-sticker-remove, .studio-sticker-selection select {
+  min-width: 0;
+  border: 1px solid #624487;
+  border-radius: 8px;
+  background: #21172f;
+  color: #fff4ff;
+  padding: 8px;
+}
+.studio-sticker-tray button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.studio-sticker-tray button:hover, .studio-sticker-remove:hover {
+  border-color: #d49bff;
+  background: #39234d;
+}
+.studio-sticker-tray svg {
+  width: 36px;
+  height: 36px;
+}
+.studio-sticker-draggable { cursor: grab; touch-action: none; }
+.studio-sticker-draggable:active { cursor: grabbing; }

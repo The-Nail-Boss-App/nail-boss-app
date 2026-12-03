@@ -84,7 +84,7 @@ export function presentLayers(state) {
   return state.layers.filter(layer => !undone.has(layer));
 }
 
-export function brushReducer(state, { type, nailId, layer, snapshot, notice }) {
+export function brushReducer(state, { type, nailId, layer, snapshot, notice, id, transform }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
@@ -106,6 +106,13 @@ export function brushReducer(state, { type, nailId, layer, snapshot, notice }) {
       if (!future.length) return state;
       return { ...state, past: { ...state.past, [nailId]: [...past, future[future.length-1]] },
         future: { ...state.future, [nailId]: future.slice(0, -1) } };
+    case 'add-sticker':
+      return { ...state, layers: [...state.layers, layer] };
+    case 'change-sticker':
+      return { ...state, layers: state.layers.map(item => item.id === id && item.type === 'sticker'
+        ? { ...item, transform: { ...item.transform, ...transform } } : item) };
+    case 'remove-sticker':
+      return { ...state, layers: state.layers.filter(item => item.id !== id || item.type !== 'sticker') };
     case 'saved':
       return { ...state, baseline: snapshot };
     case 'new':
