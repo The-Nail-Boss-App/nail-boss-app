@@ -1,3 +1,4 @@
+import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
 import { chromeApplication, ChromeReflection } from './ChromeSponge';
 import { memo, useEffect, useRef, useState } from 'react';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
@@ -79,9 +80,10 @@ function BrushMark({ stroke, bounds }) {
   </>;
 }
 
-export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint }) {
+export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId }) {
   return tracks.map((track, index) => <BrushMark key={index}
-    stroke={track.material === 'silver-chrome' ? { ...track, color: chromePaint } : track} bounds={bounds}/>);
+    stroke={track.material === 'silver-chrome' ? { ...track, color: chromePaint } :
+      track.topCoat ? { ...track, color: topCoatPaint(clipId, track.topCoat) } : track} bounds={bounds}/>);
 });
 
 const fanMaskRegions = new WeakMap();
@@ -125,7 +127,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -158,7 +160,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       observer?.disconnect();
       discard();
     };
-  }, [mode, enabled, path, frame, owner, profile]);
+  }, [mode, enabled, path, frame, owner, profile, coatFinish]);
   function start(event) {
     if (!event.isPrimary || event.pointerType === 'touch' || mode === 'Pan' || event.button !== 0 ||
         event.shiftKey || event.ctrlKey || event.metaKey || owner?.current || gesture.current) return;
@@ -175,8 +177,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     };
     if (angled) stroke.settings = { aspect: bounds.height / bounds.width, secondColor, bristleTexture: true };
     const chrome = mode === 'Pen' && profile === chromeApplication;
-    if (!fan && !angled && !chrome && mode === 'Pen') stroke.settings = { bristleTexture: true };
-    const application = fan || angled || chrome ? profile : detailApplication;
+    const coating = mode === 'Pen' && profile === topCoatApplication;
+    if (coating) stroke.settings = { finish: coatFinish };
+    if (!fan && !angled && !chrome && !coating && mode === 'Pen') stroke.settings = { bristleTexture: true };
+    const application = fan || angled || chrome || coating ? profile : detailApplication;
     const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
       matrix: event.currentTarget.getScreenCTM().toString() };
     gesture.current = active;
@@ -236,13 +240,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     commit(stroke);
   }
   const erasing = mode === 'Eraser' && enabled;
+  const coating = mode === 'Pen' && enabled && profile === topCoatApplication;
   const chromeActive = mode === 'Pen' && enabled && profile === chromeApplication;
   const chromeId = clipId + '-silver-chrome';
   const chromePaint = `url(#${chromeId})`;
   const hasChrome = chromeActive || strokes.some(record => record.stroke?.kind === chromeApplication.kind);
   const fanning = mode === 'Pen' && enabled && profile === fanApplication;
   const trackHover = event => {
-    if ((erasing || fanning || chromeActive) && event.pointerType !== 'touch') setHover(sample(event, bounds));
+    if ((erasing || fanning || chromeActive || coating) && event.pointerType !== 'touch') setHover(sample(event, bounds));
   };
   const ring = preview?.points.at(-1) || hover;
   const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
@@ -251,22 +256,36 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   for (const items of masks) for (const mask of items) {
     if (!footprints.has(mask)) footprints.set(mask,clipId+'-sweep-'+footprints.size);
   }
+  const hasTopCoat = coating || strokes.some(record => record.stroke?.kind === topCoatApplication.kind);
+  const matteRecords = strokes.flatMap((record, index) =>
+    record.tracks?.[0]?.topCoat === 'matte' ? [{ record, index }] : []);
+  const mattePreview = coating && preview?.settings?.finish === 'matte' ? preview : null;
   if (!enabled && !strokes.length) return null;
   return <>
   <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
-    <defs>{Array.from(footprints, ([shape,id]) => <g key={id} id={id}><BrushMark bounds={bounds} stroke={{...shape,color:'black'}}/></g>)}
+    {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}
+    <defs>
+      {hasTopCoat && <mask id={matteLightingMask(clipId)} maskUnits="userSpaceOnUse" {...bounds}>
+        <rect {...bounds} fill="white" />
+        {matteRecords.map(({ record, index }) =>
+          <g key={record.id} mask={masks[index].length ? 'url(#'+clipId+'-erase-'+index+')' : undefined}>
+            <BrushMark bounds={bounds} stroke={{ ...record.stroke, color: '#4d4d4d' }} />
+          </g>)}
+        {mattePreview && <BrushMark bounds={bounds} stroke={{ ...mattePreview, color: '#4d4d4d' }} />}
+      </mask>}
+      {Array.from(footprints, ([shape,id]) => <g key={id} id={id}><BrushMark bounds={bounds} stroke={{...shape,color:'black'}}/></g>)}
       {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...maskRegion(strokes[i], bounds)}>
       <rect {...bounds} fill="white"/>{items.map((item,j) => <use key={j} href={'#'+footprints.get(item)}/>)}
     </mask>)}</defs>
     <g pointerEvents="none" data-brush-marks="">{strokes.map((record,i) =>
       <g key={record.id || i} mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}>
-        <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint}/>
+        <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId}/>
       </g>)}</g>
-    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint}/></g>}
-    {(erasing || chromeActive) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
+    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId}/></g>}
+    {(erasing || chromeActive || coating) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive) && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating) && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
       onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
         trackHover(event);
         update(event,false);

@@ -1,3 +1,4 @@
+import { matteLightingMask, topCoatApplication, TopCoatControls } from './TopCoat';
 import { isArtworkColor } from './artworkColor';
 import { chromeApplication, chromeColor, ChromeSample } from './ChromeSponge';
 import { angledApplication } from './angledBrush';
@@ -469,10 +470,20 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [chromeTints, setChromeTints] = useState(() => metadata.chromeTints ?? {});
   const [spongeWidth, setSpongeWidth] = useState(26);
   const chromeActive = activeToolId === 'effects' && chromeSelected;
+  const topCoatActive = activeToolId === 'top-coat';
+  const [coatFinish, setCoatFinish] = useState('gloss');
+  const [coatWidth, setCoatWidth] = useState(28);
   const brushActive = activeToolId === 'brush';
-  const paintingActive = brushActive || chromeActive;
-  const drawingMode = chromeActive ? 'Pen' : brushMode;
+  const paintingActive = brushActive || chromeActive || topCoatActive;
+  const drawingMode = chromeActive || topCoatActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
+  const paintingProfile = topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
+  const paintingIdPrefix = topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : 'detail-brush';
+  const topCoatLightingMask = index => {
+    const coating = topCoatActive && activeNailIndex === index;
+    const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
+    return coating || coats ? `url(#${matteLightingMask(`hero-effect-mask-${index}`)})` : undefined;
+  };
   const placementTool = placingEmbellishments || activeToolId === 'sticker-studio';
   const artworkHistory = paintingActive || placementTool;
   const currentNail = brushNailId(activeNailIndex);
@@ -972,7 +983,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
   const activateTool = toolId => {
     setActiveToolId(toolId);
-    if (toolId === 'gems') {
+    if (toolId === 'gems' || toolId === 'top-coat') {
       setLeftPanelOpen(true);
       setFocusMode(false);
       creativeToolsPanel.current?.scrollTo?.({ top: 0 });
@@ -1255,7 +1266,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
+          {topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
+            onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
             onDuplicate={layer => placeSticker(duplicateSticker(layer, uid('sticker')))}
@@ -1424,14 +1436,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placementTool && activeNailIndex === index}
                       onSelect={setSelectedStickerId} onChange={changeSticker} />
                     <path pointerEvents="none" data-hero-lighting-layer="full-surface-depth" data-surface-finish={appliedLighting.effectId} d={renderedSurface.path} fill={`url(#hero-light-depth-${index})`} opacity={appliedLighting.profile.veinPreservation} />
-                    <path pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <path pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <path pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={chromeActive ? chromeApplication : brushProfile} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
-                      strokes={brushStrokes[brushNailId(index)]} color={chromeActive ? chromeColor : brushColor} width={chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
+                    <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
+                    <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
+                    <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
+                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                      strokes={brushStrokes[brushNailId(index)]} color={chromeActive ? chromeColor : brushColor} width={topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
-                        layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(chromeActive ? 'chrome-sponge' : 'detail-brush'), chromeActive ? chromeApplication : brushProfile) })}/>
+                        layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) })}/>
                     <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
                       clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placingEmbellishments && activeNailIndex === index}
                       onSelect={setSelectedStickerId} onChange={changeSticker} />

@@ -199,6 +199,63 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('previews and saves four distinct selective top coats on the active nail', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-top-coat'));
+      const panel = container.querySelector('[aria-label="Top Coat controls"]');
+      const nail = container.querySelector('[data-testid="stage-nail"]');
+      const hit = nail.querySelector('.studio-detail-brush-hit');
+      const marks = () => Array.from(container.querySelectorAll('[data-brush-marks] polyline'));
+      const group = nail.querySelector('[data-design-layer="brush"]');
+      expect(group.getAttribute('clip-path')).toBe('url(#hero-effect-mask-0)');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      const pointer = async (eventType, x, y) => {
+        const event = new MouseEvent(eventType, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      };
+
+      const finishes = [['Gloss', 'gloss'], ['Matte', 'matte'], ['Gold Glitter', 'gold-glitter'], ['Silver Glitter', 'silver-glitter']];
+      for (const [index, [label, key]] of finishes.entries()) {
+        await click(Array.from(panel.querySelectorAll('button')).find(button => button.textContent === label));
+        const y = 100 + index * 30;
+        await pointer('pointerdown', 108, y);
+        await pointer('pointermove', 124, y);
+        const paint = 'url(#hero-effect-mask-0-top-coat-' + key + ')';
+        expect(nail.querySelector('[data-brush-preview] polyline').getAttribute('stroke')).toBe(paint);
+        expect(marks()).toHaveLength(index);
+        await pointer('pointerup', 124, y);
+        expect(marks().at(-1).getAttribute('stroke')).toBe(paint);
+      }
+      expect(nail.querySelector('[id="hero-effect-mask-0-matte-lighting"] polyline')).toBeTruthy();
+      await click(container.querySelector('button[aria-label="Undo"]'));
+      expect(marks()).toHaveLength(3);
+      await click(container.querySelector('button[aria-label="Redo"]'));
+      expect(marks()).toHaveLength(4);
+      await click(container.querySelector('input[value="full"]'));
+      const secondNail = container.querySelectorAll('[data-testid="nail-slot"]')[1];
+      await click(secondNail);
+      expect(secondNail.querySelector('[data-brush-marks] polyline')).toBeNull();
+      expect(container.querySelector('[aria-label="Undo"]').disabled).toBe(true);
+      await click(container.querySelectorAll('[data-testid="nail-slot"]')[0]);
+
+      const paintBeforeReload = marks().map(mark => mark.getAttribute('stroke'));
+      await click(container.querySelector('button[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(marks().map(mark => mark.getAttribute('stroke'))).toEqual(paintBeforeReload);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('mounts missing-version legacy Marble as v1 without changing its seeded paths', () => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Marble', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = { id: 'Marble', version: '1', parameters: { baseColor: '#F2E9E7', veinColor: '#704F59', veinDensity: 1, marbleSeed: 'legacy-nail-desk-layout' } };
