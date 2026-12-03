@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
 import NailDesignStudio from './NailDesignStudio';
 
+jest.mock('./deskPaint', () => ({ waitForDeskPaint: async () => {} }));
+
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const key = 'anitaset.hero-design.v1:nail-desk-hero';
 let host, root;
@@ -29,8 +31,7 @@ async function saveFirst() {
   await mount();
   await click('Save As');
   await click('Save Design');
-  expect(button('Open Saved Design').disabled).toBe(true);
-  await act(async () => jest.advanceTimersByTime(150));
+  expect(button('Open Saved Design').disabled).toBe(false);
   return localStorage.getItem(key);
 }
 
@@ -57,8 +58,7 @@ test('New saves a separate design, preserves the original, and can retry a faile
   expect(host.querySelector('[role=alert]').textContent).toMatch(/Save failed/);
   write.mockRestore();
   await click('Save Design');
-  expect(button('Saving…')).toBeTruthy();
-  await act(async () => jest.advanceTimersByTime(150));
+  expect(button('Saving…')).toBeUndefined();
   expect(localStorage.getItem(key)).toBe(original);
   await click('Open Saved Design');
   expect(host.querySelectorAll('.studio-saved-design-list li')).toHaveLength(2);
@@ -159,4 +159,62 @@ test('Save As creates a copy that reopens independently from the legacy design',
   await click('Open Saved Design');
   await click('Untitled Design Copy Copy');
   expect(host.querySelector('[data-testid="stage-nail"]').dataset.nailShape).toBe('square');
+});
+
+test('autosave waits for a pause, lights only the desk during the write, and saves subsequent edits', async () => {
+  await mount();
+  const shape = async name => { await click('Nail Shape'); await click(name); };
+  const advance = ms => act(async () => jest.advanceTimersByTime(ms));
+  const lamp = () => host.querySelector('[data-testid="desk-curing-light"]');
+  const write = HeroLocalStoragePersistenceAdapter.prototype.save;
+  let finish;
+  const save = jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save')
+    .mockImplementationOnce(async function (doc) {
+      await new Promise(resolve => { finish = resolve; });
+      return write.call(this, doc);
+    });
+  await advance(2500);
+  expect(save).not.toHaveBeenCalled();
+  await shape('Square');
+  await advance(1500);
+  await shape('Oval');
+  await advance(1999);
+  expect(save).not.toHaveBeenCalled();
+  expect(lamp()).toBeNull();
+  await advance(1);
+  expect(lamp().parentElement.dataset.testid).toBe('nail-stage-container');
+  expect(button('Saving…').disabled).toBe(true);
+  await shape('Coffin');
+  await advance(2500);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(lamp()).not.toBeNull();
+  await act(async () => finish());
+  expect(lamp()).toBeNull();
+  expect(JSON.parse(localStorage.getItem(key)).nail.shape.id).toBe('Oval');
+  await advance(2000);
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(localStorage.getItem(key)).nail.shape.id).toBe('Coffin');
+  expect(lamp()).toBeNull();
+  await act(async () => root.render(<NailDesignStudio key="reopen" />));
+  expect(host.querySelector('[data-testid="stage-nail"]').dataset.nailShape).toBe('coffin');
+});
+
+test('a failed autosave turns off the lamp and leaves the latest edits available for manual retry', async () => {
+  await saveFirst();
+  const original = localStorage.getItem(key);
+  let fail;
+  const save = jest.spyOn(HeroLocalStoragePersistenceAdapter.prototype, 'save')
+    .mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  await click('Nail Shape');
+  await click('Oval');
+  await act(async () => jest.advanceTimersByTime(2000));
+  expect(host.querySelector('[data-testid="desk-curing-light"]')).not.toBeNull();
+  await act(async () => fail(Error('quota')));
+  expect(host.querySelector('[data-testid="desk-curing-light"]')).toBeNull();
+  expect(host.querySelector('[role=alert]').textContent).toMatch(/edits are still here/);
+  expect(localStorage.getItem(key)).toBe(original);
+  await act(async () => jest.advanceTimersByTime(5000));
+  expect(save).toHaveBeenCalledTimes(1);
+  await click('Save Changes');
+  expect(JSON.parse(localStorage.getItem(key)).nail.shape.id).toBe('Oval');
 });

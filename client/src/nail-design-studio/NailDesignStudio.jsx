@@ -18,6 +18,7 @@ import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
 import { CreativeAction, CreativeColor, CreativeDirectionSelector, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
 import { createSticker, duplicateSticker, stickerArtwork, StickerControls, StickerLayer } from './StickerStudio';
+import { waitForDeskPaint } from './deskPaint';
 import './NailDesignStudio.css';
 
 export const canScrollInWheelDirection = (element, deltaY) => {
@@ -474,6 +475,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const history = brushActive ? brush.past[currentNail] || [] : nameHistory;
   const future = brushActive ? brush.future[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
+  const saveInFlight = useRef(false);
+  const autosave = useRef(null);
   const [saveError, setSaveError] = useState(draft.error || '');
   const saveState = saving ? 'Saving…' : intent.current ? 'Save Design' : 'Save Changes';
   const canSave = !saving && (dirty || Boolean(intent.current));
@@ -980,7 +983,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     onOpen({ document: blankDocument(), preferences });
   };
   const duplicateDesign = () => {
-    intent.current = {};
+    intent.current = { copy: true };
     setSuccess(null);
     setSaveError('');
     applyName(`${designName || 'Untitled Design'} Copy`.slice(0, 64));
@@ -1003,8 +1006,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (dirty && !confirmed) setConfirmation({ selection });
     else onOpen({ ...latest, preferences });
   };
-  const saveDesign = async () => {
-    if (!canSave) return;
+  const saveDesign = async (automatic = false) => {
+    if (!canSave || saveInFlight.current) return;
     setSuccess(null);
     const savingIntent = intent.current;
     let targetId = savedDesignId.current;
@@ -1016,6 +1019,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (savingIntent) targetId = check.raw === null ? legacyDesignId : studioDesignPrefix + uid('design');
     const expected = savingIntent ? null : expectedRaw.current;
     setConfirmation(null);
+    saveInFlight.current = true;
     setSaving(true);
     setSaveError('');
     const version = editVersion.current;
@@ -1046,19 +1050,31 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           storage.setItem(key, value);
         },
       });
+      await waitForDeskPaint();
       lastSavedDocument.current = await adapter.save(snapshot);
       savedDesignId.current = targetId;
       expectedRaw.current = JSON.stringify(lastSavedDocument.current);
       if (intent.current === savingIntent) intent.current = null;
       dispatchBrush({ type: 'saved', snapshot: layers });
       if (editVersion.current === version) setOtherDirty(false);
-      setSuccess({ first: Boolean(savingIntent) });
-      window.setTimeout(() => setSaving(false), 150);
+      if (!automatic) setSuccess({ first: Boolean(savingIntent) });
     } catch (error) {
       setSaveError(error?.message === changedNotice ? changedNotice : 'Save failed. Your edits are still here. Try saving again.');
+    } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   };
+  useEffect(() => {
+    autosave.current = () => saveDesign(true);
+  });
+  const autosaveVersion = editVersion.current;
+  const autosaveReady = dirty && !saving && !saveError && !savedDesignsOpen && !isRenaming && !intent.current?.copy;
+  useEffect(() => {
+    if (!autosaveReady) return undefined;
+    const timer = window.setTimeout(() => autosave.current(), 2000);
+    return () => window.clearTimeout(timer);
+  }, [autosaveReady, autosaveVersion, layers]);
   const undo = () => {
     if (brushActive) { dispatchBrush({ type: 'undo', nailId: currentNail }); return; }
     if (polishPast.length) {
@@ -1120,7 +1136,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           <h2>Design</h2><div className="nail-design-studio__command-row">
             {command('New Design', 'new', newDesign, { ariaLabel: 'New Design', disabled: saving })}
             {command('Open Saved Design', 'open', showDraft, { ariaLabel: 'Open Saved Design', disabled: saving })}
-            {command(saveState, 'save', saveDesign, { disabled: !canSave, status: dirty, ariaLabel: saveState, visibleLabel: saveState })}
+            {command(saveState, 'save', () => saveDesign(), { disabled: !canSave, status: dirty, ariaLabel: saveState, visibleLabel: saveState })}
             {saveError && <span role="alert">{saveError}</span>}
             {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As', title: 'Save a separate copy under a new name.' })}
           </div>
@@ -1337,6 +1353,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </div>}
           </div>
           <div data-full-set-fit={composition === 'full' && zoom === 1.25 || undefined} className={`nail-design-studio__desk-surface${zoom > 1 ? ' is-pannable' : ''}`} style={{ backgroundImage: `url(${activeSurface.src})` }} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan} data-testid="nail-stage-container">
+            {saving && <div className="nail-design-studio__curing-light" data-testid="desk-curing-light" aria-hidden="true" />}
             <div className={`nail-design-studio__nail-stage nail-design-studio__nail-stage--${composition}`} style={{ '--stage-zoom': zoom, '--stage-x': `${pan.x}px`, '--stage-y': `${pan.y}px`, '--nail-length': nailLength / 100 }} aria-label={`${activeComposition.label} nail stage`}>
               {visibleNails.map(({ index, handClass, label }) => (
                 <button type="button" className={`nail-design-studio__nail-slot nail-design-studio__nail-slot--${handClass}`} data-testid="nail-slot" data-active={activeNailIndex === index} data-selected={selectedNails.includes(index)} key={index} onClick={(event) => { selectActiveNail(index); if (event.shiftKey || event.ctrlKey || event.metaKey) setSelectedNails((items) => items.includes(index) ? items.filter((item) => item !== index) : [...items, index]); }} aria-pressed={selectedNails.includes(index)} aria-label={`Select ${label}`}>
@@ -1420,7 +1437,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--details" aria-label="Design Details summary">
           <div className="nail-design-studio__module-heading"><div><span>Design Details</span><strong>{designName}</strong></div></div>
           <dl className="nail-design-studio__details-list"><div><dt>Created</dt><dd>Today</dd></div><div><dt>Last Modified</dt><dd>{dirty ? 'Unsaved edits' : 'Saved'}</dd></div><div><dt>Dimensions</dt><dd>{activeComposition.nails} nail workspace</dd></div><div><dt>Nail Shape</dt><dd>{nailShape}</dd></div><div><dt>Collection</dt><dd>AnitaSet Atelier</dd></div></dl>
-          <button type="button" className="nail-design-studio__save-large" onClick={saveDesign} disabled={!canSave}>{saveState}</button>
+          <button type="button" className="nail-design-studio__save-large" onClick={() => saveDesign()} disabled={!canSave}>{saveState}</button>
         </section>
         <nav className="nail-design-studio__workspace-nav" aria-label="Workspace Navigation">
           {COMPOSITIONS.filter((item) => ['single', 'left', 'right', 'full'].includes(item.id)).map((item) => <button type="button" key={item.id} aria-pressed={composition === item.id} onClick={() => changeComposition(item.id)}>{item.label}</button>)}

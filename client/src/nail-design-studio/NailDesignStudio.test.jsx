@@ -7,6 +7,8 @@ import { createHeroDesignDocument, createMarbleVeinModel } from '../hero-design/
 import { loadFrenchTips } from './FrenchTip';
 import { normalizeMarbleSetCoordination, projectSharedFlowStream } from './marbleSetCoordination';
 
+jest.mock('./deskPaint', () => ({ waitForDeskPaint: async () => {} }));
+
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let container;
@@ -751,8 +753,7 @@ describe('new Nail Design Studio command bar', () => {
     expect(container.querySelector('button[aria-label="Redo"]').disabled).toBe(true);
     await click(container.querySelector('button[aria-label="Save As"]'));
     await click(container.querySelector('button[aria-label="Save Design"],button[aria-label="Save Changes"]'));
-    expect(container.querySelector('button[aria-label="Saving…"]').disabled).toBe(true);
-    await act(async () => jest.advanceTimersByTime(150));
+    expect(container.querySelector('button[aria-label="Saving…"]')).toBeNull();
     expect(container.querySelector('button[aria-label="Save Changes"]').disabled).toBe(true);
   });
 
