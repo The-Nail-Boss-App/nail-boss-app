@@ -1,4 +1,4 @@
-import { applicationTracks, brushApplications, detailApplication, validFootprint } from './creativeApplication';
+import { applicationTracks, artworkApplications, detailApplication, validFootprint } from './creativeApplication';
 export { MAX_POINTS } from './creativeApplication';
 // One immutable Hero layer per completed stroke. Layer order is paint order.
 // Undone layers retain their place until redo or a new edit on the same nail.
@@ -23,7 +23,7 @@ export function createErase(nailId, footprint, id) {
     payload: { kind: ERASE, version: 1, nailId, points: footprint.points, width: footprint.width, targets: footprint.targets } };
 }
 
-export function brushArtwork(layers, profiles = brushApplications) {
+export function brushArtwork(layers, profiles = artworkApplications) {
   const byNail = {}, preceding = new Map(), counts = new Map();
   for (const layer of layers) counts.set(layer.id,(counts.get(layer.id)||0)+1);
   for (const layer of layers) {
@@ -61,7 +61,7 @@ function layerTracks(layer, profile) {
 }
 
 export function readStroke(layer) {
-  const profile = brushApplications.find(item => item.kind === layer.payload?.kind && item.version === layer.payload?.version);
+  const profile = artworkApplications.find(item => item.kind === layer.payload?.kind && item.version === layer.payload?.version);
   return profile && layerTracks(layer, profile).length ? layer.payload : null;
 }
 

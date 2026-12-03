@@ -130,6 +130,55 @@ describe('DS-03 Polish Studio repair', () => {
     expect(pieces().map(piece => piece.dataset.stickerTransform)).toEqual(transforms);
   });
 
+  it('rub-applies chrome without changing the base and restores the silver stroke after saving', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-effects'));
+      const selector = container.querySelector('[aria-label="Effect"]');
+      await act(async () => {
+        selector.value = 'Chrome';
+        selector.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const nail = container.querySelector('[data-testid="stage-nail"]');
+      const hit = nail.querySelector('.studio-detail-brush-hit');
+      const marks = () => container.querySelectorAll('[data-brush-marks] polyline');
+      expect(marks()).toHaveLength(0);
+      expect(nail.querySelector('[data-design-layer="polish"]')).toBeNull();
+
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      const gesture = async (type, x, y) => {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      };
+      await gesture('pointerdown', 110, 110);
+      await gesture('pointermove', 120, 150);
+      const reflectedStroke = 'url(#hero-effect-mask-0-silver-chrome)';
+      expect(nail.querySelector('[data-brush-preview] polyline').getAttribute('stroke')).toBe(reflectedStroke);
+      expect(marks()).toHaveLength(0);
+      await gesture('pointerup', 120, 150);
+      expect(nail.querySelector('[data-brush-preview]')).toBeNull();
+      expect(marks()[0].getAttribute('stroke')).toBe(reflectedStroke);
+      expect(nail.querySelector('pattern[id="hero-effect-mask-0-silver-chrome"]')).toBeTruthy();
+      await click(container.querySelector('button[aria-label="Undo"]'));
+      expect(marks()).toHaveLength(0);
+      await click(container.querySelector('button[aria-label="Redo"]'));
+      expect(marks()).toHaveLength(1);
+      await click(container.querySelector('button[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(marks()[0].getAttribute('stroke')).toBe(reflectedStroke);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('mounts missing-version legacy Marble as v1 without changing its seeded paths', () => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Marble', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = { id: 'Marble', version: '1', parameters: { baseColor: '#F2E9E7', veinColor: '#704F59', veinDensity: 1, marbleSeed: 'legacy-nail-desk-layout' } };
@@ -1345,9 +1394,9 @@ describe('adaptive Nail Desk', () => {
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
 
-    for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Metallic Reflection'], ['Cat Eye', 'Stripe strength']].entries()) {
+    for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Sponge Width'], ['Cat Eye', 'Stripe strength']].entries()) {
       await act(async () => { selector.value = value; selector.dispatchEvent(new Event('change', { bubbles: true })); });
-      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value);
+      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value === 'Chrome' ? 'Marble' : value);
       expect(effects.querySelector(`[aria-label="${expectedControl}"]`)).toBeTruthy();
       if (value === 'Marble') {
         const marble = container.querySelector('[data-effect-layer="marble"]');
@@ -1359,7 +1408,7 @@ describe('adaptive Nail Desk', () => {
         expect(marble.querySelector('[data-vein-component="mineral-fragments"]')).toBeTruthy();
       }
       const effectColor = effects.querySelector('input[aria-label="Base Color picker"]');
-      if (value === 'Marble') expect(effectColor).toBeNull();
+      if (value === 'Marble' || value === 'Chrome') expect(effectColor).toBeNull();
       else {
         const color = `#${String(index + 1).repeat(6)}`;
         await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(effectColor, color); effectColor.dispatchEvent(new Event('change', { bubbles: true })); });
