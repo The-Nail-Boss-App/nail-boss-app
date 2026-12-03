@@ -21,6 +21,8 @@ export const detailApplication = {
   kind: 'anitaset.detail-brush',
   version: 1,
   name: 'Detail Brush',
+  optionalSettings: true,
+  validSettings: settings => settings.bristleTexture === true,
   tracks: stroke => [stroke],
 };
 
@@ -44,7 +46,7 @@ export function applicationTracks(profile, stroke) {
   const { points, width, color, settings } = stroke;
   if (profile.maxSamples && points.length > profile.maxSamples) return [];
   const application = { points, width, color };
-  if (profile.validSettings) {
+  if (profile.validSettings && (!profile.optionalSettings || settings?.bristleTexture === true)) {
     if (!boundedSettings(settings) || !profile.validSettings(settings)) return [];
     application.settings = settings;
   }
@@ -57,5 +59,13 @@ export function applicationTracks(profile, stroke) {
     if (profile.fractionalTracks && !(track.opacity > 0 && track.opacity <= 1)) return [];
     if (samples > MAX_POINTS || !validFootprint(track, profile.fractionalTracks) || !/^#[\da-f]{6}$/i.test(track.color)) return [];
   }
-  return tracks;
+  if (settings?.bristleTexture !== true) return tracks;
+  return tracks.map((track, index) => ({
+    ...track,
+    // Paint accents are decorative and lie entirely inside the erased footprint.
+    grain: profile === fanApplication ? track.width >= width * .25 :
+      profile === angledApplication ? index % 2 === 0 : true,
+    grainOffset: (index * 17) % 19,
+    grainReveal: profile === detailApplication || profile === angledApplication,
+  }));
 }
