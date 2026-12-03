@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
-import { loveNotes, LoveNotesArtwork, LoveNotesPreview } from './LoveNotes';
+import { loveNotes, LoveNotesArtwork, DecalPreview } from './LoveNotes';
+import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
-const allDecals = [...loveNotes, ...stickers];
+const allDecals = [...loveNotes, ...artistFlorals, ...stickers];
 const stickerCatalog = new Map(allDecals.map(asset => [asset.id, asset]));
 const kind = 'anitaset.sticker';
 const uploadedAssetId = 'uploaded-image';
@@ -120,6 +121,14 @@ export function stickerArtwork(layers) {
 
 export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onRemove }) {
   const [category, setCategory] = useState('hearts');
+  const [search, setSearch] = useState('');
+  const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
+  const categoryDecals = category === 'hearts' ? loveNotes : category === 'florals' ? artistFlorals : allDecals;
+  const results = (terms.length ? allDecals : categoryDecals).filter(asset => {
+    const searchable = [asset.name, asset.artist?.artistName, asset.artist?.shopName, asset.style?.tags,
+      asset.artist ? 'florals flower petals' : undefined].filter(Boolean).join(' ').toLowerCase().replace(/['’]/g, '');
+    return terms.every(term => searchable.includes(term));
+  });
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
@@ -177,16 +186,23 @@ export function StickerControls({ layers, selected, onAdd, onSelect, onChange, o
       }}>Cancel upload</button>
     </div>}
     {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
+    <label className="studio-sticker-selection">Search decals
+      <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Design, artist, or shop" />
+    </label>
     <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
-      <button type="button" aria-pressed={category === 'hearts'} onClick={() => setCategory('hearts')}>Hearts &amp; Romance</button>
-      <button type="button" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All Decals</button>
+      <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
+      <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
+      <button type="button" aria-pressed={category === 'all'} onClick={() => { setCategory('all'); setSearch(''); }}>All Decals</button>
     </div>
-    {category === 'hearts' && <h3 className="studio-sticker-pack-name">Love Notes</h3>}
+    {!terms.length && category === 'hearts' && <h3 className="studio-sticker-pack-name">Love Notes</h3>}
+    {!terms.length && category === 'florals' && <h3 className="studio-sticker-pack-name">Artist Florals</h3>}
+    {!results.length && <p role="status">No decals match your search.</p>}
     <div className="studio-sticker-tray">
-      {(category === 'hearts' ? loveNotes : allDecals).map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
-        {!asset.defaultColor ? <LoveNotesPreview asset={asset} /> :
+      {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
+        {!asset.defaultColor ? <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview> :
           <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>}
         <span>{asset.name}</span>
+        {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
     </div>
     {layers.length > 0 && <label className="studio-sticker-selection">Sticker on this nail
@@ -239,6 +255,12 @@ function surfaceStrips(bounds, clipId) {
       transform: `matrix(${sx} ${sy} 0 1 ${bounds.x + crownX(a) * bounds.width - sx * x} ${crownY(a) * bounds.width - sy * x})`,
     };
   });
+}
+
+function CatalogArtwork({ asset }) {
+  if (asset.artist) return <ArtistFloralArtwork asset={asset} />;
+  if (asset.defaultColor) return renderAssetShapes(asset.id, asset.defaultColor);
+  return <LoveNotesArtwork asset={asset} />;
 }
 
 function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }) {
@@ -294,7 +316,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
     <defs><g id={artworkId} transform={artworkTransform}>
-      {asset ? (asset.defaultColor ? renderAssetShapes(asset.id, asset.defaultColor) : <LoveNotesArtwork asset={asset} />) :
+      {asset ? <CatalogArtwork asset={asset} /> :
         <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
     </g></defs>
     {strips.filter(strip => strip.x + strip.width >= centerX - radius && strip.x <= centerX + radius).map(strip =>
