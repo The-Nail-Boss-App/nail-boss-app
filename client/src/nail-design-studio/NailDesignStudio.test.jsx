@@ -17,7 +17,7 @@ const click = async (element) => act(async () => element.dispatchEvent(new Mouse
 const keyDown = async (element, key) => act(async () => element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
 const type = async (input, value) => act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event(input.type === 'color' ? 'change' : 'input', { bubbles: true }));
 });
 const editHex = async (container, value) => {
   const input = container.querySelector('input[aria-label="Base Color HEX"]');
@@ -85,6 +85,11 @@ describe('DS-03 Polish Studio repair', () => {
     await click(container.querySelector('#nail-tool-gems'));
     await add('Clear Round Rhinestone');
     await add('Emerald-Cut Gem');
+    await type(container.querySelector('[aria-label="Gem Colors"] label:first-of-type input'), '#d62b88');
+    await type(container.querySelector('[aria-label="Gem Colors"] label:nth-of-type(2) input'), '#04b1e6');
+    expect(pieces()[1].innerHTML).toMatch(/#d62b88/i);
+    expect(pieces()[1].innerHTML).toMatch(/#04b1e6/i);
+    expect(pieces()[0].innerHTML).not.toMatch(/#d62b88|#04b1e6/i);
     await click(button('Charms'));
     await add('Gold Crescent Charm');
     expect(pieces()).toHaveLength(3);
@@ -128,6 +133,8 @@ describe('DS-03 Polish Studio repair', () => {
     root = createRoot(container);
     await act(async () => root.render(<NailDesignStudio />));
     expect(pieces().map(piece => piece.dataset.stickerTransform)).toEqual(transforms);
+    expect(pieces()[1].innerHTML).toMatch(/#d62b88/i);
+    expect(pieces()[1].innerHTML).toMatch(/#04b1e6/i);
   });
 
   it('rub-applies chrome without changing the base and restores the silver stroke after saving', async () => {
@@ -169,11 +176,15 @@ describe('DS-03 Polish Studio repair', () => {
       expect(marks()).toHaveLength(0);
       await click(container.querySelector('button[aria-label="Redo"]'));
       expect(marks()).toHaveLength(1);
+      await type(container.querySelector('[aria-label="Chrome controls"] input[type="color"]'), '#d62b88');
+      expect(nail.querySelector('[id="hero-effect-mask-0-silver-chrome-walls"]').innerHTML).toMatch(/#d62b88/i);
+      expect(marks()).toHaveLength(1);
       await click(container.querySelector('button[aria-label="Save Design"]'));
       await act(async () => root.unmount());
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
       expect(marks()[0].getAttribute('stroke')).toBe(reflectedStroke);
+      expect(container.querySelector('[id="hero-effect-mask-0-silver-chrome-walls"]').innerHTML).toMatch(/#d62b88/i);
     } finally {
       window.DOMPoint = previousPoint;
     }

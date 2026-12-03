@@ -125,7 +125,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -254,7 +254,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   if (!enabled && !strokes.length) return null;
   return <>
   <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
-    {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} />}
+    {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
     <defs>{Array.from(footprints, ([shape,id]) => <g key={id} id={id}><BrushMark bounds={bounds} stroke={{...shape,color:'black'}}/></g>)}
       {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...maskRegion(strokes[i], bounds)}>
       <rect {...bounds} fill="white"/>{items.map((item,j) => <use key={j} href={'#'+footprints.get(item)}/>)}
@@ -279,7 +279,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   // An inactive nail has no input handlers and only needs to update when
   // its rendered geometry, ink or masks change.
   if (before.enabled || after.enabled || before.bounds !== after.bounds ||
-      before.clipId !== after.clipId) return false;
+      before.clipId !== after.clipId || before.chromeTint !== after.chromeTint) return false;
   const a = before.strokes;
   const b = after.strokes;
   if (a === b) return true;

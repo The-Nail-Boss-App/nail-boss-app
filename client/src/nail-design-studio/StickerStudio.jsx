@@ -137,6 +137,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const itemLabel = isEmbellishment ? 'Piece' : 'Sticker';
   const panelName = tool === 'gems' ? 'Gems & Rhinestones' : tool === 'charm-studio' ? 'Charm Studio' : 'Sticker Studio';
   const selectedIndex = layers.indexOf(selected);
+  const gem = stickerCatalog.get(selected?.payload.assetId);
   const [category, setCategory] = useState('hearts');
   const [search, setSearch] = useState('');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
@@ -233,6 +234,17 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       </select>
     </label>}
     {selected && <section className="studio-sticker-adjust" aria-label={`Adjust ${item}`}>
+      {gem?.colors && <fieldset aria-label="Gem Colors">
+        <legend>Colors</legend>
+        {Object.entries(gem.colors).map(([region, fallback]) =>
+          <label key={region}>{region === 'center' ? 'Center Color' : 'Facet Color'}
+            <input type="color" value={selected.payload.gemColors?.[region] ?? fallback}
+              onChange={event => onEdit(selected.id, { gemColor: { region, value: event.target.value } })} />
+          </label>
+        )}
+        {selected.payload.gemColors && <button type="button"
+          onClick={() => onEdit(selected.id, { gemColor: null })}>Reset Gem Colors</button>}
+      </fieldset>}
       <CreativeSlider label="Horizontal" aria-label={`${itemLabel} horizontal position`} min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
       <CreativeSlider label="Vertical" aria-label={`${itemLabel} vertical position`} min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
       <CreativeSlider label="Size" aria-label={`${itemLabel} size`} min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
@@ -286,8 +298,8 @@ function surfaceStrips(bounds, clipId) {
   });
 }
 
-function CatalogArtwork({ asset }) {
-  if (asset.tool) return <EmbellishmentArtwork asset={asset} />;
+function CatalogArtwork({ asset, colors }) {
+  if (asset.tool) return <EmbellishmentArtwork asset={asset} colors={colors} />;
   if (asset.id.startsWith('hearts-')) return <ArtistHeartArtwork asset={asset} />;
   if (asset.artist) return <ArtistFloralArtwork asset={asset} />;
   if (asset.defaultColor) return renderAssetShapes(asset.id, asset.defaultColor);
@@ -355,7 +367,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
     {asset?.tool ? <>
       <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
         fill="#160e20" opacity=".27" pointerEvents="none" />
-      <g transform={artworkTransform}><CatalogArtwork asset={asset} /></g>
+      <g transform={artworkTransform}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
     </> : <>
       <defs><g id={artworkId} transform={artworkTransform}>
         {asset ? <CatalogArtwork asset={asset} /> :

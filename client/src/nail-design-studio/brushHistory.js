@@ -1,3 +1,4 @@
+import { isArtworkColor } from './artworkColor';
 import { applicationTracks, artworkApplications, detailApplication, validFootprint } from './creativeApplication';
 export { MAX_POINTS } from './creativeApplication';
 // One immutable Hero layer per completed stroke. Layer order is paint order.
@@ -123,7 +124,7 @@ export function brushReducer(state, action) {
   };
 }
 
-function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId }) {
+function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
@@ -155,6 +156,15 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         if (item.id !== id || item.type !== 'sticker') return item;
         if (flip === 'flipHorizontal' || flip === 'flipVertical') {
           return { ...item, payload: { ...item.payload, [flip]: item.payload[flip] !== true } };
+        }
+        if (gemColor === null && item.payload.gemColors) {
+          const payload = { ...item.payload };
+          delete payload.gemColors;
+          return { ...item, payload };
+        }
+        if (['center', 'facets'].includes(gemColor?.region) && isArtworkColor(gemColor.value)) {
+          const { region, value } = gemColor;
+          return { ...item, payload: { ...item.payload, gemColors: { ...item.payload.gemColors, [region]: value } } };
         }
         if (Number.isFinite(opacity)) return { ...item, opacity: Math.min(1, Math.max(0, opacity)) };
         return item;
