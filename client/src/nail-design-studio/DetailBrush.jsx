@@ -4,29 +4,38 @@ import './DetailBrush.css';
 import { eraseTargets } from './brushErase';
 import { MAX_POINTS } from './brushHistory';
 
-import { applicationTracks, detailApplication, normalizePoint } from './creativeApplication';
+import { applicationTracks, brushApplications, detailApplication, normalizePoint } from './creativeApplication';
 import { canonicalFanPoints, fanApplication, fanCursorWidth } from './fanBrush';
+import { angledApplication } from './angledBrush';
 export { normalizePoint } from './creativeApplication';
 
-export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode, profile = detailApplication, onProfile, spread, onSpread, opacity, onOpacity }) {
+export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode, profile = detailApplication, onProfile, spread, onSpread, opacity, onOpacity, secondColor, onSecondColor }) {
   const [draft, setDraft] = useState(color);
+  const [secondDraft, setSecondDraft] = useState(secondColor);
+  const angled = mode === 'Pen' && profile === angledApplication;
   function changeColor(value) {
     setDraft(value);
     if (/^#[0-9a-f]{6}$/i.test(value)) onColor(value.toUpperCase());
+  }
+  function changeSecondColor(value) {
+    setSecondDraft(value);
+    if (/^#[0-9a-f]{6}$/i.test(value)) onSecondColor(value.toUpperCase());
   }
   return <section className="studio-detail-brush" aria-label="Detail Brush controls">
     <h3>{profile.name}</h3>
     {mode === 'Pen' && onProfile && <label>Brush
       <select value={profile.kind} onChange={event => onProfile(event.target.value)}>
-        <option value={detailApplication.kind}>{detailApplication.name}</option>
-        <option value={fanApplication.kind}>{fanApplication.name}</option>
+        {brushApplications.map(brush => <option key={brush.kind} value={brush.kind}>{brush.name}</option>)}
       </select>
     </label>}
     <fieldset><legend>Brush mode</legend>{['Pen','Eraser','Pan'].map(tool =>
       <label key={tool}><input type="radio" name="detail-brush-mode" checked={mode === tool} onChange={() => onMode(tool)}/>{tool}</label>)}</fieldset>
-    {mode === 'Pen' && <CreativeColor label="Brush color" value={color} hexValue={draft}
+    {mode === 'Pen' && <CreativeColor label={angled ? "First color" : "Brush color"} value={color} hexValue={draft}
       onChange={event => changeColor(event.target.value)} onHexChange={event => changeColor(event.target.value)}
       onHexBlur={() => setDraft(color)} />}
+    {angled && <CreativeColor label="Second color" value={secondColor} hexValue={secondDraft}
+      onChange={event => changeSecondColor(event.target.value)} onHexChange={event => changeSecondColor(event.target.value)}
+      onHexBlur={() => setSecondDraft(secondColor)} />}
     {mode !== 'Pan' && <CreativeSlider label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} aria-label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} min={1} max={12} value={width}
       valueLabel={width + '%'} onChange={event => onWidth(Number(event.target.value))} />}
     {mode === 'Pen' && profile === fanApplication && <>
@@ -103,7 +112,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100 }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -146,11 +155,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     event.currentTarget.setPointerCapture(event.pointerId);
     const stroke = { color, width, points: [point] };
     const fan = mode === 'Pen' && profile === fanApplication;
+    const angled = mode === 'Pen' && profile === angledApplication;
     if (fan) stroke.settings = {
       aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true, frayed: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
     };
-    const active = { id: event.pointerId, stroke, fan, target: event.currentTarget,
+    if (angled) stroke.settings = { aspect: bounds.height / bounds.width, secondColor };
+    const application = fan || angled ? profile : detailApplication;
+    const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
       matrix: event.currentTarget.getScreenCTM().toString() };
     gesture.current = active;
     owner.current = active;
@@ -170,14 +182,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     event.stopPropagation();
     const point = sample(event, bounds);
     if (!point || event.currentTarget.getScreenCTM().toString() !== active.matrix) { discard(event); return; }
-    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.fan ? 'Try a shorter Fan Brush sweep.' : 'A gesture can contain at most 4,096 samples.'); return; }
+    if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.stroke.settings ? 'Try a shorter brush stroke.' : 'A gesture can contain at most 4,096 samples.'); return; }
     const stroke = { ...active.stroke, points: [...active.stroke.points, point] };
-    if (active.fan) {
+    if (active.stroke.settings) {
       active.stroke = stroke;
       function prepare() {
         const raw = active.stroke;
         const canonical = { ...raw, points: canonicalFanPoints(raw.points, raw.settings.aspect) };
-        const tracks = applicationTracks(fanApplication, canonical);
+        const tracks = applicationTracks(active.application, canonical);
         return tracks.length ? { ...canonical, tracks } : null;
       }
       if (!finish) {
@@ -191,7 +203,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const canonical = prepare();
       discard(event);
       if (!canonical) {
-        commit(null, 'Try a shorter Fan Brush sweep.');
+        commit(null, 'Try a shorter brush stroke.');
         return;
       }
       commit(canonical);
@@ -231,7 +243,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       <g key={record.id || i} mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}>
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds}/>
       </g>)}</g>
-    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(preview.settings ? fanApplication : detailApplication, preview)} bounds={bounds}/></g>}
+    {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(preview.settings ? profile : detailApplication, preview)} bounds={bounds}/></g>}
     {erasing && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
     {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={fanning && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"

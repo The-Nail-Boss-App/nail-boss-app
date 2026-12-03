@@ -1,3 +1,4 @@
+import { angledApplication } from './angledBrush';
 import { fanApplication } from './fanBrush';
 
 export const MAX_POINTS = 4096;
@@ -23,7 +24,7 @@ export const detailApplication = {
   tracks: stroke => [stroke],
 };
 
-export const brushApplications = [detailApplication, fanApplication];
+export const brushApplications = [detailApplication, fanApplication, angledApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
