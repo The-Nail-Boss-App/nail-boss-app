@@ -1,0 +1,307 @@
+import { useRef, useState } from 'react';
+import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
+import { CreativeSlider } from './StudioPrimitives';
+
+const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
+const stickerCatalog = new Map(stickers.map(asset => [asset.id, asset]));
+const kind = 'anitaset.sticker';
+const uploadedAssetId = 'uploaded-image';
+const uploadFormats = ['image/png', 'image/jpeg', 'image/webp'];
+const maxUploadBytes = 15 * 1024 * 1024;
+const maxStickerEdge = 384;
+const isStickerImage = value => typeof value === 'string' && value.length <= 850000 &&
+  /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(value);
+
+async function stickerFromFile(file) {
+  if (!uploadFormats.includes(file.type)) throw new Error('Choose a PNG, JPG, or WebP image.');
+  if (file.size > maxUploadBytes) throw new Error('Choose an image under 15 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const ratio = Math.min(1, maxStickerEdge / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const src = encodeSticker(canvas);
+    const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 64) || 'Uploaded sticker';
+    return { id: uploadedAssetId, name, src };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+const encodeSticker = canvas => {
+  const src = canvas.toDataURL('image/webp', .9);
+  if (!isStickerImage(src)) throw new Error('This image could not be turned into a sticker.');
+  return src;
+};
+
+async function removeStickerBackground(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, width, height);
+  const { data } = pixels;
+  const corners = [0, width - 1, width * (height - 1), width * height - 1];
+  const distance = (a, b) => Math.hypot(data[a * 4] - data[b * 4],
+    data[a * 4 + 1] - data[b * 4 + 1], data[a * 4 + 2] - data[b * 4 + 2]);
+  const visibleCorners = corners.filter(i => data[i * 4 + 3] > 16);
+  if (!visibleCorners.length) return src;
+  const reference = visibleCorners.reduce((best, i) =>
+    visibleCorners.filter(j => distance(i, j) < 45).length >
+    visibleCorners.filter(j => distance(best, j) < 45).length ? i : best);
+  // Only remove matching pixels that can be reached from the image border.
+  const queue = [];
+  const seen = new Uint8Array(width * height);
+  const enqueue = i => {
+    if (seen[i]) return;
+    seen[i] = 1;
+    if (data[i * 4 + 3] <= 16 || distance(i, reference) < 45) queue.push(i);
+  };
+  for (let x = 0; x < width; x++) {
+    enqueue(x);
+    enqueue((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y++) {
+    enqueue(y * width);
+    enqueue(y * width + width - 1);
+  }
+  // Keep the reference pixel intact while comparing its color to neighbors.
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const i = queue[cursor];
+    if (i % width > 0) enqueue(i - 1);
+    if (i % width < width - 1) enqueue(i + 1);
+    if (i >= width) enqueue(i - width);
+    if (i < width * (height - 1)) enqueue(i + width);
+  }
+  for (const i of queue) data[i * 4 + 3] = 0;
+  if (!data.some((alpha, i) => i % 4 === 3 && alpha > 16)) {
+    throw new Error('No artwork could be separated. Keep the original image.');
+  }
+  context.putImageData(pixels, 0, 0);
+  return encodeSticker(canvas);
+}
+
+const clampPosition = value => Math.round(Math.min(.98, Math.max(.02, value)) * 1000) / 1000;
+
+export function createSticker(asset, nailId, id) {
+  return {
+    id, name: asset.name, type: 'sticker', visible: true, locked: false, blendMode: 'normal', opacity: 1,
+    transform: { x: .5, y: .46, scaleX: .44, scaleY: .44, rotation: 0 },
+    payload: { kind, version: 1, assetId: asset.id, nailId, ...(asset.src ? { src: asset.src } : {}) },
+  };
+}
+
+function validStickerAsset(payload) {
+  return payload.assetId === uploadedAssetId ? isStickerImage(payload.src) : stickerCatalog.has(payload.assetId);
+}
+
+export function stickerArtwork(layers) {
+  const byNail = Object.create(null);
+  for (const layer of layers) {
+    const { payload, transform } = layer;
+    if (layer.type !== 'sticker' || !layer.visible || payload?.kind !== kind || payload.version !== 1 ||
+        !transform || !validStickerAsset(payload) ||
+        ![transform.x, transform.y, transform.scaleX, transform.rotation].every(Number.isFinite)) continue;
+    (byNail[payload.nailId] ||= []).push(layer);
+  }
+  return byNail;
+}
+
+export function StickerControls({ layers, selected, onAdd, onSelect, onChange, onRemove }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileInput = useRef(null);
+  const [candidate, setCandidate] = useState(null);
+  const [removingBackground, setRemovingBackground] = useState(false);
+  const busy = uploading || removingBackground;
+  const toggleBackground = async () => {
+    if (candidate.cutout) {
+      setCandidate({ ...candidate, cutout: null });
+      return;
+    }
+    setRemovingBackground(true);
+    setUploadError('');
+    try {
+      const cutout = await removeStickerBackground(candidate.asset.src);
+      setCandidate({ ...candidate, cutout });
+    } catch (error) {
+      setUploadError(error.message);
+    } finally {
+      setRemovingBackground(false);
+    }
+  };
+  const upload = async event => {
+    const file = event.currentTarget.files[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      setCandidate({ asset: await stickerFromFile(file) });
+    } catch (error) {
+      setUploadError(error instanceof DOMException ? 'This image could not be opened. Choose another file.' : error.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+  return <section className="studio-stickers" aria-label="Sticker Studio">
+    <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
+      {uploading ? 'Preparing sticker…' : 'Upload image'}
+    </button>
+    <input type="file" accept={uploadFormats.join(',')} aria-label="Choose sticker image" hidden ref={fileInput} onChange={upload} />
+    {candidate && <div className="studio-sticker-preview">
+      <img src={candidate.cutout ?? candidate.asset.src} alt="Sticker preview" />
+      <button className="studio-sticker-upload" type="button" disabled={busy} onClick={toggleBackground}>
+        {removingBackground ? 'Removing background…' : candidate.cutout ? 'Restore background' : 'Remove background'}
+      </button>
+      <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => {
+        onAdd({ ...candidate.asset, src: candidate.cutout ?? candidate.asset.src });
+        setCandidate(null);
+        setUploadError('');
+      }}>Place sticker</button>
+      <button className="studio-sticker-remove" type="button" disabled={busy} onClick={() => {
+        setCandidate(null);
+        setUploadError('');
+      }}>Cancel upload</button>
+    </div>}
+    {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
+    <div className="studio-sticker-tray">
+      {stickers.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
+        <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>
+        <span>{asset.name}</span>
+      </button>)}
+    </div>
+    {layers.length > 0 && <label className="studio-sticker-selection">Sticker on this nail
+      <select value={selected?.id ?? ''} onChange={event => onSelect(event.target.value)}>
+        <option value="">Select a sticker</option>
+        {layers.map((layer, index) => <option key={layer.id} value={layer.id}>{index + 1}. {layer.name}</option>)}
+      </select>
+    </label>}
+    {selected && <section className="studio-sticker-adjust" aria-label="Adjust sticker">
+      <CreativeSlider label="Horizontal" aria-label="Sticker horizontal position" min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
+      <CreativeSlider label="Vertical" aria-label="Sticker vertical position" min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
+      <CreativeSlider label="Size" aria-label="Sticker size" min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
+      <CreativeSlider label="Rotation" aria-label="Sticker rotation" min={-180} max={180} step={1} value={selected.transform.rotation} onChange={event => onChange(selected.id, { rotation: event.target.valueAsNumber })} />
+      <button className="studio-sticker-remove" type="button" onClick={() => onRemove(selected.id)}>Remove sticker</button>
+    </section>}
+  </section>;
+}
+
+// Project the decal onto the nail's convex cross-section. The center stays
+// anchored while the sides foreshorten and bend towards the tip.
+const crownX = x => x - .55 * (x - .5) ** 3;
+const crownY = x => .19 * (x - .5) ** 2;
+const stripCount = 20;
+
+function surfacePoint(point, bounds) {
+  const projectedX = (point.x - bounds.x) / bounds.width;
+  let left = -.20;
+  let right = 1.20;
+  for (let i = 0; i < 14; i++) {
+    const middle = (left + right) / 2;
+    if (crownX(middle) < projectedX) left = middle;
+    else right = middle;
+  }
+  const x = (left + right) / 2;
+  return { x, y: (point.y - bounds.y - crownY(x) * bounds.width) / bounds.height };
+}
+
+function surfaceStrips(bounds, clipId) {
+  return Array.from({ length: stripCount }, (_, i) => {
+    // Extend past the silhouette so wide stickers still reach both sidewalls.
+    const unit = 1.4 / stripCount;
+    const a = -.20 + i * unit;
+    const b = a + unit;
+    const x = bounds.x + a * bounds.width;
+    const width = unit * bounds.width;
+    const sx = (crownX(b) - crownX(a)) / unit;
+    const sy = (crownY(b) - crownY(a)) / unit;
+    return {
+      id: `${clipId}-sticker-strip-${i}`, x, width,
+      transform: `matrix(${sx} ${sy} 0 1 ${bounds.x + crownX(a) * bounds.width - sx * x} ${crownY(a) * bounds.width - sy * x})`,
+    };
+  });
+}
+
+function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }) {
+  const drag = useRef(null);
+  const [preview, setPreview] = useState(null);
+  const asset = stickerCatalog.get(layer.payload.assetId);
+  const { x, y, scaleX, rotation } = { ...layer.transform, ...preview };
+  const scale = scaleX * bounds.width / 84;
+  const artworkId = `${clipId}-decal-${layer.id}`;
+  const centerX = bounds.x + x * bounds.width;
+  const radius = scaleX * bounds.width * .71;
+  const artworkTransform = `translate(${centerX} ${bounds.y + y * bounds.height}) rotate(${rotation}) scale(${scale})`;
+  const start = event => {
+    if (!editable || event.button !== 0 || drag.current) return;
+    const node = event.currentTarget;
+    const matrix = node.ownerSVGElement.getScreenCTM();
+    if (!matrix) return;
+    const inverse = matrix.inverse();
+    const origin = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse), bounds);
+    event.stopPropagation();
+    event.preventDefault();
+    node.setPointerCapture(event.pointerId);
+    drag.current = { pointer: event.pointerId, inverse, origin, x, y };
+    onSelect(layer.id);
+  };
+  const position = event => {
+    const gesture = drag.current;
+    const point = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(gesture.inverse), bounds);
+    return {
+      x: clampPosition(gesture.x + (point.x - gesture.origin.x)),
+      y: clampPosition(gesture.y + (point.y - gesture.origin.y)),
+    };
+  };
+  const finish = (event, commit) => {
+    if (drag.current?.pointer !== event.pointerId) return;
+    event.stopPropagation();
+    if (commit) {
+      const next = position(event);
+      if (next.x !== drag.current.x || next.y !== drag.current.y) onChange(layer.id, next);
+    }
+    drag.current = null;
+    setPreview(null);
+  };
+  return <g data-sticker-id={layer.id} opacity={layer.opacity}
+    className={editable ? 'studio-sticker-draggable' : undefined}
+    data-sticker-transform={artworkTransform}
+    pointerEvents={editable ? 'visiblePainted' : 'none'} onPointerDown={start}
+    onPointerMove={event => {
+      if (drag.current?.pointer !== event.pointerId) return;
+      event.stopPropagation();
+      setPreview(position(event));
+    }}
+    onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
+    onLostPointerCapture={event => finish(event, false)}>
+    <defs><g id={artworkId} transform={artworkTransform}>
+      {asset ? renderAssetShapes(asset.id, asset.defaultColor) :
+        <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
+    </g></defs>
+    {strips.filter(strip => strip.x + strip.width >= centerX - radius && strip.x <= centerX + radius).map(strip =>
+      <g key={strip.id} transform={strip.transform} data-sticker-surface-strip="">
+        <g clipPath={`url(#${strip.id})`}><use href={`#${artworkId}`} /></g>
+      </g>)}
+  </g>;
+}
+
+export function StickerLayer({ layers, clipId, bounds, ...props }) {
+  if (!layers?.length) return null;
+  const strips = surfaceStrips(bounds, clipId);
+  return <g clipPath={`url(#${clipId})`} data-sticker-layer="">
+    <defs>{strips.map(strip => <clipPath key={strip.id} id={strip.id}>
+      <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
+    </clipPath>)}</defs>
+    {layers.map(layer => <Sticker key={layer.id} layer={layer} strips={strips} bounds={bounds} clipId={clipId} {...props} />)}
+  </g>;
+}

@@ -841,3 +841,55 @@
   pointer-events: none;
 }
 .studio-save-notice p { margin: 4px 0 0; }
+
+.studio-stickers, .studio-sticker-adjust, .studio-sticker-selection {
+  display: grid;
+  gap: 10px;
+}
+.studio-sticker-tray {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.studio-sticker-tray button, .studio-sticker-upload, .studio-sticker-remove, .studio-sticker-selection select {
+  min-width: 0;
+  border: 1px solid #624487;
+  border-radius: 8px;
+  background: #21172f;
+  color: #fff4ff;
+  padding: 8px;
+}
+.studio-sticker-tray button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.studio-sticker-tray button:hover, .studio-sticker-upload:hover, .studio-sticker-remove:hover {
+  border-color: #d49bff;
+  background: #39234d;
+}
+.studio-sticker-tray svg {
+  width: 36px;
+  height: 36px;
+}
+.studio-sticker-draggable { cursor: grab; touch-action: none; }
+.studio-sticker-draggable:active { cursor: grabbing; }
+
+.studio-sticker-upload, .studio-sticker-remove { cursor: pointer; }
+.studio-sticker-upload:disabled { cursor: wait; opacity: .7; }
+.studio-sticker-error { color: #ffc3dc; margin: 0; }
+
+.studio-sticker-preview {
+  display: grid;
+  gap: 8px;
+}
+.studio-sticker-preview img {
+  width: 100%;
+  height: 100px;
+  object-fit: contain;
+  background-color: #352a42;
+  background-image: conic-gradient(#554761 25%, transparent 0 50%, #554761 0 75%, transparent 0);
+  background-size: 16px 16px;
+  border-radius: 8px;
+}
