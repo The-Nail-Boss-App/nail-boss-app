@@ -84,7 +84,7 @@ export function presentLayers(state) {
   return state.layers.filter(layer => !undone.has(layer));
 }
 
-export function brushReducer(state, { type, nailId, layer, snapshot, notice, id, transform }) {
+export function brushReducer(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
@@ -111,6 +111,24 @@ export function brushReducer(state, { type, nailId, layer, snapshot, notice, id,
     case 'change-sticker':
       return { ...state, layers: state.layers.map(item => item.id === id && item.type === 'sticker'
         ? { ...item, transform: { ...item.transform, ...transform } } : item) };
+    case 'edit-sticker':
+      return { ...state, layers: state.layers.map(item => {
+        if (item.id !== id || item.type !== 'sticker') return item;
+        if (flip === 'flipHorizontal' || flip === 'flipVertical') {
+          return { ...item, payload: { ...item.payload, [flip]: item.payload[flip] !== true } };
+        }
+        if (Number.isFinite(opacity)) return { ...item, opacity: Math.min(1, Math.max(0, opacity)) };
+        return item;
+      }) };
+    case 'reorder-sticker': {
+      const index = state.layers.findIndex(item => item.id === id && item.type === 'sticker');
+      const neighborIndex = state.layers.findIndex(item => item.id === neighborId && item.type === 'sticker');
+      if (index < 0 || neighborIndex < 0 ||
+          state.layers[index].payload.nailId !== state.layers[neighborIndex].payload.nailId) return state;
+      const layers = [...state.layers];
+      [layers[index], layers[neighborIndex]] = [layers[neighborIndex], layers[index]];
+      return { ...state, layers };
+    }
     case 'remove-sticker':
       return { ...state, layers: state.layers.filter(item => item.id !== id || item.type !== 'sticker') };
     case 'saved':

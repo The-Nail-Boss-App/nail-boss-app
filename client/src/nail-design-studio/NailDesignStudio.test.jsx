@@ -31,6 +31,48 @@ describe('DS-03 Polish Studio repair', () => {
     await act(async () => root.render(<NailDesignStudio />));
   });
 
+  it('edits a decal independently, duplicates it, and restores the flipped artwork and order after saving', async () => {
+    const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
+    const decals = () => [...container.querySelectorAll('[data-sticker-id]')];
+    await click(container.querySelector('#nail-tool-sticker-studio'));
+    await click(container.querySelector('[aria-label="Add Painted Double Hearts"]'));
+    const original = decals()[0];
+    const initialTransform = original.dataset.stickerTransform;
+    expect(button('Bring Forward').disabled).toBe(true);
+    expect(button('Send Backward').disabled).toBe(true);
+
+    await click(button('Flip Horizontal'));
+    expect(original.dataset.stickerTransform).toMatch(/scale\(-[\d.]+ [\d.]+\)$/);
+    await click(button('Flip Vertical'));
+    expect(original.dataset.stickerTransform).toMatch(/scale\(-[\d.]+ -[\d.]+\)$/);
+    await type(container.querySelector('input[aria-label="Sticker opacity"]'), '42');
+    expect(original.getAttribute('opacity')).toBe('0.42');
+    await click(button('Duplicate'));
+    const copy = decals()[1];
+    expect(copy.dataset.stickerId).not.toBe(original.dataset.stickerId);
+    expect(copy.dataset.stickerTransform).not.toBe(original.dataset.stickerTransform);
+    expect(copy.getAttribute('opacity')).toBe('0.42');
+    await click(button('Flip Horizontal'));
+    expect(copy.dataset.stickerTransform).toMatch(/scale\([\d.]+ -[\d.]+\)$/);
+    expect(original.dataset.stickerTransform).toMatch(/scale\(-[\d.]+ -[\d.]+\)$/);
+    expect(original.dataset.stickerTransform.split(' scale')[0]).toBe(initialTransform.split(' scale')[0]);
+
+    await click(button('Send Backward'));
+    expect(decals()).toEqual([copy, original]);
+    await click(button('Bring Forward'));
+    expect(decals()).toEqual([original, copy]);
+    await click(button('Send Backward'));
+    const appearance = () => decals().map(decal => [
+      decal.dataset.stickerId, decal.dataset.stickerTransform, decal.getAttribute('opacity'),
+    ]);
+    const savedAppearance = appearance();
+    await click(button('Save Design'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(appearance()).toEqual(savedAppearance);
+  });
+
   it('mounts missing-version legacy Marble as v1 without changing its seeded paths', () => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Marble', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = { id: 'Marble', version: '1', parameters: { baseColor: '#F2E9E7', veinColor: '#704F59', veinDensity: 1, marbleSeed: 'legacy-nail-desk-layout' } };
