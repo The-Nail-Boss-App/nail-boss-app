@@ -36,7 +36,7 @@ export function DetailBrushControls({ color, width, onColor, onWidth, notice, mo
     {angled && <CreativeColor label="Second color" value={secondColor} hexValue={secondDraft}
       onChange={event => changeSecondColor(event.target.value)} onHexChange={event => changeSecondColor(event.target.value)}
       onHexBlur={() => setSecondDraft(secondColor)} />}
-    {mode !== 'Pan' && <CreativeSlider label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} aria-label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} min={1} max={12} value={width}
+    {mode !== 'Pan' && <CreativeSlider label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} aria-label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} min={1} max={angled ? angledApplication.maxWidth : 12} value={width}
       valueLabel={width + '%'} onChange={event => onWidth(Number(event.target.value))} />}
     {mode === 'Pen' && profile === fanApplication && <>
       <CreativeSlider label="Bristle Spread" aria-label="Bristle Spread" min={0} max={100} value={spread} valueLabel={spread + '%'}

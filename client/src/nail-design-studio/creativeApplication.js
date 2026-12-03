@@ -3,9 +3,9 @@ import { fanApplication } from './fanBrush';
 
 export const MAX_POINTS = 4096;
 
-export function validFootprint(stroke, fractional = false) {
+export function validFootprint(stroke, fractional = false, maxWidth = 12) {
   return !!stroke && (fractional ? Number.isFinite(stroke.width) && stroke.width > 0 :
-    Number.isInteger(stroke.width) && stroke.width >= 1) && stroke.width <= 12 && Array.isArray(stroke.points) &&
+    Number.isInteger(stroke.width) && stroke.width >= 1) && stroke.width <= maxWidth && Array.isArray(stroke.points) &&
     stroke.points.length > 0 && stroke.points.length <= MAX_POINTS &&
     stroke.points.every(p => Number.isFinite(p?.x) && Number.isFinite(p.y) &&
       Math.abs(p.x) <= 65536 && Math.abs(p.y) <= 65536);
@@ -40,7 +40,7 @@ function boundedSettings(settings) {
 }
 
 export function applicationTracks(profile, stroke) {
-  if (!validFootprint(stroke) || !/^#[\da-f]{6}$/i.test(stroke.color)) return [];
+  if (!validFootprint(stroke, false, profile.maxWidth) || !/^#[\da-f]{6}$/i.test(stroke.color)) return [];
   const { points, width, color, settings } = stroke;
   if (profile.maxSamples && points.length > profile.maxSamples) return [];
   const application = { points, width, color };
