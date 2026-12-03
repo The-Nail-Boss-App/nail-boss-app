@@ -17,7 +17,7 @@ import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLa
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
 import { CreativeAction, CreativeColor, CreativeDirectionSelector, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
-import { createSticker, stickerArtwork, StickerControls, StickerLayer } from './StickerStudio';
+import { createSticker, duplicateSticker, stickerArtwork, StickerControls, StickerLayer } from './StickerStudio';
 import './NailDesignStudio.css';
 
 export const canScrollInWheelDirection = (element, deltaY) => {
@@ -466,11 +466,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const currentNail = brushNailId(activeNailIndex);
   const activeStickers = stickersByNail[currentNail] || [];
   const selectedSticker = activeStickers.find(layer => layer.id === selectedStickerId);
-  const addSticker = asset => {
-    const id = uid('sticker');
-    dispatchBrush({ type: 'add-sticker', layer: createSticker(asset, currentNail, id) });
-    setSelectedStickerId(id);
+  const placeSticker = layer => {
+    dispatchBrush({ type: 'add-sticker', layer });
+    setSelectedStickerId(layer.id);
   };
+  const addSticker = asset => placeSticker(createSticker(asset, currentNail, uid('sticker')));
   const history = brushActive ? brush.past[currentNail] || [] : nameHistory;
   const future = brushActive ? brush.future[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
@@ -1211,6 +1211,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
           {activeTool.id === 'sticker-studio' ? <StickerControls layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSelect={setSelectedStickerId} onChange={changeSticker}
+            onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
+            onDuplicate={layer => placeSticker(duplicateSticker(layer, uid('sticker')))}
+            onReorder={(id, neighborId) => dispatchBrush({ type: 'reorder-sticker', id, neighborId })}
             onRemove={id => dispatchBrush({ type: 'remove-sticker', id })} /> : activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} onProfile={setBrushKind} spread={bristleSpread} onSpread={setBristleSpread} opacity={brushOpacity} onOpacity={setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={currentBrushWidth} onColor={setBrushColor} onWidth={setCurrentBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
             <div className="nail-design-studio__active-polish" data-testid="active-polish-card" data-marble-simplified={activeTool.id === 'effects' && activeFinish === 'Marble' || undefined}>
               <div className="nail-design-studio__active-polish-heading"><span>{activeTool.id === 'effects' ? 'Active Effect' : 'Active Polish'}</span>{activeTool.id === 'polish' && <button type="button" className="nail-design-studio__polish-star" aria-label={activePolishSaved ? "Remove polish from Polish Rack" : "Save polish to Polish Rack"} aria-pressed={activePolishSaved} onClick={togglePolishSaved}>{activePolishSaved ? "★" : "☆"}</button>}</div>
