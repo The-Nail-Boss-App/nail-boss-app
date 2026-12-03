@@ -363,6 +363,54 @@ def fan_roundtrip(page):
     assert marks.evaluate_all("marks => marks.map(mark => mark.getAttribute('points'))") == preview_points
 
 
+def angled_roundtrip(page):
+    key = 'anitaset.hero-design.v1:nail-desk-hero'
+    page.get_by_role('tab', name='Brush', exact=True).click()
+    page.get_by_role('combobox', name='Brush', exact=True).select_option('anitaset.angled-brush')
+    page.get_by_role('textbox', name='First color HEX').fill('#AD236B')
+    page.get_by_role('textbox', name='Second color HEX').fill('#FFE7F3')
+    page.get_by_role('slider', name='Brush width').fill('12')
+    target = page.locator('.studio-detail-brush-hit')
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(x, y - 12)
+    page.mouse.down()
+    page.mouse.move(x + 4, y + 5, steps=8)
+    page.mouse.move(x - 2, y + 11, steps=6)
+    page.mouse.move(x - 4, y + 1, steps=6)
+    preview = page.locator('[data-brush-preview] polyline')
+    preview.first.wait_for()
+    read = "marks => marks.map(e => [e.getAttribute('stroke'), e.getAttribute('points')])"
+    snapshot = preview.evaluate_all(read)
+    assert {record[0] for record in snapshot} == {'#AD236B', '#FFE7F3'}
+    page.mouse.up()
+    marks = page.locator('[data-brush-marks] polyline')
+    assert marks.evaluate_all(read) == snapshot
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    bar.get_by_role('button', name='Undo', exact=True).click()
+    assert marks.count() == 0
+    bar.get_by_role('button', name='Redo', exact=True).click()
+    assert marks.evaluate_all(read) == snapshot
+    page.get_by_role('radio', name='Eraser', exact=True).check()
+    ink = marks.nth(3).evaluate("""mark => {
+      const p = mark.points[0].matrixTransform(mark.getScreenCTM());
+      return [p.x, p.y];
+    }""")
+    page.mouse.click(*ink)
+    masked = page.locator('[data-brush-marks] > g[mask]')
+    assert masked.count() == 1
+    bar.get_by_role('button', name='Save Design', exact=True).click()
+    page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 2", arg=key)
+    saved = json.loads(page.evaluate('k => localStorage.getItem(k)', key))
+    assert saved['layers'][0]['payload']['settings']['secondColor'] == '#FFE7F3'
+    assert saved['layers'][1]['payload']['targets'] == [saved['layers'][0]['id']]
+    page.reload()
+    login(page)
+    assert masked.count() == 1
+    assert marks.evaluate_all(read) == snapshot
+
+
 if __name__ == '__main__':
     assert os.environ['NODE_ENV'] == 'test' and os.environ['DATABASE_URL'] == ''
     fixture = Path(os.environ['ANITASET_TEST_DB_FILE'])
@@ -388,5 +436,12 @@ if __name__ == '__main__':
             login(fan_page)
             fan_roundtrip(fan_page)
             fan_page.close()
+            angled_page = browser.new_page(viewport={'width':w,'height':h})
+            angled_page.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
+                              else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            angled_page.goto(origin)
+            login(angled_page)
+            angled_roundtrip(angled_page)
+            angled_page.close()
         browser.close()
     server.shutdown()

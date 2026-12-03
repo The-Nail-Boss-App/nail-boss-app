@@ -43,7 +43,7 @@ function variation(seed, index) {
   return (Math.imul(seed ^ Math.imul(index + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) / 4294967296;
 }
 
-function sweepSegments(points, aspect) {
+export function sweepSegments(points, aspect) {
   let axis, previous, length = 0;
   return points.slice(1).map((end, i) => {
     const start = points[i];
