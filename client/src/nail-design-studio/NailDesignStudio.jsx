@@ -17,7 +17,7 @@ import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLa
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
 import { CreativeAction, CreativeColor, CreativeDirectionSelector, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
-import { createSticker, duplicateSticker, stickerArtwork, StickerControls, StickerLayer } from './StickerStudio';
+import { createSticker, duplicateSticker, stickerArtwork, stickerTool, StickerControls, StickerLayer } from './StickerStudio';
 import { waitForDeskPaint } from './deskPaint';
 import './NailDesignStudio.css';
 
@@ -464,16 +464,19 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const blockedClicks = useRef(new Set());
   const dirty = otherDirty || layers.length !== brush.baseline.length || layers.some((layer, i) => layer !== brush.baseline[i]);
   const brushActive = activeToolId === 'brush';
+  const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
+  const placementTool = placingEmbellishments || activeToolId === 'sticker-studio';
+  const artworkHistory = brushActive || placementTool;
   const currentNail = brushNailId(activeNailIndex);
-  const activeStickers = stickersByNail[currentNail] || [];
+  const activeStickers = (stickersByNail[currentNail] || []).filter(layer => stickerTool(layer) === activeToolId);
   const selectedSticker = activeStickers.find(layer => layer.id === selectedStickerId);
   const placeSticker = layer => {
     dispatchBrush({ type: 'add-sticker', layer });
     setSelectedStickerId(layer.id);
   };
   const addSticker = asset => placeSticker(createSticker(asset, currentNail, uid('sticker')));
-  const history = brushActive ? brush.past[currentNail] || [] : nameHistory;
-  const future = brushActive ? brush.future[currentNail] || [] : nameFuture;
+  const history = artworkHistory ? (placementTool ? brush.placementPast : brush.past)[currentNail] || [] : nameHistory;
+  const future = artworkHistory ? (placementTool ? brush.placementFuture : brush.future)[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
   const autosave = useRef(null);
@@ -1076,7 +1079,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     return () => window.clearTimeout(timer);
   }, [autosaveReady, autosaveVersion, layers]);
   const undo = () => {
-    if (brushActive) { dispatchBrush({ type: 'undo', nailId: currentNail }); return; }
+    if (artworkHistory) { dispatchBrush({ type: placementTool ? 'undo-placement' : 'undo', nailId: currentNail }); return; }
     if (polishPast.length) {
       const previous = polishPast[polishPast.length - 1];
       setPolishPast((items) => items.slice(0, -1)); setPolishFuture((items) => [nailPolishes, ...items]); setNailPolishes(previous); setDirty(true); return;
@@ -1087,7 +1090,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDesignName(previous); setDirty(true);
   };
   const redo = () => {
-    if (brushActive) { dispatchBrush({ type: 'redo', nailId: currentNail }); return; }
+    if (artworkHistory) { dispatchBrush({ type: placementTool ? 'redo-placement' : 'redo', nailId: currentNail }); return; }
     if (polishFuture.length) {
       const next = polishFuture[0];
       setPolishFuture((items) => items.slice(1)); setPolishPast((items) => [...items, nailPolishes]); setNailPolishes(next); setDirty(true); return;
@@ -1158,7 +1161,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
         <section className="nail-design-studio__command-group nail-design-studio__command-group--edit" aria-label="Edit">
           <h2>Edit</h2><div className="nail-design-studio__command-row">
-            {command('Undo', 'undo', undo, { disabled: !history.length && (brushActive || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !future.length && (brushActive || !polishFuture.length) })}
+            {command('Undo', 'undo', undo, { disabled: !history.length && (artworkHistory || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !future.length && (artworkHistory || !polishFuture.length) })}
           </div>
         </section>
         <section className="nail-design-studio__command-group nail-design-studio__command-group--publish" aria-label="Publish">
@@ -1225,7 +1228,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {activeTool.id === 'sticker-studio' ? <StickerControls layers={activeStickers} selected={selectedSticker}
+          {placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
             onDuplicate={layer => placeSticker(duplicateSticker(layer, uid('sticker')))}
@@ -1372,7 +1375,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     {!isBare(index) && appliedEffect.id === 'Marble' && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} />}
                     <FrenchTipRegion data={frenchTips[index]} nailPath={renderedSurface.path} bounds={renderedSurface.bounds} uid={`hero-french-${index}`} />
                     <StickerLayer layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
-                      clipId={`hero-effect-mask-${index}`} editable={activeTool.id === 'sticker-studio' && activeNailIndex === index}
+                      clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placementTool && activeNailIndex === index}
                       onSelect={setSelectedStickerId} onChange={changeSticker} />
                     <path pointerEvents="none" data-hero-lighting-layer="full-surface-depth" data-surface-finish={appliedLighting.effectId} d={renderedSurface.path} fill={`url(#hero-light-depth-${index})`} opacity={appliedLighting.profile.veinPreservation} />
                     <path pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
@@ -1383,6 +1386,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
                         layer: brushMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid('detail-brush'), brushProfile) })}/>
+                    <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
+                      clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placingEmbellishments && activeNailIndex === index}
+                      onSelect={setSelectedStickerId} onChange={changeSticker} />
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                   </svg>
                 </button>
@@ -1427,8 +1433,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--assets" aria-label="Asset Library shortcuts">
           <div className="nail-design-studio__module-heading"><div><span>Asset Library</span><strong>Quick launch</strong></div><button type="button" onClick={() => window.alert('Opening full Asset Library')}>See All</button></div>
           <div className="nail-design-studio__asset-grid">{ASSET_SHORTCUTS.map((asset) => <button type="button" key={asset.id} className="nail-design-studio__asset-shortcut" onClick={() => {
-            if (asset.id === 'decals') {
-              setActiveToolId('sticker-studio');
+            if (asset.id === 'decals' || asset.id === 'charms') {
+              setActiveToolId(asset.id === 'charms' ? 'charm-studio' : 'sticker-studio');
               setLeftPanelOpen(true);
               setFocusMode(false);
             } else window.alert(`Opening ${asset.label}`);

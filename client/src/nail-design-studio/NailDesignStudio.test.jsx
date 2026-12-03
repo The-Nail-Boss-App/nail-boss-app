@@ -75,6 +75,61 @@ describe('DS-03 Polish Studio repair', () => {
     expect(appearance()).toEqual(savedAppearance);
   });
 
+  it('places and edits raised embellishments with independent flips and per-nail history', async () => {
+    const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
+    const add = name => click(container.querySelector(`[aria-label="Add ${name}"]`));
+    const pieces = () => [...container.querySelectorAll('[data-sticker-id]')];
+    const undo = () => click(container.querySelector('[aria-label="Undo"]'));
+    const redo = () => click(container.querySelector('[aria-label="Redo"]'));
+
+    await click(container.querySelector('#nail-tool-gems'));
+    await add('Clear Round Rhinestone');
+    await add('Emerald-Cut Gem');
+    await click(button('Charms'));
+    await add('Gold Crescent Charm');
+    expect(pieces()).toHaveLength(3);
+    expect(container.querySelector('[data-sticker-surface-strip]')).toBeNull();
+
+    const charm = pieces()[2];
+    await type(container.querySelector('[aria-label="Piece size"]'), '40');
+    await type(container.querySelector('[aria-label="Piece rotation"]'), '45');
+    const initialTransform = charm.dataset.stickerTransform;
+    await click(button('Flip Horizontal'));
+    const horizontal = charm.dataset.stickerTransform;
+    expect(horizontal).toMatch(/scale\(-[\d.]+ [\d.]+\)$/);
+    await click(button('Flip Vertical'));
+    const both = charm.dataset.stickerTransform;
+    expect(both).toMatch(/scale\(-[\d.]+ -[\d.]+\)$/);
+    expect(both.split(' scale')[0]).toBe(initialTransform.split(' scale')[0]);
+
+    await undo();
+    expect(charm.dataset.stickerTransform).toBe(horizontal);
+    await redo();
+    expect(charm.dataset.stickerTransform).toBe(both);
+    await click(button('Remove piece'));
+    expect(pieces()).toHaveLength(2);
+    await undo();
+    expect(pieces()[2].dataset.stickerTransform).toBe(both);
+
+    await click(container.querySelector('input[value="full"]'));
+    const nails = container.querySelectorAll('[data-testid="nail-slot"]');
+    await click(nails[1]);
+    expect(container.querySelector('[aria-label="Undo"]').disabled).toBe(true);
+    await add('Gold Crescent Charm');
+    expect(nails[1].querySelectorAll('[data-sticker-id]')).toHaveLength(1);
+    await undo();
+    expect(nails[1].querySelector('[data-sticker-id]')).toBeNull();
+    expect(nails[0].querySelectorAll('[data-sticker-id]')).toHaveLength(3);
+    await click(nails[0]);
+
+    const transforms = pieces().map(piece => piece.dataset.stickerTransform);
+    await click(button('Save Design'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(pieces().map(piece => piece.dataset.stickerTransform)).toEqual(transforms);
+  });
+
   it('mounts missing-version legacy Marble as v1 without changing its seeded paths', () => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Marble', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = { id: 'Marble', version: '1', parameters: { baseColor: '#F2E9E7', veinColor: '#704F59', veinDensity: 1, marbleSeed: 'legacy-nail-desk-layout' } };
