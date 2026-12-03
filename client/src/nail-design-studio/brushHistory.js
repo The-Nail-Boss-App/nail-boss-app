@@ -1,4 +1,5 @@
-import { applicationTracks, brushApplications, detailApplication, validFootprint } from './creativeApplication';
+import { isArtworkColor } from './artworkColor';
+import { applicationTracks, artworkApplications, detailApplication, validFootprint } from './creativeApplication';
 export { MAX_POINTS } from './creativeApplication';
 // One immutable Hero layer per completed stroke. Layer order is paint order.
 // Undone layers retain their place until redo or a new edit on the same nail.
@@ -23,7 +24,7 @@ export function createErase(nailId, footprint, id) {
     payload: { kind: ERASE, version: 1, nailId, points: footprint.points, width: footprint.width, targets: footprint.targets } };
 }
 
-export function brushArtwork(layers, profiles = brushApplications) {
+export function brushArtwork(layers, profiles = artworkApplications) {
   const byNail = {}, preceding = new Map(), counts = new Map();
   for (const layer of layers) counts.set(layer.id,(counts.get(layer.id)||0)+1);
   for (const layer of layers) {
@@ -61,7 +62,7 @@ function layerTracks(layer, profile) {
 }
 
 export function readStroke(layer) {
-  const profile = brushApplications.find(item => item.kind === layer.payload?.kind && item.version === layer.payload?.version);
+  const profile = artworkApplications.find(item => item.kind === layer.payload?.kind && item.version === layer.payload?.version);
   return profile && layerTracks(layer, profile).length ? layer.payload : null;
 }
 
@@ -123,7 +124,7 @@ export function brushReducer(state, action) {
   };
 }
 
-function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId }) {
+function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
@@ -155,6 +156,15 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         if (item.id !== id || item.type !== 'sticker') return item;
         if (flip === 'flipHorizontal' || flip === 'flipVertical') {
           return { ...item, payload: { ...item.payload, [flip]: item.payload[flip] !== true } };
+        }
+        if (gemColor === null && item.payload.gemColors) {
+          const payload = { ...item.payload };
+          delete payload.gemColors;
+          return { ...item, payload };
+        }
+        if (['center', 'facets'].includes(gemColor?.region) && isArtworkColor(gemColor.value)) {
+          const { region, value } = gemColor;
+          return { ...item, payload: { ...item.payload, gemColors: { ...item.payload.gemColors, [region]: value } } };
         }
         if (Number.isFinite(opacity)) return { ...item, opacity: Math.min(1, Math.max(0, opacity)) };
         return item;

@@ -17,7 +17,7 @@ const click = async (element) => act(async () => element.dispatchEvent(new Mouse
 const keyDown = async (element, key) => act(async () => element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
 const type = async (input, value) => act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event(input.type === 'color' ? 'change' : 'input', { bubbles: true }));
 });
 const editHex = async (container, value) => {
   const input = container.querySelector('input[aria-label="Base Color HEX"]');
@@ -85,6 +85,11 @@ describe('DS-03 Polish Studio repair', () => {
     await click(container.querySelector('#nail-tool-gems'));
     await add('Clear Round Rhinestone');
     await add('Emerald-Cut Gem');
+    await type(container.querySelector('[aria-label="Gem Colors"] label:first-of-type input'), '#d62b88');
+    await type(container.querySelector('[aria-label="Gem Colors"] label:nth-of-type(2) input'), '#04b1e6');
+    expect(pieces()[1].innerHTML).toMatch(/#d62b88/i);
+    expect(pieces()[1].innerHTML).toMatch(/#04b1e6/i);
+    expect(pieces()[0].innerHTML).not.toMatch(/#d62b88|#04b1e6/i);
     await click(button('Charms'));
     await add('Gold Crescent Charm');
     expect(pieces()).toHaveLength(3);
@@ -128,6 +133,61 @@ describe('DS-03 Polish Studio repair', () => {
     root = createRoot(container);
     await act(async () => root.render(<NailDesignStudio />));
     expect(pieces().map(piece => piece.dataset.stickerTransform)).toEqual(transforms);
+    expect(pieces()[1].innerHTML).toMatch(/#d62b88/i);
+    expect(pieces()[1].innerHTML).toMatch(/#04b1e6/i);
+  });
+
+  it('rub-applies chrome without changing the base and restores the silver stroke after saving', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-effects'));
+      const selector = container.querySelector('[aria-label="Effect"]');
+      await act(async () => {
+        selector.value = 'Chrome';
+        selector.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const nail = container.querySelector('[data-testid="stage-nail"]');
+      const hit = nail.querySelector('.studio-detail-brush-hit');
+      const marks = () => container.querySelectorAll('[data-brush-marks] polyline');
+      expect(marks()).toHaveLength(0);
+      expect(nail.querySelector('[data-design-layer="polish"]')).toBeNull();
+
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      const gesture = async (type, x, y) => {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      };
+      await gesture('pointerdown', 110, 110);
+      await gesture('pointermove', 120, 150);
+      const reflectedStroke = 'url(#hero-effect-mask-0-silver-chrome)';
+      expect(nail.querySelector('[data-brush-preview] polyline').getAttribute('stroke')).toBe(reflectedStroke);
+      expect(marks()).toHaveLength(0);
+      await gesture('pointerup', 120, 150);
+      expect(nail.querySelector('[data-brush-preview]')).toBeNull();
+      expect(marks()[0].getAttribute('stroke')).toBe(reflectedStroke);
+      expect(nail.querySelector('pattern[id="hero-effect-mask-0-silver-chrome"]')).toBeTruthy();
+      await click(container.querySelector('button[aria-label="Undo"]'));
+      expect(marks()).toHaveLength(0);
+      await click(container.querySelector('button[aria-label="Redo"]'));
+      expect(marks()).toHaveLength(1);
+      await type(container.querySelector('[aria-label="Chrome controls"] input[type="color"]'), '#d62b88');
+      expect(nail.querySelector('[id="hero-effect-mask-0-silver-chrome-walls"]').innerHTML).toMatch(/#d62b88/i);
+      expect(marks()).toHaveLength(1);
+      await click(container.querySelector('button[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(marks()[0].getAttribute('stroke')).toBe(reflectedStroke);
+      expect(container.querySelector('[id="hero-effect-mask-0-silver-chrome-walls"]').innerHTML).toMatch(/#d62b88/i);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
   });
 
   it('mounts missing-version legacy Marble as v1 without changing its seeded paths', () => {
@@ -1345,9 +1405,9 @@ describe('adaptive Nail Desk', () => {
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
 
-    for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Metallic Reflection'], ['Cat Eye', 'Stripe strength']].entries()) {
+    for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Sponge Width'], ['Cat Eye', 'Stripe strength']].entries()) {
       await act(async () => { selector.value = value; selector.dispatchEvent(new Event('change', { bubbles: true })); });
-      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value);
+      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value === 'Chrome' ? 'Marble' : value);
       expect(effects.querySelector(`[aria-label="${expectedControl}"]`)).toBeTruthy();
       if (value === 'Marble') {
         const marble = container.querySelector('[data-effect-layer="marble"]');
@@ -1359,7 +1419,7 @@ describe('adaptive Nail Desk', () => {
         expect(marble.querySelector('[data-vein-component="mineral-fragments"]')).toBeTruthy();
       }
       const effectColor = effects.querySelector('input[aria-label="Base Color picker"]');
-      if (value === 'Marble') expect(effectColor).toBeNull();
+      if (value === 'Marble' || value === 'Chrome') expect(effectColor).toBeNull();
       else {
         const color = `#${String(index + 1).repeat(6)}`;
         await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(effectColor, color); effectColor.dispatchEvent(new Event('change', { bubbles: true })); });
