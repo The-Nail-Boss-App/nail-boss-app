@@ -349,7 +349,7 @@ function CatalogArtwork({ asset, colors }) {
   return <LoveNotesArtwork asset={asset} />;
 }
 
-function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }) {
+function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, selected }) {
   const drag = useRef(null);
   const [preview, setPreview] = useState(null);
   const asset = stickerCatalog.get(layer.payload.assetId);
@@ -397,6 +397,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId }
     setPreview(null);
   };
   return <g data-sticker-id={layer.id} opacity={layer.opacity}
+    filter={selected ? 'drop-shadow(0 0 3px #ff43b6)' : undefined}
     className={editable ? 'studio-sticker-draggable' : undefined}
     data-sticker-transform={artworkTransform}
     pointerEvents={editable ? 'visiblePainted' : 'none'} onPointerDown={start}
@@ -433,6 +434,6 @@ export function StickerLayer({ layers, clipId, bounds, raised = false, ...props 
       <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
     </clipPath>)}</defs>
     {visibleLayers.map(layer => <Sticker key={layer.id} layer={layer} strips={strips} bounds={bounds} clipId={clipId}
-      {...props} editable={props.editable && props.tool === stickerTool(layer)} />)}
+      {...props} selected={props.selecting && props.selectedArtwork === layer.id} editable={props.editable && (props.selecting || props.tool === stickerTool(layer))} />)}
   </g>;
 }

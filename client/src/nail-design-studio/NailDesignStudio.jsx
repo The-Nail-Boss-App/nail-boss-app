@@ -17,7 +17,7 @@ import { FINISH_DEFAULTS, VISIBLE_POLISH_FINISHES, colorBlockEffect, heroEffectF
 import { addProjectPolish, touchRecentPolish } from '../design-studio/polishWorkflow';
 import { FrenchTipControls, FrenchTipRegion, loadFrenchTips } from './FrenchTip';
 import { uid } from '../design-studio/blueprint';
-import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase } from './brushHistory';
+import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase, readStroke } from './brushHistory';
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
 import { CreativeAction, CreativeColor, CreativeDirectionSelector, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
@@ -458,6 +458,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const layers = useMemo(() => presentLayers(brush), [brush]);
   const stickersByNail = useMemo(() => stickerArtwork(layers), [layers]);
   const [selectedStickerId, setSelectedStickerId] = useState('');
+  const [selectingArtwork, setSelectingArtwork] = useState(false);
+  const [selectedArtworkId, setSelectedArtworkId] = useState('');
+
   const changeSticker = (id, transform) => dispatchBrush({ type: 'change-sticker', id, transform });
   const brushStrokes = useMemo(() => brushArtwork(layers), [layers]);
   const [brushMode, setBrushMode] = useState('Pen');
@@ -513,7 +516,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [coatFinish, setCoatFinish] = useState('gloss');
   const [coatWidth, setCoatWidth] = useState(28);
   const brushActive = activeToolId === 'brush';
-  const paintingActive = brushActive || chromeActive || topCoatActive || foilActive;
+  const paintingActive = !selectingArtwork && (brushActive || chromeActive || topCoatActive || foilActive);
   const drawingMode = chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
   const paintingProfile = foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
@@ -523,9 +526,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
     return coating || coats ? `url(#${matteLightingMask(`hero-effect-mask-${index}`)})` : undefined;
   };
-  const placementTool = placingEmbellishments || activeToolId === 'sticker-studio';
+  const placementTool = selectingArtwork || placingEmbellishments || activeToolId === 'sticker-studio';
   const artworkHistory = paintingActive || placementTool;
   const currentNail = brushNailId(activeNailIndex);
+  const nailLayers = useMemo(() => layers.filter(layer => layer.payload?.nailId === currentNail &&
+    (layer.type === 'sticker' || readStroke(layer))).reverse(), [currentNail, layers]);
+  const selectedArtwork = nailLayers.find(layer => layer.id === selectedArtworkId);
+  const visualPeers = selectedArtwork ? nailLayers.filter(layer => layer.type === selectedArtwork.type &&
+    (layer.type !== 'sticker' || (stickerTool(layer) === 'sticker-studio') === (stickerTool(selectedArtwork) === 'sticker-studio'))) : [];
+  const peerIndex = visualPeers.indexOf(selectedArtwork);
+  const editArtwork = (type, changes = {}) => dispatchBrush({ type, nailId: currentNail, id: selectedArtworkId, ...changes });
   const chromeTint = isArtworkColor(chromeTints[currentNail]) ? chromeTints[currentNail] : chromeColor;
   const changeChromeTint = value => {
     if (!isArtworkColor(value)) return;
@@ -587,9 +597,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const activeComposition = COMPOSITIONS.find((item) => item.id === composition) || COMPOSITIONS[0];
   const isBare = index => unpainted.includes(brushNailId(index)) && !nailPolishes[index];
   const visibleNails = Array.from({ length: activeComposition.nails }, (_, position) => ({
-    index: composition === 'right' ? position + 5 : position,
-    handClass: composition === 'right' || position >= 5 ? 'right' : 'left',
-    label: composition === 'single' ? 'Single Nail' : FINGER_NAMES[position % FINGER_NAMES.length],
+    index: composition === 'single' ? activeNailIndex : composition === 'right' ? position + 5 : position,
+    handClass: composition === 'right' || position >= 5 || (composition === 'single' && activeNailIndex >= 5) ? 'right' : 'left',
+    label: composition === 'single' ? `${activeNailIndex < 5 ? 'Left' : 'Right'} ${FINGER_NAMES[activeNailIndex % 5]}` : FINGER_NAMES[position % FINGER_NAMES.length],
   }));
   const activeSurface = WORKSPACE_SURFACES.find((item) => item.id === surface) || WORKSPACE_SURFACES[0];
   const heroDocument = heroState.document;
@@ -902,12 +912,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setHeroState((current) => updateHeroEffect(current, heroEffectForPolish({ ...normalized, ...(normalized.finish === 'Marble' ? { marbleSetCoordination } : {}) }), heroEvents.current));
   };
 
+  const selectArtwork = (index, id) => {
+    if (index !== activeNailIndex) selectActiveNail(index);
+    setSelectedArtworkId(id);
+  };
   const fitToView = () => { setZoom(1); setPan({ x: 0, y: 0 }); };
   const changeComposition = (nextComposition) => {
     const firstIndex = nextComposition === 'right' ? 5 : 0;
     const lastIndex = firstIndex + (COMPOSITIONS.find((item) => item.id === nextComposition)?.nails || 1) - 1;
     setComposition(nextComposition);
-    if (activeNailIndex < firstIndex || activeNailIndex > lastIndex) selectActiveNail(firstIndex);
+    if (nextComposition !== 'single' && (activeNailIndex < firstIndex || activeNailIndex > lastIndex)) selectActiveNail(firstIndex);
     fitToView();
   };
   const changeZoom = (amount) => setZoom((current) => Math.min(2.5, Math.max(1, Number((current + amount).toFixed(2)))));
@@ -1021,6 +1035,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
 
   const activateTool = toolId => {
+    setSelectingArtwork(false);
     setActiveToolId(toolId);
     if (['gems', 'top-coat', 'transfer-foils'].includes(toolId)) {
       setLeftPanelOpen(true);
@@ -1315,9 +1330,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 if (value === undefined) delete next[key];
                 return next;
               });
-              if (['scale', 'x', 'y'].includes(key)) setShowFoilSheet(true);
+              if (['scale', 'x', 'y', 'coverage'].includes(key)) setShowFoilSheet(true);
             }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
-            onWidth={setFoilWidth} onApply={applyFoilToNail} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
+            onWidth={setFoilWidth} onApply={applyFoilToNail}
+            layerCount={(brush.past[brushNailId(activeNailIndex)] ?? []).filter(layer => layer.payload?.kind === transferFoilApplication.kind).length}
+            notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
@@ -1456,6 +1473,41 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <button type="button" onClick={() => changeZoom(.25)} disabled={zoom === 2.5} aria-label="Zoom in">+</button>
               <button type="button" aria-pressed={focusMode} onClick={() => setFocusMode((focused) => !focused)}>Focus Mode</button>
             </div>
+              {composition === 'single' && <label>Active nail <select aria-label="Active nail" value={activeNailIndex} onChange={event => selectActiveNail(Number(event.target.value))}>
+                {['Left', 'Right'].map((hand, handIndex) => <optgroup key={hand} label={hand + ' hand'}>
+                  {FINGER_NAMES.map((finger, fingerIndex) => <option key={finger} value={handIndex * FINGER_NAMES.length + fingerIndex}>{hand} {finger}</option>)}
+                </optgroup>)}
+              </select></label>}
+            <button type="button" aria-pressed={selectingArtwork}
+              onClick={() => setSelectingArtwork(value => !value)}>Select Artwork</button>
+            {selectingArtwork && <section aria-label="Nail Layers" className="nail-design-studio__compact-panel nail-design-studio__layers-panel">
+              {brush.notice && <p role="status">{brush.notice}</p>}
+              <h3>Layers · {activeNailIndex < 5 ? 'Left' : 'Right'} {FINGER_NAMES[activeNailIndex % 5]}</h3>
+              {nailLayers.length ? <ul>{nailLayers.map((layer, index) => <li key={layer.id}>
+                <button type="button" aria-pressed={layer.id === selectedArtworkId} onClick={() => setSelectedArtworkId(layer.id)}>
+                  {layer.name} · {nailLayers.length - index}{!layer.visible && ' (hidden)'}
+                </button>
+              </li>)}</ul> : <p>No artwork layers on this nail.</p>}
+              {selectedArtwork && <fieldset disabled={selectedArtwork.locked}>
+                <legend>{selectedArtwork.name}</legend>
+                {['x', 'y', 'scaleX'].map(key => {
+                  const sizing = key === 'scaleX';
+                  const label = sizing ? 'Layer Size' : key === 'x' ? 'Layer Horizontal Position' : 'Layer Vertical Position';
+                  return <CreativeSlider key={key} label={label} aria-label={label}
+                    min={sizing ? 10 : selectedArtwork.type === 'sticker' ? 2 : -100}
+                    max={sizing ? 200 : selectedArtwork.type === 'sticker' ? 98 : 100} step={1}
+                    value={Math.round(selectedArtwork.transform[key] * 100)}
+                    onChange={event => {
+                      const value = event.target.valueAsNumber / 100;
+                      editArtwork('edit-artwork', { transform: sizing ? { scaleX: value, scaleY: value } : { [key]: value } });
+                    }} />;
+                })}
+                <button type="button" disabled={peerIndex < 1} onClick={() => editArtwork('reorder-artwork', { neighborId: visualPeers[peerIndex - 1].id })}>Move Up</button>
+                <button type="button" disabled={peerIndex >= visualPeers.length - 1} onClick={() => editArtwork('reorder-artwork', { neighborId: visualPeers[peerIndex + 1].id })}>Move Down</button>
+                <button type="button" onClick={() => editArtwork('edit-artwork', { visible: !selectedArtwork.visible })}>{selectedArtwork.visible ? 'Hide Layer' : 'Show Layer'}</button>
+                <button type="button" onClick={() => editArtwork('remove-artwork')}>Remove Layer</button>
+              </fieldset>}
+            </section>}
             {nailShapeOpen && <div className="nail-design-studio__shape-menu" role="listbox" aria-label="Nail Shape options">
               {USER_FACING_NAIL_SHAPES.map((shape) => <button type="button" role="option" aria-selected={nailShape === shape} key={shape} onClick={() => selectNailShape(shape)}>{shape}</button>)}
             </div>}
@@ -1484,14 +1536,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     {!isBare(index) && appliedEffect.id === 'Marble' && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} />}
                     <FrenchTipRegion data={frenchTips[index]} nailPath={renderedSurface.path} bounds={renderedSurface.bounds} uid={`hero-french-${index}`} />
                     <StickerLayer layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
-                      clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placementTool && activeNailIndex === index}
-                      onSelect={setSelectedStickerId} onChange={changeSticker} />
+                      clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={selectingArtwork || placementTool && activeNailIndex === index}
+                      selecting={selectingArtwork} selectedArtwork={selectedArtworkId}
+                      onSelect={id => selectingArtwork ? selectArtwork(index, id) : setSelectedStickerId(id)} onChange={changeSticker} />
                     <path pointerEvents="none" data-hero-lighting-layer="full-surface-depth" data-surface-finish={appliedLighting.effectId} d={renderedSurface.path} fill={`url(#hero-light-depth-${index})`} opacity={appliedLighting.profile.veinPreservation} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
-                      strokes={brushStrokes[brushNailId(index)]} color={chromeActive ? chromeColor : brushColor} width={foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
+                      strokes={brushStrokes[brushNailId(index)]} selecting={selectingArtwork} selectedArtwork={selectedArtworkId}
+                      onSelectArtwork={id => selectArtwork(index, id)} color={chromeActive ? chromeColor : brushColor} width={foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => {
                         if (foilActive && stroke) setShowFoilSheet(false);
@@ -1499,8 +1553,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                           layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) });
                       }}/>
                     <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
-                      clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placingEmbellishments && activeNailIndex === index}
-                      onSelect={setSelectedStickerId} onChange={changeSticker} />
+                      clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={selectingArtwork || placingEmbellishments && activeNailIndex === index}
+                      selecting={selectingArtwork} selectedArtwork={selectedArtworkId}
+                      onSelect={id => selectingArtwork ? selectArtwork(index, id) : setSelectedStickerId(id)} onChange={changeSticker} />
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !chromeActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                   </svg>
                 </button>
