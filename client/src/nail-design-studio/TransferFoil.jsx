@@ -61,6 +61,10 @@ const extendedTextures = new Set([
   'urban-gold-green-kente', 'urban-jewel-tone-kente', 'urban-indigo-adire',
   'urban-mudcloth-inspired', 'urban-ankara-inspired-florals',
 ]);
+const accentPrints = new Set([
+  'urban-marker-tags', 'urban-torn-headlines', 'everyday-gold-constellation', 'everyday-silver-sprig',
+  ...layeringPatterns.map(sheet => sheet.value), ...metallicTransfers.map(sheet => sheet.value),
+]);
 const imageFoils = new Map(
   [...realisticFoils, ...everydayPrints, ...urbanFoils, ...layeringPatterns, ...metallicTransfers].map(sheet => [sheet.value, sheet]),
 );
@@ -105,11 +109,7 @@ export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
     ...(custom.src ? { image: custom.src, vivid: true, continuous: true, framing: 'fit' } : {}) } :
-    builtInPrints.has(id) ? { foil: id, coverage: extendedTextures.has(id) ? 'full-length' : 'single', ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, framing: 'fit' } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
-}
-
-export function brushFoilSettings(settings) {
-  return hasImage(settings) && settings.coverage !== 'full-length' ? { ...settings, coverage: 'repeat' } : settings;
+    builtInPrints.has(id) ? { foil: id, ...(hasImage({ foil: id }) ? { coverage: accentPrints.has(id) ? 'single' : 'fit-nail', vivid: true, continuous: true, framing: 'fit' } : {}), ...position } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function loadFoilSheets() {
@@ -132,8 +132,10 @@ export function saveFoilSheet(sheet) {
   return sheets;
 }
 
-export function SheetArtwork({ foil = floralFoilId, image, settings }) {
+export function SheetArtwork({ foil = floralFoilId, image, settings, imageSize }) {
   const source = image ?? imageFoils.get(foil)?.src;
+  if (imageSize) return <image href={source ?? heroArtistFoils.get(foil)?.src}
+    width={imageSize.width} height={imageSize.height} preserveAspectRatio="xMidYMid slice" />;
   if (source) return <image href={source} width="160" height="200" preserveAspectRatio={['repeat', 'full-length'].includes(settings?.coverage) || settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
   if (artistSheet?.src && ['repeat', 'full-length'].includes(settings?.coverage)) return <image href={artistSheet.src}
@@ -221,12 +223,12 @@ function PrintColorFilter({ id, settings }) {
   </filter></defs>;
 }
 
-function PrintArtwork({ id, settings }) {
+function PrintArtwork({ id, settings, imageSize }) {
   const adjust = settings.tint || (settings.vivid && hasImage(settings));
   return <>
     {adjust && <PrintColorFilter id={id} settings={settings} />}
     <g filter={adjust ? `url(#${id})` : undefined}>
-      <SheetArtwork foil={settings.foil} image={settings.image} settings={settings} />
+      <SheetArtwork foil={settings.foil} image={settings.image} settings={settings} imageSize={imageSize} />
     </g>
   </>;
 }
@@ -265,9 +267,9 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {hasImage(settings) && <CreativeModeSelector label="Coverage" options={[
-        { value: 'single', label: 'Single Print' }, { value: 'full-length', label: 'Full Length' },
+        { value: 'fit-nail', label: 'Full Nail' }, { value: 'single', label: 'Single Print' }, { value: 'full-length', label: 'Tile' },
       ]} value={settings.coverage === 'repeat' ? 'full-length' : settings.coverage ?? 'single'} onChange={value => onPosition('coverage', value)} />}
-      {settings.coverage === 'full-length' && <p>Full Length continues the print to the tip at the selected Print Scale.</p>}
+      {settings.coverage === 'fit-nail' && <p>One image covers the nail at 100%. Reduce Print Scale to show a smaller piece.</p>}
       {[
         ['scale', 'Print Scale', minPrintScale, maxPrintScale],
         ['x', 'Horizontal Position', -100, 100],
@@ -289,16 +291,17 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
   const repeat = ['repeat', 'full-length'].includes(settings.coverage) && hasImage(settings);
   const mirrored = settings.coverage === 'full-length' && extendedTextures.has(settings.foil);
-  const showGaps = !guide && settings.coverage !== 'full-length';
+  const fitNail = settings.coverage === 'fit-nail' && hasImage(settings);
+  const showGaps = !guide && settings.coverage !== 'full-length' && !fitNail;
   const continuous = !repeat && settings.continuous === true && hasImage(settings);
   const width = continuous ? bounds.width : bounds.width * settings.scale / 100 * (repeat ? .9 : 1);
   const height = continuous ? bounds.height : width * 1.25;
   const fitted = continuous && settings.framing === 'fit';
-  const scale = fitted ? Math.min(width / 160, height / 200) * .9 * settings.scale / 100 :
+  const scale = fitNail ? settings.scale / 100 : fitted ? Math.min(width / 160, height / 200) * .9 * settings.scale / 100 :
     continuous ? Math.max(width / 160, height / 200) * Math.max(1, settings.scale / 100) : 1;
-  const left = fitted ? (width - 160 * scale) / 2 + width * settings.x / 200 :
+  const left = fitNail ? width * (1 - scale + settings.x / 100) / 2 : fitted ? (width - 160 * scale) / 2 + width * settings.x / 200 :
     (width - 160 * scale) * (1 - settings.x / 100) / 2;
-  const top = fitted ? (height - 200 * scale) / 2 + height * settings.y / 200 :
+  const top = fitNail ? height * (1 - scale + settings.y / 100) / 2 : fitted ? (height - 200 * scale) / 2 + height * settings.y / 200 :
     (height - 200 * scale) * (1 - settings.y / 100) / 2;
   const tintId = `${id}-tint`;
   return <defs>
@@ -312,7 +315,7 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
       </clipPath>}
       <g id={mirrored ? `${id}-tile` : undefined} clipPath={showGaps ? `url(#${id}-gaps)` : undefined}>
         <g transform={continuous ? `translate(${left} ${top}) scale(${scale})` : undefined}>
-          <PrintArtwork id={tintId} settings={settings} />
+          <PrintArtwork id={tintId} settings={settings} imageSize={fitNail ? bounds : undefined} />
         </g>
       </g>
       {mirrored && <>

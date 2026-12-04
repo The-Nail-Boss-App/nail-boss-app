@@ -184,7 +184,7 @@ test('older foil sheets can be recolored and transfers retain their original set
 
 test('image foil spans long nail bounds once in preview and transfer while legacy foils retain their layout', () => {
   const longBounds = { x: 12, y: 20, width: 80, height: 400 };
-  const settings = foilSettings('realistic-shoreline-foam', [], { x: 0, y: 0, scale: 100, opacity: 100 });
+  const settings = foilSettings('realistic-shoreline-foam', [], { x: 0, y: 0, scale: 100, opacity: 100, coverage: 'single' });
   const render = (selection, guide) => renderToStaticMarkup(<svg>
     <PrintedFoilPaint id="shoreline" bounds={longBounds} settings={selection} guide={guide} />
   </svg>);
@@ -224,14 +224,29 @@ test('repeat coverage holds the tile size as the nail length changes', () => {
 });
 
 
-test('textured foils default to full-length coverage at the same scale on longer nails', () => {
+test('optional tile coverage holds the texture scale on longer nails', () => {
   const position = { scale: 100, x: 0, y: 0, opacity: 100 };
   const settings = foilSettings('urban-gold-green-kente', [], position);
-  expect(settings.coverage).toBe('full-length');
+  expect(settings.coverage).toBe('fit-nail');
   expect(foilSettings('urban-torn-headlines', [], position).coverage).toBe('single');
   expect(foilSettings('urban-gold-green-kente', [], { ...position, coverage: 'single' }).coverage).toBe('single');
   const markupAt = height => renderToStaticMarkup(<svg><PrintedFoilPaint id="kente"
-    bounds={{ x: 0, y: 0, width: 80, height }} settings={settings} /></svg>);
+    bounds={{ x: 0, y: 0, width: 80, height }} settings={{ ...settings, coverage: 'full-length' }} /></svg>);
   expect(markupAt(250)).toBe(markupAt(650));
   expect(markupAt(650)).toContain('width="144" height="180" viewBox="0 0 320 400"');
+});
+
+
+test('full nail coverage uses one image, and reducing print scale shrinks it without adding tiles', () => {
+  const settings = foilSettings('realistic-tidal-garden', [], { scale: 100, x: 0, y: 0, opacity: 100 });
+  expect(settings.coverage).toBe('fit-nail');
+  for (const height of [160, 400]) {
+    const render = scale => renderToStaticMarkup(<svg><PrintedFoilPaint id="coral"
+      bounds={{ x: 12, y: 20, width: 80, height }} settings={{ ...settings, scale }} /></svg>);
+    expect(render(100)).toContain(`width="80" height="${height}" preserveAspectRatio="xMidYMid slice"`);
+    expect(render(100)).toContain('translate(0 0) scale(1)');
+    expect(render(50)).toContain(`translate(20 ${height / 4}) scale(0.5)`);
+    expect(render(50).match(/<image /g)).toHaveLength(1);
+    expect(render(50)).not.toContain('<use');
+  }
 });

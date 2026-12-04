@@ -1,4 +1,4 @@
-import { brushFoilSettings, foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
+import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
 import { chromeApplication, ChromeReflection } from './ChromeSponge';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -193,7 +193,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const coating = mode === 'Pen' && profile === topCoatApplication;
     if (mode === 'Pen' && profile === polishBrushApplication) stroke.settings = { opacity };
     if (coating) stroke.settings = { finish: coatFinish };
-    if (mode === 'Pen' && profile === transferFoilApplication) stroke.settings = brushFoilSettings(foilSelection);
+    if (mode === 'Pen' && profile === transferFoilApplication) stroke.settings = foilSelection;
     if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };
     const application = mode === 'Pen' ? profile : detailApplication;
     const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
