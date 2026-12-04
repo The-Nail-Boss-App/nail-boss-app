@@ -49,6 +49,8 @@ const drawerOptions = [
 
 const patternPalette = foil => basicsFoilPalettes[foil] ?? heroArtistFoils.get(foil)?.palette;
 const hasImage = settings => !!(settings.image || realisticById.has(settings.foil) || heroArtistFoils.get(settings.foil)?.src);
+const minPrintScale = 10;
+const maxPrintScale = 250;
 const inkKeys = Array.from({ length: 7 }, (_, index) => `ink${index}`);
 
 const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys(), ...realisticById.keys()]);
@@ -67,7 +69,7 @@ export const transferFoilApplication = {
   validSettings: settings => ['tint', ...inkKeys].every(key =>
     settings[key] === undefined || isArtworkColor(settings[key])) && (settings.opacity === undefined || inRange(settings.opacity, 1, 100)) && (foils.some(foil => foil.value === settings.foil) || (
     (builtInPrints.has(settings.foil) || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
-    inRange(settings.scale, 50, 150) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
+    inRange(settings.scale, minPrintScale, maxPrintScale) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
   )),
   tracks: stroke => [{ ...stroke, foil: stroke.settings.foil, opacity: (stroke.settings.opacity ?? 100) / 100 }],
 };
@@ -78,8 +80,8 @@ export const printedFoil = settings => builtInPrints.has(settings?.foil) || sett
 export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
-    ...(custom.src ? { image: custom.src, vivid: true, continuous: true, scale: Math.max(100, position.scale) } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, scale: Math.max(100, position.scale) } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
+    ...(custom.src ? { image: custom.src, vivid: true, continuous: true, framing: 'fit' } : {}) } :
+    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, framing: 'fit' } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function loadFoilSheets() {
@@ -104,7 +106,7 @@ export function saveFoilSheet(sheet) {
 
 export function SheetArtwork({ foil = floralFoilId, image, settings }) {
   const source = image ?? realisticById.get(foil)?.src;
-  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.continuous ? "xMidYMid slice" : undefined} />;
+  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
   if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
   if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} settings={settings} />;
@@ -229,7 +231,7 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {[
-        ['scale', 'Print Scale', settings.continuous ? 100 : 50, 150],
+        ['scale', 'Print Scale', minPrintScale, maxPrintScale],
         ['x', 'Horizontal Position', -100, 100],
         ['y', 'Vertical Position', -100, 100],
       ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
@@ -249,9 +251,13 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
   const continuous = settings.continuous === true && hasImage(settings);
   const width = continuous ? bounds.width : bounds.width * settings.scale / 100;
   const height = continuous ? bounds.height : width * 1.25;
-  const scale = continuous ? Math.max(width / 160, height / 200) * Math.max(1, settings.scale / 100) : 1;
-  const left = (width - 160 * scale) * (1 - settings.x / 100) / 2;
-  const top = (height - 200 * scale) * (1 - settings.y / 100) / 2;
+  const fitted = continuous && settings.framing === 'fit';
+  const scale = fitted ? Math.min(width / 160, height / 200) * .9 * settings.scale / 100 :
+    continuous ? Math.max(width / 160, height / 200) * Math.max(1, settings.scale / 100) : 1;
+  const left = fitted ? (width - 160 * scale) / 2 + width * settings.x / 200 :
+    (width - 160 * scale) * (1 - settings.x / 100) / 2;
+  const top = fitted ? (height - 200 * scale) / 2 + height * settings.y / 200 :
+    (height - 200 * scale) * (1 - settings.y / 100) / 2;
   const tintId = `${id}-tint`;
   return <defs>
     <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height}
