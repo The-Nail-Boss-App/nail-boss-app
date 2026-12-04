@@ -228,7 +228,15 @@ describe('DS-03 Polish Studio repair', () => {
     try {
       await type(color, '#ff0000');
       expect(nail.dataset.renderColor).toBe(base);
+      await pointer('pointermove', 110, 110);
+      const cursor = () => nail.querySelector('[data-polish-brush-cursor] circle');
+      const originalRadius = Number(cursor().getAttribute('r'));
+      await type(container.querySelector('[aria-label="Polish Brush controls"] input[type="range"]'), '32');
+      expect(Number(cursor().getAttribute('r'))).toBeCloseTo(originalRadius * 2);
       await pointer('pointerdown', 110, 110);
+      await pointer('pointermove', 120, 150);
+      expect(Number(cursor().getAttribute('r')) * 2)
+        .toBeCloseTo(Number(nail.querySelector('[data-brush-preview] polyline').getAttribute('stroke-width')));
       await pointer('pointerup', 120, 150);
       await type(color, '#0000ff');
       await pointer('pointerdown', 115, 110);

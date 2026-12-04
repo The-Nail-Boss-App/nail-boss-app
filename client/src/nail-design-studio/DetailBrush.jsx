@@ -59,9 +59,11 @@ function sample(event, bounds) {
   return Number.isFinite(point.x) && Number.isFinite(point.y) ? normalizePoint(point.x, point.y, bounds) : null;
 }
 
+const paintWidth = (width, bounds) => bounds.width * width / 100;
+
 function BrushMark({ stroke, bounds }) {
   const vertices = stroke.points.map(p => [bounds.x + p.x * bounds.width, bounds.y + p.y * bounds.height].join(','));
-  const width = bounds.width * stroke.width / 100;
+  const width = paintWidth(stroke.width, bounds);
   if (vertices.every(vertex => vertex === vertices[0])) {
     const p = stroke.points[0];
     return <circle cx={bounds.x + p.x * bounds.width} cy={bounds.y + p.y * bounds.height} r={width / 2} fill={stroke.color} opacity={stroke.opacity} />;
@@ -260,9 +262,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const chromeId = clipId + '-silver-chrome';
   const chromePaint = `url(#${chromeId})`;
   const hasChrome = chromeActive || strokes.some(record => record.stroke?.kind === chromeApplication.kind);
+  const polishing = mode === 'Pen' && enabled && profile === polishBrushApplication;
   const fanning = mode === 'Pen' && enabled && profile === fanApplication;
   const trackHover = event => {
-    if ((erasing || fanning || chromeActive || coating || foiling) && event.pointerType !== 'touch') setHover(sample(event, bounds));
+    if ((erasing || fanning || chromeActive || coating || foiling || polishing) && event.pointerType !== 'touch') setHover(sample(event, bounds));
   };
   const ring = preview?.points.at(-1) || hover;
   const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
@@ -317,13 +320,20 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId="preview"/></g>}
     {(erasing || chromeActive || coating || foiling) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating || foiling) && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating || foiling || polishing) && (hover || preview) ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
       onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
         trackHover(event);
         update(event,false);
       }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
       onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>}
   </g>
+  {polishing && ring && <g aria-hidden="true" pointerEvents="none" data-polish-brush-cursor=""
+    transform={`translate(${bounds.x + ring.x * bounds.width} ${bounds.y + ring.y * bounds.height})`}>
+    <circle r={paintWidth(preview?.width ?? width, bounds) / 2} fill="none" stroke="#151119"
+      strokeWidth="3" vectorEffect="non-scaling-stroke" />
+    <circle r={paintWidth(preview?.width ?? width, bounds) / 2} fill="none" stroke="#fff"
+      strokeWidth="1" vectorEffect="non-scaling-stroke" />
+  </g>}
   {fanning && hover && <FanCursor point={hover} bounds={bounds} width={width} spread={spread}/>}
   </>;
 }, (before, after) => {
