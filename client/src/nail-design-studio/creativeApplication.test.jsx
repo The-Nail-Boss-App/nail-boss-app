@@ -222,3 +222,16 @@ test('repeat coverage holds the tile size as the nail length changes', () => {
     }
   }
 });
+
+
+test('textured foils default to full-length coverage at the same scale on longer nails', () => {
+  const position = { scale: 100, x: 0, y: 0, opacity: 100 };
+  const settings = foilSettings('urban-gold-green-kente', [], position);
+  expect(settings.coverage).toBe('full-length');
+  expect(foilSettings('urban-torn-headlines', [], position).coverage).toBe('single');
+  expect(foilSettings('urban-gold-green-kente', [], { ...position, coverage: 'single' }).coverage).toBe('single');
+  const markupAt = height => renderToStaticMarkup(<svg><PrintedFoilPaint id="kente"
+    bounds={{ x: 0, y: 0, width: 80, height }} settings={settings} /></svg>);
+  expect(markupAt(250)).toBe(markupAt(650));
+  expect(markupAt(650)).toContain('width="144" height="180" viewBox="0 0 320 400"');
+});

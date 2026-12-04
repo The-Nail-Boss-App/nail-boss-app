@@ -356,11 +356,10 @@ describe('DS-03 Polish Studio repair', () => {
     await click(container.querySelector('#nail-tool-transfer-foils'));
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const realistic = container.querySelector('.studio-foil-grid[aria-label="Realistic Prints"]');
-    expect([...realistic.querySelectorAll('h4')].slice(0, 3).map(heading => heading.textContent))
-      .toEqual(['Coastal', 'Fabrics & Textures', 'Stones & Metals']);
-    for (const group of [...realistic.querySelectorAll('.studio-foil-collection')].slice(0, 3)) {
-      expect(group.querySelectorAll('button')).toHaveLength(4);
-    }
+    expect(realistic.querySelectorAll('h4')).toHaveLength(0);
+    expect(realistic.querySelectorAll('.studio-foil-collection')).toHaveLength(1);
+    expect(realistic.querySelectorAll('button')).toHaveLength(65);
+    expect(realistic.textContent).toContain('Torn Headlines');
     await click(button('Opal Smoke'));
     expect(container.querySelector('[data-foil-positioning-preview]')).toBeTruthy();
     await click(button('Apply Foil to Nail'));

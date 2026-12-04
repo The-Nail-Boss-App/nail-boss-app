@@ -36,7 +36,7 @@ const realisticCollections = [
 ].map(({ name, shopName, prints }) => ({
   name,
   cards: prints.map(([asset, label]) => ({
-    value: `realistic-${asset}`, label, src: `/assets/realistic-foils/${asset}.webp`, shopName,
+    value: `realistic-${asset}`, label, src: `/assets/realistic-foils/${asset}.webp`, shopName, collection: name,
   })),
 }));
 const urbanFoils = [
@@ -48,8 +48,19 @@ const urbanFoils = [
   ['torn-headlines', 'Torn Headlines'], ['photo-halftone', 'Photo Halftone'],
   ['sunday-comics', 'Sunday Comics'], ['classified-columns', 'Classified Columns'],
   ['concert-flyers', 'Concert Flyers'],
-].map(([asset, label]) => ({ value: `urban-${asset}`, label, src: `/assets/urban-foils/${asset}.webp` }));
+].map(([asset, label], index) => ({
+  value: `urban-${asset}`, label, src: `/assets/urban-foils/${asset}.webp`,
+  collection: ['Street Art', 'African Textiles', 'Newsprint & Print Shop'][Math.floor(index / 5)],
+}));
 const realisticFoils = realisticCollections.flatMap(({ cards }) => cards);
+// Textures can continue across a longer cut without enlarging their detail.
+const extendedTextures = new Set([
+  'realistic-patent-croc', 'realistic-amber-tortoise',
+  'everyday-leopard', 'everyday-zebra', 'everyday-wine-tartan', 'everyday-caramel-windowpane',
+  'everyday-ivory-gold-tweed', 'everyday-pink-black-tweed',
+  'urban-gold-green-kente', 'urban-jewel-tone-kente', 'urban-indigo-adire',
+  'urban-mudcloth-inspired', 'urban-ankara-inspired-florals',
+]);
 const imageFoils = new Map(
   [...realisticFoils, ...everydayPrints, ...urbanFoils, ...layeringPatterns, ...metallicTransfers].map(sheet => [sheet.value, sheet]),
 );
@@ -94,11 +105,11 @@ export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
     ...(custom.src ? { image: custom.src, vivid: true, continuous: true, framing: 'fit' } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, framing: 'fit' } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
+    builtInPrints.has(id) ? { foil: id, coverage: extendedTextures.has(id) ? 'full-length' : 'single', ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, framing: 'fit' } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function brushFoilSettings(settings) {
-  return hasImage(settings) ? { ...settings, coverage: 'repeat' } : settings;
+  return hasImage(settings) && settings.coverage !== 'full-length' ? { ...settings, coverage: 'repeat' } : settings;
 }
 
 export function loadFoilSheets() {
@@ -123,9 +134,9 @@ export function saveFoilSheet(sheet) {
 
 export function SheetArtwork({ foil = floralFoilId, image, settings }) {
   const source = image ?? imageFoils.get(foil)?.src;
-  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.coverage === 'repeat' || settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
+  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={['repeat', 'full-length'].includes(settings?.coverage) || settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
-  if (artistSheet?.src && settings?.coverage === 'repeat') return <image href={artistSheet.src}
+  if (artistSheet?.src && ['repeat', 'full-length'].includes(settings?.coverage)) return <image href={artistSheet.src}
     width="160" height="200" preserveAspectRatio="xMidYMid slice" />;
   if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
   if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} settings={settings} />;
@@ -151,9 +162,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
   const id = useId();
   const groups = {
-    realistic: [...realisticCollections, { name: 'Urban & Afrocentric', cards: urbanFoils },
-      { name: 'Everyday Prints', cards: everydayPrints },
-      { name: 'Hero Artist Prints', cards: artistCards.filter(sheet => sheet.src) }],
+    realistic: [{ cards: drawers.realistic }],
     patterns: [{ cards: drawers.patterns.slice(0, -layeringPatterns.length) },
       { name: 'Layering Patterns', cards: layeringPatterns }],
     metallics: [{ cards: foils }, { name: 'Metallic Transfers', cards: metallicTransfers }],
@@ -177,7 +186,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
                 <rect width="160" height="200" fill={foilPaint(cardId, sheet.value)} />
               </> : <SheetArtwork foil={sheet.template ?? sheet.value} image={sheet.image} />}
             </svg>
-            <span>{sheet.label}</span>{sheet.shopName && <small>{sheet.shopName}</small>}
+            <span>{sheet.label}</span>{drawer !== 'realistic' && sheet.shopName && <small>{sheet.shopName}</small>}
           </button>;
         })}
       </div>)}
@@ -256,8 +265,9 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {hasImage(settings) && <CreativeModeSelector label="Coverage" options={[
-        { value: 'single', label: 'Single Print' }, { value: 'repeat', label: 'Repeat to Cover' },
-      ]} value={settings.coverage ?? 'single'} onChange={value => onPosition('coverage', value)} />}
+        { value: 'single', label: 'Single Print' }, { value: 'full-length', label: 'Full Length' },
+      ]} value={settings.coverage === 'repeat' ? 'full-length' : settings.coverage ?? 'single'} onChange={value => onPosition('coverage', value)} />}
+      {settings.coverage === 'full-length' && <p>Full Length continues the print to the tip at the selected Print Scale.</p>}
       {[
         ['scale', 'Print Scale', minPrintScale, maxPrintScale],
         ['x', 'Horizontal Position', -100, 100],
@@ -277,7 +287,9 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
 }
 
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
-  const repeat = settings.coverage === 'repeat' && hasImage(settings);
+  const repeat = ['repeat', 'full-length'].includes(settings.coverage) && hasImage(settings);
+  const mirrored = settings.coverage === 'full-length' && extendedTextures.has(settings.foil);
+  const showGaps = !guide && settings.coverage !== 'full-length';
   const continuous = !repeat && settings.continuous === true && hasImage(settings);
   const width = continuous ? bounds.width : bounds.width * settings.scale / 100 * (repeat ? .9 : 1);
   const height = continuous ? bounds.height : width * 1.25;
@@ -290,19 +302,24 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
     (height - 200 * scale) * (1 - settings.y / 100) / 2;
   const tintId = `${id}-tint`;
   return <defs>
-    <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height}
-      viewBox={continuous ? `0 0 ${width} ${height}` : '0 0 160 200'}
+    <pattern id={id} patternUnits="userSpaceOnUse" width={mirrored ? width * 2 : width} height={mirrored ? height * 2 : height}
+      viewBox={continuous ? `0 0 ${width} ${height}` : mirrored ? '0 0 320 400' : '0 0 160 200'}
       x={continuous ? bounds.x : bounds.x + bounds.width * settings.x / 100}
       y={continuous ? bounds.y : bounds.y + bounds.height * settings.y / 100}>
-      {!guide && <clipPath id={`${id}-gaps`}>
+      {showGaps && <clipPath id={`${id}-gaps`}>
         <path clipRule="evenodd" transform={continuous ? `scale(${width / 160} ${height / 200})` : undefined}
           d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
       </clipPath>}
-      <g clipPath={guide ? undefined : `url(#${id}-gaps)`}>
+      <g id={mirrored ? `${id}-tile` : undefined} clipPath={showGaps ? `url(#${id}-gaps)` : undefined}>
         <g transform={continuous ? `translate(${left} ${top}) scale(${scale})` : undefined}>
           <PrintArtwork id={tintId} settings={settings} />
         </g>
       </g>
+      {mirrored && <>
+        <use href={`#${id}-tile`} transform="translate(320 0) scale(-1 1)" />
+        <use href={`#${id}-tile`} transform="translate(0 400) scale(1 -1)" />
+        <use href={`#${id}-tile`} transform="translate(320 400) scale(-1 -1)" />
+      </>}
     </pattern>
   </defs>;
 }
