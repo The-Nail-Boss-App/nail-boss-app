@@ -3,7 +3,7 @@ import { matteLightingMask, topCoatApplication, TopCoatControls } from './TopCoa
 import { isArtworkColor } from './artworkColor';
 import { chromeApplication, chromeColor, ChromeSample } from './ChromeSponge';
 import { angledApplication } from './angledBrush';
-import { brushApplications, detailApplication } from './creativeApplication';
+import { brushApplications, detailApplication, polishBrushApplication } from './creativeApplication';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useReducer, useState } from 'react';
 import {
   applyHeroEffectToSurface, applyHeroLightingToEffect, createHeroDesignDocument, createHeroSurfaceInput, HeroDesignEventBus,
@@ -515,12 +515,17 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const topCoatActive = activeToolId === 'top-coat';
   const [coatFinish, setCoatFinish] = useState('gloss');
   const [coatWidth, setCoatWidth] = useState(28);
+  const [polishMode, setPolishMode] = useState('full');
+  const [polishBrushColor, setPolishBrushColor] = useState('#E54C9A');
+  const [polishBrushWidth, setPolishBrushWidth] = useState(16);
+  const [polishBrushOpacity, setPolishBrushOpacity] = useState(100);
+  const polishBrushActive = activeToolId === 'polish' && polishMode === 'brush';
   const brushActive = activeToolId === 'brush';
-  const paintingActive = brushActive || chromeActive || topCoatActive || foilActive;
-  const drawingMode = chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
+  const paintingActive = polishBrushActive || brushActive || chromeActive || topCoatActive || foilActive;
+  const drawingMode = polishBrushActive || chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
-  const paintingProfile = foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
-  const paintingIdPrefix = foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : 'detail-brush';
+  const paintingProfile = polishBrushActive ? polishBrushApplication : foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
+  const paintingIdPrefix = polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : 'detail-brush';
   const topCoatLightingMask = index => {
     const coating = topCoatActive && activeNailIndex === index;
     const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
@@ -860,6 +865,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   }, [heroDocument.nail.effect.id, heroDocument.nail.effect.parameters.primaryColor, heroDocument.nail.effect.parameters.secondaryColor]);
 
   const selectSavedPolish = (polish) => {
+    if (polishBrushActive && isArtworkColor(polish.colorHex)) {
+      setPolishBrushColor(polish.colorHex);
+      return;
+    }
     setPolishName(polish.name);
     changeFinish(polish.finish, polish.colorHex);
   };
@@ -1328,7 +1337,23 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {foilActive ? <TransferFoilControls foil={foilPattern} onFoil={selectFoil} sheets={foilSheets}
+          {activeTool.id === 'polish' && <CreativeModeSelector label="Polish application"
+            options={[{ value: 'full', label: 'Full Nail' }, { value: 'brush', label: 'Polish Brush' }]}
+            value={polishMode} onChange={mode => {
+              if (mode === 'brush' && isArtworkColor(activePolishColor)) setPolishBrushColor(activePolishColor);
+              setSelectedArtworkId('');
+              setPolishMode(mode);
+            }} />}
+          {polishBrushActive ? <section className="nail-design-studio__effect-creative" aria-label="Polish Brush controls">
+            <label>Brush color <input type="color" value={polishBrushColor}
+              onChange={event => setPolishBrushColor(event.target.value.toUpperCase())} /></label>
+            <CreativeSlider label="Brush Width" min={1} max={polishBrushApplication.maxWidth} step={1}
+              value={polishBrushWidth} valueLabel={`${polishBrushWidth}%`} onChange={event => setPolishBrushWidth(event.target.valueAsNumber)} />
+            <CreativeSlider label="Brush Opacity" min={1} max={100} step={1}
+              value={polishBrushOpacity} valueLabel={`${polishBrushOpacity}%`} onChange={event => setPolishBrushOpacity(event.target.valueAsNumber)} />
+            <p>Drag on the nail to paint a polish layer.</p>
+            {brush.notice && <p role="status">{brush.notice}</p>}
+          </section> : foilActive ? <TransferFoilControls foil={foilPattern} onFoil={selectFoil} sheets={foilSheets}
             settings={foilSelection} onPosition={(key, value) => {
               setFoilPosition(position => {
                 if (key === 'reset-inks') {
@@ -1520,9 +1545,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       strokes={brushStrokes[brushNailId(index)]} selecting={managingLayers && !paintingActive} selectedArtwork={selectedArtworkId}
-                      onSelectArtwork={id => selectArtwork(index, id)} color={chromeActive ? chromeColor : brushColor} width={foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
+                      onSelectArtwork={id => selectArtwork(index, id)} color={polishBrushActive ? polishBrushColor : chromeActive ? chromeColor : brushColor} width={polishBrushActive ? polishBrushWidth : foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => {
                         if (stroke) setSelectedArtworkId('');
@@ -1569,7 +1594,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <h3>Artwork layers</h3>
             {nailLayers.length ? <ul>{nailLayers.map((layer, index) => <li key={layer.id}>
               <button type="button" aria-pressed={layer.id === selectedArtworkId} onClick={() => setSelectedArtworkId(layer.id)}>
-                {layer.name} · {nailLayers.length - index}{!layer.visible && ' (hidden)'}
+                {layer.payload.kind === polishBrushApplication.kind ? `Polish ${layer.payload.color}` : layer.name} · {nailLayers.length - index}{!layer.visible && ' (hidden)'}
               </button>
             </li>)}</ul> : <p>No artwork layers on this nail.</p>}
             {selectedArtwork && <fieldset disabled={selectedArtwork.locked}>

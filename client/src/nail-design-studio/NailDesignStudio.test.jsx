@@ -206,6 +206,45 @@ describe('DS-03 Polish Studio repair', () => {
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('paints separate polish layers without covering the base nail', async () => {
+    await click(container.querySelector('#nail-tool-polish'));
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Polish Brush'));
+    const nail = container.querySelector('[data-testid="stage-nail"]');
+    const base = nail.dataset.renderColor;
+    const hit = nail.querySelector('.studio-detail-brush-hit');
+    const color = container.querySelector('[aria-label="Polish Brush controls"] input[type="color"]');
+    const originalPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    hit.getScreenCTM = () => ({ inverse: () => ({}) });
+    hit.setPointerCapture = () => {};
+    const pointer = (type, x, y) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+      return act(async () => hit.dispatchEvent(event));
+    };
+    try {
+      await type(color, '#ff0000');
+      expect(nail.dataset.renderColor).toBe(base);
+      await pointer('pointerdown', 110, 110);
+      await pointer('pointerup', 120, 150);
+      await type(color, '#0000ff');
+      await pointer('pointerdown', 115, 110);
+      await pointer('pointerup', 130, 150);
+    } finally {
+      window.DOMPoint = originalPoint;
+    }
+    expect(nail.dataset.renderColor).toBe(base);
+    expect([...nail.querySelectorAll('[data-brush-marks] polyline')].map(mark => mark.getAttribute('stroke')))
+      .toEqual(['#FF0000', '#0000FF']);
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Manage Layers'));
+    const panel = container.querySelector('[aria-label="Nail Layers"]');
+    expect(panel.textContent).toContain('Polish #FF0000');
+    expect(panel.textContent).toContain('Polish #0000FF');
+  });
+
   it('rub-applies chrome without changing the base and restores the silver stroke after saving', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {

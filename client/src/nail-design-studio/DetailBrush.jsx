@@ -7,7 +7,7 @@ import './DetailBrush.css';
 import { eraseTargets } from './brushErase';
 import { MAX_POINTS } from './brushHistory';
 
-import { applicationTracks, brushApplications, detailApplication, normalizePoint } from './creativeApplication';
+import { applicationTracks, brushApplications, detailApplication, normalizePoint, polishBrushApplication } from './creativeApplication';
 import { canonicalFanPoints, fanApplication, fanCursorWidth } from './fanBrush';
 import { angledApplication } from './angledBrush';
 export { normalizePoint } from './creativeApplication';
@@ -189,6 +189,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     };
     if (angled) stroke.settings = { aspect: bounds.height / bounds.width, secondColor, bristleTexture: true };
     const coating = mode === 'Pen' && profile === topCoatApplication;
+    if (mode === 'Pen' && profile === polishBrushApplication) stroke.settings = { opacity };
     if (coating) stroke.settings = { finish: coatFinish };
     if (mode === 'Pen' && profile === transferFoilApplication) stroke.settings = brushFoilSettings(foilSelection);
     if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };
