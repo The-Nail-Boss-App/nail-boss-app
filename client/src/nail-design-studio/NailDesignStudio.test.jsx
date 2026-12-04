@@ -248,11 +248,17 @@ describe('DS-03 Polish Studio repair', () => {
   it('commits the positioned image foil with Apply Foil to Nail and restores it after reload', async () => {
     await click(container.querySelector('#nail-tool-transfer-foils'));
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
-    await click(button('Neon Flame Gloss'));
+    const realistic = container.querySelector('.studio-foil-grid[aria-label="Realistic Prints"]');
+    expect([...realistic.querySelectorAll('h4')].slice(0, 3).map(heading => heading.textContent))
+      .toEqual(['Coastal', 'Fabrics & Textures', 'Stones & Metals']);
+    for (const group of [...realistic.querySelectorAll('.studio-foil-collection')].slice(0, 3)) {
+      expect(group.querySelectorAll('button')).toHaveLength(4);
+    }
+    await click(button('Opal Smoke'));
     expect(container.querySelector('[data-foil-positioning-preview]')).toBeTruthy();
     await click(button('Apply Foil to Nail'));
     const artwork = () => container.querySelector('[data-brush-marks] [data-printed-transfer]');
-    expect(artwork()?.querySelector('image')?.getAttribute('href')).toContain('neon-flames.webp');
+    expect(artwork()?.querySelector('image')?.getAttribute('href')).toContain('opal-smoke.webp');
     expect(container.querySelector('[data-foil-positioning-preview]')).toBeNull();
     await click(container.querySelector('[aria-label="Undo"]'));
     expect(artwork()).toBeNull();
