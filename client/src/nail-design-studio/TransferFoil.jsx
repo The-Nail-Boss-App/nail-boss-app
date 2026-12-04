@@ -78,8 +78,8 @@ export const printedFoil = settings => builtInPrints.has(settings?.foil) || sett
 export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
-    ...(custom.src ? { image: custom.src, vivid: true } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
+    ...(custom.src ? { image: custom.src, vivid: true, continuous: true, scale: Math.max(100, position.scale) } : {}) } :
+    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, scale: Math.max(100, position.scale) } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function loadFoilSheets() {
@@ -104,7 +104,7 @@ export function saveFoilSheet(sheet) {
 
 export function SheetArtwork({ foil = floralFoilId, image, settings }) {
   const source = image ?? realisticById.get(foil)?.src;
-  if (source) return <image href={source} width="160" height="200" />;
+  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.continuous ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
   if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
   if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} settings={settings} />;
@@ -229,7 +229,7 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {[
-        ['scale', 'Print Scale', 50, 150],
+        ['scale', 'Print Scale', settings.continuous ? 100 : 50, 150],
         ['x', 'Horizontal Position', -100, 100],
         ['y', 'Vertical Position', -100, 100],
       ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
@@ -246,18 +246,26 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
 }
 
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
-  const width = bounds.width * settings.scale / 100;
-  const height = width * 1.25;
+  const continuous = settings.continuous === true && hasImage(settings);
+  const width = continuous ? bounds.width : bounds.width * settings.scale / 100;
+  const height = continuous ? bounds.height : width * 1.25;
+  const scale = continuous ? Math.max(width / 160, height / 200) * Math.max(1, settings.scale / 100) : 1;
+  const left = (width - 160 * scale) * (1 - settings.x / 100) / 2;
+  const top = (height - 200 * scale) * (1 - settings.y / 100) / 2;
   const tintId = `${id}-tint`;
   return <defs>
-    <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height} viewBox="0 0 160 200"
-      x={bounds.x + bounds.width * settings.x / 100}
-      y={bounds.y + bounds.height * settings.y / 100}>
+    <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height}
+      viewBox={continuous ? `0 0 ${width} ${height}` : '0 0 160 200'}
+      x={continuous ? bounds.x : bounds.x + bounds.width * settings.x / 100}
+      y={continuous ? bounds.y : bounds.y + bounds.height * settings.y / 100}>
       {!guide && <clipPath id={`${id}-gaps`}>
-        <path clipRule="evenodd" d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
+        <path clipRule="evenodd" transform={continuous ? `scale(${width / 160} ${height / 200})` : undefined}
+          d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
       </clipPath>}
       <g clipPath={guide ? undefined : `url(#${id}-gaps)`}>
-        <PrintArtwork id={tintId} settings={settings} />
+        <g transform={continuous ? `translate(${left} ${top}) scale(${scale})` : undefined}>
+          <PrintArtwork id={tintId} settings={settings} />
+        </g>
       </g>
     </pattern>
   </defs>;
