@@ -75,6 +75,66 @@ describe('DS-03 Polish Studio repair', () => {
     expect(appearance()).toEqual(savedAppearance);
   });
 
+  it('drags an emerald directly on a different nail without opening Layers', async () => {
+    await click(container.querySelector('input[value="full"]'));
+    const slots = container.querySelectorAll('[data-testid="nail-slot"]');
+    await click(slots[1]);
+    await click(container.querySelector('#nail-tool-gems'));
+    await click(container.querySelector('[aria-label="Add Emerald-Cut Gem"]'));
+    await click(slots[0]);
+    await click(container.querySelector('#nail-tool-polish'));
+    const emerald = slots[1].querySelector('[data-sticker-id]');
+    expect(emerald.classList.contains('studio-sticker-draggable')).toBe(true);
+    const initial = emerald.dataset.stickerTransform;
+    const originalPoint = globalThis.DOMPoint;
+    globalThis.DOMPoint = class {
+      constructor(x, y) { this.x = x; this.y = y; }
+      matrixTransform() { return this; }
+    };
+    emerald.ownerSVGElement.getScreenCTM = () => ({ inverse: () => ({}) });
+    emerald.setPointerCapture = jest.fn();
+    const pointer = (type, x) => {
+      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 100 });
+      Object.defineProperty(event, 'pointerId', { value: 9 });
+      return act(async () => emerald.dispatchEvent(event));
+    };
+    try {
+      await pointer('pointerdown', 100);
+      await pointer('pointermove', 112);
+      await pointer('pointerup', 112);
+    } finally {
+      globalThis.DOMPoint = originalPoint;
+    }
+    expect(emerald.dataset.stickerTransform).not.toBe(initial);
+    expect(emerald.dataset.artworkSelected).toBe('true');
+    expect(slots[1].dataset.active).toBe('true');
+    expect(container.querySelector('[aria-label="Nail Layers"]')).toBeNull();
+  });
+
+  it('manages only the selected nail artwork from Design Properties', async () => {
+    await click(container.querySelector('input[value="full"]'));
+    const slots = container.querySelectorAll('[data-testid="nail-slot"]');
+    await click(slots[1]);
+    await click(container.querySelector('#nail-tool-gems'));
+    await click(container.querySelector('[aria-label="Add Emerald-Cut Gem"]'));
+    await click(container.querySelector('[aria-label="Add Clear Round Rhinestone"]'));
+    const properties = container.querySelector('#design-properties-panel');
+    const button = name => [...properties.querySelectorAll('button')].find(item => item.textContent === name);
+    const layers = () => properties.querySelector('[aria-label="Nail Layers"]');
+    await click(button('Manage Layers'));
+    expect(properties.querySelector('h3').textContent).toBe('Left Index');
+    expect(layers().querySelectorAll('li')).toHaveLength(2);
+    await click(layers().querySelector('li button'));
+    await click(button('Move Down'));
+    await click(button('Delete Layer'));
+    expect(layers().querySelectorAll('li')).toHaveLength(1);
+    await click(slots[0]);
+    expect(properties.querySelector('h3').textContent).toBe('Left Thumb');
+    expect(layers().querySelectorAll('li')).toHaveLength(0);
+    await click(slots[1]);
+    expect(layers().querySelectorAll('li')).toHaveLength(1);
+  });
+
   it('places and edits raised embellishments with independent flips and per-nail history', async () => {
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const add = name => click(container.querySelector(`[aria-label="Add ${name}"]`));
@@ -144,6 +204,45 @@ describe('DS-03 Polish Studio repair', () => {
     expect(controls.querySelector('label:nth-of-type(2) input').value).toBe('#04b1e6');
     expect(controls.compareDocumentPosition(container.querySelector('.studio-sticker-tray'))
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('paints separate polish layers without covering the base nail', async () => {
+    await click(container.querySelector('#nail-tool-polish'));
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Polish Brush'));
+    const nail = container.querySelector('[data-testid="stage-nail"]');
+    const base = nail.dataset.renderColor;
+    const hit = nail.querySelector('.studio-detail-brush-hit');
+    const color = container.querySelector('[aria-label="Polish Brush controls"] input[type="color"]');
+    const originalPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    hit.getScreenCTM = () => ({ inverse: () => ({}) });
+    hit.setPointerCapture = () => {};
+    const pointer = (type, x, y) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+      return act(async () => hit.dispatchEvent(event));
+    };
+    try {
+      await type(color, '#ff0000');
+      expect(nail.dataset.renderColor).toBe(base);
+      await pointer('pointerdown', 110, 110);
+      await pointer('pointerup', 120, 150);
+      await type(color, '#0000ff');
+      await pointer('pointerdown', 115, 110);
+      await pointer('pointerup', 130, 150);
+    } finally {
+      window.DOMPoint = originalPoint;
+    }
+    expect(nail.dataset.renderColor).toBe(base);
+    expect([...nail.querySelectorAll('[data-brush-marks] polyline')].map(mark => mark.getAttribute('stroke')))
+      .toEqual(['#FF0000', '#0000FF']);
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Manage Layers'));
+    const panel = container.querySelector('[aria-label="Nail Layers"]');
+    expect(panel.textContent).toContain('Polish #FF0000');
+    expect(panel.textContent).toContain('Polish #0000FF');
   });
 
   it('rub-applies chrome without changing the base and restores the silver stroke after saving', async () => {

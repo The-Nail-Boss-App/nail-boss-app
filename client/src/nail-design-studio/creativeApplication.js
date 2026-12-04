@@ -29,8 +29,18 @@ export const detailApplication = {
   tracks: stroke => [stroke],
 };
 
+export const polishBrushApplication = {
+  kind: 'anitaset.polish-brush',
+  version: 1,
+  name: 'Polish Brush',
+  maxWidth: 48,
+  maxTrackWidth: 48,
+  validSettings: settings => Number.isInteger(settings.opacity) && settings.opacity >= 1 && settings.opacity <= 100,
+  tracks: stroke => [{ ...stroke, opacity: stroke.settings.opacity / 100 }],
+};
+
 export const brushApplications = [detailApplication, fanApplication, angledApplication];
-export const artworkApplications = [...brushApplications, chromeApplication, topCoatApplication, transferFoilApplication];
+export const artworkApplications = [...brushApplications, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
