@@ -2,6 +2,7 @@ import { isArtworkColor } from './artworkColor';
 import './FoilDrawers.css';
 import { useId, useState } from 'react';
 import { HeroArtistFoilArtwork, heroArtistFoilCollections, heroArtistFoils } from './HeroArtistFoils';
+import { everydayPrints, layeringPatterns, metallicTransfers } from './EverydayFoils';
 import { BasicsFoilArtwork, basicsFoils, basicsFoilPalettes } from './BasicsFoilArtwork';
 import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { isStickerImage } from './artworkImage';
@@ -39,7 +40,9 @@ const realisticCollections = [
   })),
 }));
 const realisticFoils = realisticCollections.flatMap(({ cards }) => cards);
-const realisticById = new Map(realisticFoils.map(sheet => [sheet.value, sheet]));
+const imageFoils = new Map(
+  [...realisticFoils, ...everydayPrints, ...layeringPatterns, ...metallicTransfers].map(sheet => [sheet.value, sheet]),
+);
 const artistCards = heroArtistFoilCollections.flatMap(({ shopName, options }) =>
   options.map(sheet => ({ ...sheet, shopName })));
 const drawerOptions = [
@@ -48,12 +51,12 @@ const drawerOptions = [
 ];
 
 const patternPalette = foil => basicsFoilPalettes[foil] ?? heroArtistFoils.get(foil)?.palette;
-const hasImage = settings => !!(settings.image || realisticById.has(settings.foil) || heroArtistFoils.get(settings.foil)?.src);
+const hasImage = settings => !!(settings.image || imageFoils.has(settings.foil) || heroArtistFoils.get(settings.foil)?.src);
 const minPrintScale = 10;
 const maxPrintScale = 250;
 const inkKeys = Array.from({ length: 7 }, (_, index) => `ink${index}`);
 
-const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys(), ...realisticById.keys()]);
+const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys(), ...imageFoils.keys()]);
 const customFoilKey = 'anitaset.custom-foils.v1';
 const flower = artistFlorals.find(asset => asset.id === 'florals-lani-petal-flower');
 const sprig = artistFlorals.find(asset => asset.id === 'florals-lani-petal-sprig');
@@ -105,7 +108,7 @@ export function saveFoilSheet(sheet) {
 }
 
 export function SheetArtwork({ foil = floralFoilId, image, settings }) {
-  const source = image ?? realisticById.get(foil)?.src;
+  const source = image ?? imageFoils.get(foil)?.src;
   if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
   if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
@@ -122,18 +125,23 @@ export function SheetArtwork({ foil = floralFoilId, image, settings }) {
 
 function FoilDrawers({ foil, onFoil, sheets }) {
   const drawers = {
-    realistic: [...realisticFoils, ...artistCards.filter(sheet => sheet.src)],
-    patterns: [...basicsFoils, { value: floralFoilId, label: 'Blush Peony Print' }, ...artistCards.filter(sheet => !sheet.src)],
-    metallics: foils,
+    realistic: [...realisticFoils, ...everydayPrints, ...artistCards.filter(sheet => sheet.src)],
+    patterns: [...basicsFoils, { value: floralFoilId, label: 'Blush Peony Print' }, ...artistCards.filter(sheet => !sheet.src), ...layeringPatterns],
+    metallics: [...foils, ...metallicTransfers],
     mine: sheets.map(sheet => ({ value: sheet.id, label: sheet.name, image: sheet.src, template: sheet.template })),
   };
   const activeDrawer = Object.keys(drawers).find(key => drawers[key].some(sheet => sheet.value === foil));
   const [openedDrawer, setOpenedDrawer] = useState(null);
   const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
   const id = useId();
-  const groups = drawer === 'realistic'
-    ? [...realisticCollections, { name: 'Hero Artist Prints', cards: artistCards.filter(sheet => sheet.src) }]
-    : [{ cards: drawers[drawer] }];
+  const groups = {
+    realistic: [...realisticCollections, { name: 'Everyday Prints', cards: everydayPrints },
+      { name: 'Hero Artist Prints', cards: artistCards.filter(sheet => sheet.src) }],
+    patterns: [{ cards: drawers.patterns.slice(0, -layeringPatterns.length) },
+      { name: 'Layering Patterns', cards: layeringPatterns }],
+    metallics: [{ cards: foils }, { name: 'Metallic Transfers', cards: metallicTransfers }],
+    mine: [{ cards: drawers.mine }],
+  }[drawer];
   return <>
     <h3>Foil Drawers</h3>
     <CreativeModeSelector label="Foil Drawers" options={drawerOptions} value={drawer} onChange={setOpenedDrawer} />
@@ -142,7 +150,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
         role={name ? 'group' : undefined} aria-label={name}>
         {name && <h4>{name}</h4>}
         {cards.map(sheet => {
-          const metallic = drawer === 'metallics';
+          const metallic = drawer === 'metallics' && !sheet.src;
           const cardId = id + '-' + sheet.value;
           return <button key={sheet.value} className="studio-foil-card" type="button"
             aria-pressed={sheet.value === foil} onClick={() => onFoil(sheet.value)}>
