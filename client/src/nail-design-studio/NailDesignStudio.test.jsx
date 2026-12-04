@@ -111,6 +111,30 @@ describe('DS-03 Polish Studio repair', () => {
     expect(container.querySelector('[aria-label="Nail Layers"]')).toBeNull();
   });
 
+  it('manages only the selected nail artwork from Design Properties', async () => {
+    await click(container.querySelector('input[value="full"]'));
+    const slots = container.querySelectorAll('[data-testid="nail-slot"]');
+    await click(slots[1]);
+    await click(container.querySelector('#nail-tool-gems'));
+    await click(container.querySelector('[aria-label="Add Emerald-Cut Gem"]'));
+    await click(container.querySelector('[aria-label="Add Clear Round Rhinestone"]'));
+    const properties = container.querySelector('#design-properties-panel');
+    const button = name => [...properties.querySelectorAll('button')].find(item => item.textContent === name);
+    const layers = () => properties.querySelector('[aria-label="Nail Layers"]');
+    await click(button('Manage Layers'));
+    expect(properties.querySelector('h3').textContent).toBe('Left Index');
+    expect(layers().querySelectorAll('li')).toHaveLength(2);
+    await click(layers().querySelector('li button'));
+    await click(button('Move Down'));
+    await click(button('Delete Layer'));
+    expect(layers().querySelectorAll('li')).toHaveLength(1);
+    await click(slots[0]);
+    expect(properties.querySelector('h3').textContent).toBe('Left Thumb');
+    expect(layers().querySelectorAll('li')).toHaveLength(0);
+    await click(slots[1]);
+    expect(layers().querySelectorAll('li')).toHaveLength(1);
+  });
+
   it('places and edits raised embellishments with independent flips and per-nail history', async () => {
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const add = name => click(container.querySelector(`[aria-label="Add ${name}"]`));
