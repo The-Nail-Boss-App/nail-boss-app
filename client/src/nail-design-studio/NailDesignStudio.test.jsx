@@ -245,6 +245,26 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('commits the positioned image foil with Apply Foil to Nail and restores it after reload', async () => {
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
+    await click(button('Neon Flame Gloss'));
+    expect(container.querySelector('[data-foil-positioning-preview]')).toBeTruthy();
+    await click(button('Apply Foil to Nail'));
+    const artwork = () => container.querySelector('[data-brush-marks] [data-printed-transfer]');
+    expect(artwork()?.querySelector('image')?.getAttribute('href')).toContain('neon-flames.webp');
+    expect(container.querySelector('[data-foil-positioning-preview]')).toBeNull();
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(artwork()).toBeNull();
+    await click(container.querySelector('[aria-label="Redo"]'));
+    expect(artwork()).toBeTruthy();
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(artwork()).toBeTruthy();
+  });
+
   it('offers all five Basics prints and reopens a saved houndstooth transfer', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
