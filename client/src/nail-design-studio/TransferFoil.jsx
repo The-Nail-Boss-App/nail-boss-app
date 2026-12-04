@@ -15,10 +15,30 @@ const foils = [
 
 export const floralFoilId = 'blush-peony';
 const customFoilKind = 'custom-print';
-const realisticFoils = [
-  ['neon-flames', 'Neon Flame Gloss'], ['nacre-shells', 'Nacre Shells'], ['rose-satin', 'Rose Satin'],
-  ['pool-light', 'Pool Light'], ['gilded-scrollwork', 'Gilded Scrollwork'], ['antique-lace', 'Antique Lace'],
-].map(([name, label]) => ({ value: `realistic-${name}`, label, src: `/assets/realistic-foils/${name}.webp` }));
+const realisticCollections = [
+  { name: 'Coastal', shopName: 'Azure Tide', prints: [
+    ['mermaid-glass', 'Mermaid Glass'], ['tidal-garden', 'Tidal Garden'],
+    ['cabana-stripe', 'Cabana Stripe'], ['shoreline-foam', 'Shoreline Foam'],
+  ] },
+  { name: 'Fabrics & Textures', prints: [
+    ['mulberry-satin', 'Mulberry Satin'], ['ivory-brocade', 'Ivory Brocade'],
+    ['midnight-lace', 'Midnight Lace'], ['patent-croc', 'Patent Croc'],
+  ] },
+  { name: 'Stones & Metals', prints: [
+    ['silver-cameo', 'Silver Cameo'], ['amber-tortoise', 'Amber Tortoise'],
+    ['opal-smoke', 'Opal Smoke'], ['gold-leaf-fragments', 'Gold Leaf Fragments'],
+  ] },
+  { name: 'Original Prints', prints: [
+    ['neon-flames', 'Neon Flame Gloss'], ['nacre-shells', 'Nacre Shells'], ['rose-satin', 'Rose Satin'],
+    ['pool-light', 'Pool Light'], ['gilded-scrollwork', 'Gilded Scrollwork'], ['antique-lace', 'Antique Lace'],
+  ] },
+].map(({ name, shopName, prints }) => ({
+  name,
+  cards: prints.map(([asset, label]) => ({
+    value: `realistic-${asset}`, label, src: `/assets/realistic-foils/${asset}.webp`, shopName,
+  })),
+}));
+const realisticFoils = realisticCollections.flatMap(({ cards }) => cards);
 const realisticById = new Map(realisticFoils.map(sheet => [sheet.value, sheet]));
 const artistCards = heroArtistFoilCollections.flatMap(({ shopName, options }) =>
   options.map(sheet => ({ ...sheet, shopName })));
@@ -109,24 +129,31 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   const [openedDrawer, setOpenedDrawer] = useState(null);
   const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
   const id = useId();
+  const groups = drawer === 'realistic'
+    ? [...realisticCollections, { name: 'Hero Artist Prints', cards: artistCards.filter(sheet => sheet.src) }]
+    : [{ cards: drawers[drawer] }];
   return <>
     <h3>Foil Drawers</h3>
     <CreativeModeSelector label="Foil Drawers" options={drawerOptions} value={drawer} onChange={setOpenedDrawer} />
     <div className="studio-foil-grid" role="group" aria-label={drawerOptions.find(option => option.value === drawer).label}>
-      {drawers[drawer].map(sheet => {
-        const metallic = drawer === 'metallics';
-        const cardId = id + '-' + sheet.value;
-        return <button key={sheet.value} className="studio-foil-card" type="button"
-          aria-pressed={sheet.value === foil} onClick={() => onFoil(sheet.value)}>
-          <svg viewBox="0 0 160 200" aria-hidden="true">
-            {metallic ? <>
-              <TransferFoilPaints clipId={cardId} bounds={thumbnailBounds} />
-              <rect width="160" height="200" fill={foilPaint(cardId, sheet.value)} />
-            </> : <SheetArtwork foil={sheet.template ?? sheet.value} image={sheet.image} />}
-          </svg>
-          <span>{sheet.label}</span>{sheet.shopName && <small>{sheet.shopName}</small>}
-        </button>;
-      })}
+      {groups.map(({ name, cards }) => <div className="studio-foil-collection" key={name ?? drawer}
+        role={name ? 'group' : undefined} aria-label={name}>
+        {name && <h4>{name}</h4>}
+        {cards.map(sheet => {
+          const metallic = drawer === 'metallics';
+          const cardId = id + '-' + sheet.value;
+          return <button key={sheet.value} className="studio-foil-card" type="button"
+            aria-pressed={sheet.value === foil} onClick={() => onFoil(sheet.value)}>
+            <svg viewBox="0 0 160 200" aria-hidden="true">
+              {metallic ? <>
+                <TransferFoilPaints clipId={cardId} bounds={thumbnailBounds} />
+                <rect width="160" height="200" fill={foilPaint(cardId, sheet.value)} />
+              </> : <SheetArtwork foil={sheet.template ?? sheet.value} image={sheet.image} />}
+            </svg>
+            <span>{sheet.label}</span>{sheet.shopName && <small>{sheet.shopName}</small>}
+          </button>;
+        })}
+      </div>)}
     </div>
     {!drawers[drawer].length && <p>Save a sheet in Sticker Studio to see it here.</p>}
   </>;
