@@ -49,11 +49,8 @@ const drawerOptions = [
 
 const patternPalette = foil => basicsFoilPalettes[foil] ?? heroArtistFoils.get(foil)?.palette;
 const hasImage = settings => !!(settings.image || realisticById.has(settings.foil) || heroArtistFoils.get(settings.foil)?.src);
-const imageFraming = {
-  'realistic-silver-cameo': { asset: 'silver-cameo-medallion', width: 280, height: 208, minScale: 50, medallion: true },
-  'realistic-patent-croc': { asset: 'patent-croc-fine', width: 200, height: 377, minScale: 100 },
-};
-const framingFor = settings => settings?.framed === true ? imageFraming[settings.foil] : undefined;
+const minPrintScale = 10;
+const maxPrintScale = 250;
 const inkKeys = Array.from({ length: 7 }, (_, index) => `ink${index}`);
 
 const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys(), ...realisticById.keys()]);
@@ -72,7 +69,7 @@ export const transferFoilApplication = {
   validSettings: settings => ['tint', ...inkKeys].every(key =>
     settings[key] === undefined || isArtworkColor(settings[key])) && (settings.opacity === undefined || inRange(settings.opacity, 1, 100)) && (foils.some(foil => foil.value === settings.foil) || (
     (builtInPrints.has(settings.foil) || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
-    inRange(settings.scale, 50, 150) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
+    inRange(settings.scale, minPrintScale, maxPrintScale) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
   )),
   tracks: stroke => [{ ...stroke, foil: stroke.settings.foil, opacity: (stroke.settings.opacity ?? 100) / 100 }],
 };
@@ -82,14 +79,9 @@ export const printedFoil = settings => builtInPrints.has(settings?.foil) || sett
 
 export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
-  const framing = imageFraming[id];
-  if (framing) return {
-    foil: id, ...position, vivid: true, continuous: true, framed: true,
-    scale: Math.max(framing.minScale, position.scale),
-  };
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
-    ...(custom.src ? { image: custom.src, vivid: true, continuous: true, scale: Math.max(100, position.scale) } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, scale: Math.max(100, position.scale) } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
+    ...(custom.src ? { image: custom.src, vivid: true, continuous: true, framing: 'fit' } : {}) } :
+    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, framing: 'fit' } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function loadFoilSheets() {
@@ -113,10 +105,8 @@ export function saveFoilSheet(sheet) {
 }
 
 export function SheetArtwork({ foil = floralFoilId, image, settings }) {
-  const framing = settings ? framingFor(settings) : imageFraming[foil];
-  const source = framing ? `/assets/realistic-foils/${framing.asset}.webp` : image ?? realisticById.get(foil)?.src;
-  if (source) return <image href={source} width="160" height="200"
-    preserveAspectRatio={!framing && settings?.continuous ? 'xMidYMid slice' : 'xMidYMid meet'} />;
+  const source = image ?? realisticById.get(foil)?.src;
+  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
   if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
   if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} settings={settings} />;
@@ -197,14 +187,12 @@ function PrintColorFilter({ id, settings }) {
   </filter></defs>;
 }
 
-function PrintArtwork({ id, settings, framedSize }) {
+function PrintArtwork({ id, settings }) {
   const adjust = settings.tint || (settings.vivid && hasImage(settings));
   return <>
     {adjust && <PrintColorFilter id={id} settings={settings} />}
     <g filter={adjust ? `url(#${id})` : undefined}>
-      {framedSize ? <image href={`/assets/realistic-foils/${framedSize.asset}.webp`}
-        width={framedSize.width} height={framedSize.height} /> :
-        <SheetArtwork foil={settings.foil} image={settings.image} settings={settings} />}
+      <SheetArtwork foil={settings.foil} image={settings.image} settings={settings} />
     </g>
   </>;
 }
@@ -243,7 +231,7 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {[
-        ['scale', 'Print Scale', framingFor(settings)?.minScale ?? (settings.continuous ? 100 : 50), 150],
+        ['scale', 'Print Scale', minPrintScale, maxPrintScale],
         ['x', 'Horizontal Position', -100, 100],
         ['y', 'Vertical Position', -100, 100],
       ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
@@ -263,18 +251,13 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
   const continuous = settings.continuous === true && hasImage(settings);
   const width = continuous ? bounds.width : bounds.width * settings.scale / 100;
   const height = continuous ? bounds.height : width * 1.25;
-  const framing = framingFor(settings);
-  const imageWidth = framing?.width ?? 160;
-  const imageHeight = framing?.height ?? 200;
-  const medallion = framing?.medallion;
-  const magnification = settings.scale / 100;
-  const cover = Math.max(width / imageWidth, height / imageHeight);
-  const scale = medallion ? width * .9 / imageWidth * magnification :
-    continuous ? cover * Math.max(1, magnification) : 1;
-  const left = medallion ? (width - imageWidth * scale) / 2 + width * settings.x / 400 :
-    (width - imageWidth * scale) * (1 - settings.x / 100) / 2;
-  const top = medallion ? height * (.37 + settings.y / 400) - imageHeight * scale / 2 :
-    (height - imageHeight * scale) * (1 - settings.y / 100) / 2;
+  const fitted = continuous && settings.framing === 'fit';
+  const scale = fitted ? Math.min(width / 160, height / 200) * .9 * settings.scale / 100 :
+    continuous ? Math.max(width / 160, height / 200) * Math.max(1, settings.scale / 100) : 1;
+  const left = fitted ? (width - 160 * scale) / 2 + width * settings.x / 200 :
+    (width - 160 * scale) * (1 - settings.x / 100) / 2;
+  const top = fitted ? (height - 200 * scale) / 2 + height * settings.y / 200 :
+    (height - 200 * scale) * (1 - settings.y / 100) / 2;
   const tintId = `${id}-tint`;
   return <defs>
     <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height}
@@ -287,12 +270,7 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
       </clipPath>}
       <g clipPath={guide ? undefined : `url(#${id}-gaps)`}>
         <g transform={continuous ? `translate(${left} ${top}) scale(${scale})` : undefined}>
-          {medallion && <clipPath id={`${id}-medallion`}>
-            <ellipse cx={imageWidth / 2} cy={imageHeight / 2} rx={imageWidth / 2} ry={imageHeight / 2} />
-          </clipPath>}
-          <g clipPath={medallion ? `url(#${id}-medallion)` : undefined}>
-            <PrintArtwork id={tintId} settings={settings} framedSize={framing} />
-          </g>
+          <PrintArtwork id={tintId} settings={settings} />
         </g>
       </g>
     </pattern>

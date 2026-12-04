@@ -184,37 +184,26 @@ test('older foil sheets can be recolored and transfers retain their original set
 
 test('image foil spans long nail bounds once in preview and transfer while legacy foils retain their layout', () => {
   const longBounds = { x: 12, y: 20, width: 80, height: 400 };
-  const settings = foilSettings('realistic-shoreline-foam', [], { x: 100, y: -100, scale: 150, opacity: 100 });
+  const settings = foilSettings('realistic-shoreline-foam', [], { x: 0, y: 0, scale: 100, opacity: 100 });
   const render = (selection, guide) => renderToStaticMarkup(<svg>
     <PrintedFoilPaint id="shoreline" bounds={longBounds} settings={selection} guide={guide} />
   </svg>);
   for (const guide of [true, false]) {
     const markup = render(settings, guide);
     expect(markup).toContain('width="80" height="400" viewBox="0 0 80 400" x="12" y="20"');
-    expect(markup).toContain('translate(0 -200) scale(3)');
+    expect(markup).toContain('translate(4 155) scale(0.45)');
+    expect(markup).not.toContain('xMidYMid slice');
     expect(markup.match(/shoreline-foam\.webp/g)).toHaveLength(1);
   }
-  const { continuous, ...legacy } = settings;
+  for (const scale of [10, 250]) {
+    expect(transferFoilApplication.validSettings({ ...settings, scale })).toBe(true);
+  }
+  expect(transferFoilApplication.validSettings({ ...settings, scale: 9 })).toBe(false);
+  const { continuous, framing, ...legacy } = settings;
+  expect(framing).toBe('fit');
+  expect(render({ ...legacy, continuous }, false)).toContain('translate(-120 0) scale(2)');
   expect(continuous).toBe(true);
-  expect(render(legacy, false)).toContain('width="120" height="150" viewBox="0 0 160 200"');
+  expect(render(legacy, false)).toContain('width="80" height="100" viewBox="0 0 160 200"');
   expect(render({ ...settings, foil: 'classic-houndstooth' }, false))
-    .toContain('width="120" height="150" viewBox="0 0 160 200"');
-});
-
-test('Silver Cameo and Patent Croc use individual artwork framing while saved transfers keep their source', () => {
-  const longBounds = { x: 12, y: 20, width: 80, height: 400 };
-  const position = { x: 0, y: 0, scale: 100, opacity: 100 };
-  const render = settings => renderToStaticMarkup(<svg>
-    <PrintedFoilPaint id="framing" bounds={longBounds} settings={settings} />
-  </svg>);
-  const cameo = foilSettings('realistic-silver-cameo', [], position);
-  const markup = render(cameo);
-  expect(markup).toContain('silver-cameo-medallion.webp');
-  expect(markup).toContain('translate(4 ');
-  expect(markup).toContain('<ellipse cx="140" cy="104"');
-  expect(foilSettings(cameo.foil, [], { ...position, scale: 65 }).scale).toBe(65);
-  expect(render({ ...cameo, framed: undefined })).toContain('silver-cameo.webp');
-  const croc = foilSettings('realistic-patent-croc', [], position);
-  expect(render(croc)).toContain('patent-croc-fine.webp" width="200" height="377"');
-  expect(render({ ...croc, framed: undefined })).toContain('patent-croc.webp');
+    .toContain('width="80" height="100" viewBox="0 0 160 200"');
 });
