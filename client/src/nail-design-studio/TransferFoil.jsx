@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { isArtworkColor } from './artworkColor';
+import './FoilDrawers.css';
+import { useId, useState } from 'react';
 import { HeroArtistFoilArtwork, heroArtistFoilCollections, heroArtistFoils } from './HeroArtistFoils';
-import { BasicsFoilArtwork, basicsFoils } from './BasicsFoilArtwork';
+import { BasicsFoilArtwork, basicsFoils, basicsFoilPalettes } from './BasicsFoilArtwork';
 import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { isStickerImage } from './artworkImage';
 import { CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
@@ -13,7 +15,23 @@ const foils = [
 
 export const floralFoilId = 'blush-peony';
 const customFoilKind = 'custom-print';
-const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys()]);
+const realisticFoils = [
+  ['neon-flames', 'Neon Flame Gloss'], ['nacre-shells', 'Nacre Shells'], ['rose-satin', 'Rose Satin'],
+  ['pool-light', 'Pool Light'], ['gilded-scrollwork', 'Gilded Scrollwork'], ['antique-lace', 'Antique Lace'],
+].map(([name, label]) => ({ value: `realistic-${name}`, label, src: `/assets/realistic-foils/${name}.webp` }));
+const realisticById = new Map(realisticFoils.map(sheet => [sheet.value, sheet]));
+const artistCards = heroArtistFoilCollections.flatMap(({ shopName, options }) =>
+  options.map(sheet => ({ ...sheet, shopName })));
+const drawerOptions = [
+  { value: 'realistic', label: 'Realistic Prints' }, { value: 'patterns', label: 'Patterns' },
+  { value: 'metallics', label: 'Metallics' }, { value: 'mine', label: 'My Foils' },
+];
+
+const patternPalette = foil => basicsFoilPalettes[foil] ?? heroArtistFoils.get(foil)?.palette;
+const hasImage = settings => !!(settings.image || realisticById.has(settings.foil) || heroArtistFoils.get(settings.foil)?.src);
+const inkKeys = Array.from({ length: 7 }, (_, index) => `ink${index}`);
+
+const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys(), ...realisticById.keys()]);
 const customFoilKey = 'anitaset.custom-foils.v1';
 const flower = artistFlorals.find(asset => asset.id === 'florals-lani-petal-flower');
 const sprig = artistFlorals.find(asset => asset.id === 'florals-lani-petal-sprig');
@@ -26,7 +44,8 @@ export const transferFoilApplication = {
   maxWidth: 48,
   maxTrackWidth: 48,
   maxImageLength: 850000,
-  validSettings: settings => (settings.opacity === undefined || inRange(settings.opacity, 1, 100)) && (foils.some(foil => foil.value === settings.foil) || (
+  validSettings: settings => ['tint', ...inkKeys].every(key =>
+    settings[key] === undefined || isArtworkColor(settings[key])) && (settings.opacity === undefined || inRange(settings.opacity, 1, 100)) && (foils.some(foil => foil.value === settings.foil) || (
     (builtInPrints.has(settings.foil) || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
     inRange(settings.scale, 50, 150) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
   )),
@@ -39,8 +58,8 @@ export const printedFoil = settings => builtInPrints.has(settings?.foil) || sett
 export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
-    ...(custom.src ? { image: custom.src } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...position } : { foil: id, opacity: position.opacity };
+    ...(custom.src ? { image: custom.src, vivid: true } : {}) } :
+    builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function loadFoilSheets() {
@@ -63,11 +82,12 @@ export function saveFoilSheet(sheet) {
   return sheets;
 }
 
-export function SheetArtwork({ foil = floralFoilId, image }) {
-  if (image) return <image href={image} width="160" height="200" />;
+export function SheetArtwork({ foil = floralFoilId, image, settings }) {
+  const source = image ?? realisticById.get(foil)?.src;
+  if (source) return <image href={source} width="160" height="200" />;
   const artistSheet = heroArtistFoils.get(foil);
-  if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} />;
-  if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} />;
+  if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
+  if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} settings={settings} />;
   return <>
     <g transform="translate(47 51) rotate(-19) scale(.92)"><ArtistFloralArtwork asset={flower} /></g>
     <g transform="translate(108 106) rotate(57) scale(1.12)"><ArtistFloralArtwork asset={flower} /></g>
@@ -78,38 +98,109 @@ export function SheetArtwork({ foil = floralFoilId, image }) {
   </>;
 }
 
+function FoilDrawers({ foil, onFoil, sheets }) {
+  const drawers = {
+    realistic: [...realisticFoils, ...artistCards.filter(sheet => sheet.src)],
+    patterns: [...basicsFoils, { value: floralFoilId, label: 'Blush Peony Print' }, ...artistCards.filter(sheet => !sheet.src)],
+    metallics: foils,
+    mine: sheets.map(sheet => ({ value: sheet.id, label: sheet.name, image: sheet.src, template: sheet.template })),
+  };
+  const activeDrawer = Object.keys(drawers).find(key => drawers[key].some(sheet => sheet.value === foil));
+  const [openedDrawer, setOpenedDrawer] = useState(null);
+  const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
+  const id = useId();
+  return <>
+    <h3>Foil Drawers</h3>
+    <CreativeModeSelector label="Foil Drawers" options={drawerOptions} value={drawer} onChange={setOpenedDrawer} />
+    <div className="studio-foil-grid" role="group" aria-label={drawerOptions.find(option => option.value === drawer).label}>
+      {drawers[drawer].map(sheet => {
+        const metallic = drawer === 'metallics';
+        const cardId = id + '-' + sheet.value;
+        return <button key={sheet.value} className="studio-foil-card" type="button"
+          aria-pressed={sheet.value === foil} onClick={() => onFoil(sheet.value)}>
+          <svg viewBox="0 0 160 200" aria-hidden="true">
+            {metallic ? <>
+              <TransferFoilPaints clipId={cardId} bounds={thumbnailBounds} />
+              <rect width="160" height="200" fill={foilPaint(cardId, sheet.value)} />
+            </> : <SheetArtwork foil={sheet.template ?? sheet.value} image={sheet.image} />}
+          </svg>
+          <span>{sheet.label}</span>{sheet.shopName && <small>{sheet.shopName}</small>}
+        </button>;
+      })}
+    </div>
+    {!drawers[drawer].length && <p>Save a sheet in Sticker Studio to see it here.</p>}
+  </>;
+}
+
+const thumbnailBounds = { x: 0, y: 0, width: 160, height: 200 };
+
+export function FoilTint({ id, tint }) {
+  const channels = [1, 3, 5].map(start => parseInt(tint.slice(start, start + 2), 16) / 255);
+  return <defs><filter id={id} colorInterpolationFilters="sRGB">
+    <feColorMatrix type="saturate" values="0" />
+    <feComponentTransfer>
+      <feFuncR type="table" tableValues={`0 ${channels[0]} 1`} />
+      <feFuncG type="table" tableValues={`0 ${channels[1]} 1`} />
+      <feFuncB type="table" tableValues={`0 ${channels[2]} 1`} />
+    </feComponentTransfer>
+  </filter></defs>;
+}
+
+function PrintColorFilter({ id, settings }) {
+  if (settings.tint) return <FoilTint id={id} tint={settings.tint} />;
+  return <defs><filter id={id} colorInterpolationFilters="sRGB">
+    <feColorMatrix type="saturate" values="1.12" />
+    <feComponentTransfer>
+      <feFuncR type="linear" slope="1.08" intercept="-.04" />
+      <feFuncG type="linear" slope="1.08" intercept="-.04" />
+      <feFuncB type="linear" slope="1.08" intercept="-.04" />
+    </feComponentTransfer>
+  </filter></defs>;
+}
+
+function PrintArtwork({ id, settings }) {
+  const adjust = settings.tint || (settings.vivid && hasImage(settings));
+  return <>
+    {adjust && <PrintColorFilter id={id} settings={settings} />}
+    <g filter={adjust ? `url(#${id})` : undefined}>
+      <SheetArtwork foil={settings.foil} image={settings.image} settings={settings} />
+    </g>
+  </>;
+}
+
+function FoilColors({ settings, onPosition }) {
+  const palette = patternPalette(settings.foil);
+  return <fieldset className="studio-foil-colors">
+    <legend>{palette ? 'Pattern Colors' : 'Print Color'}</legend>
+    {palette ? <>
+      {palette.map((color, index) => <label key={inkKeys[index]}>
+        {index === 0 && settings.foil !== 'wavy-rainbow' ? 'Background' :
+          palette.length === 2 ? 'Pattern' : `Color ${index + 1}`}
+        <input type="color" value={settings[inkKeys[index]] ?? color}
+          onChange={event => onPosition(inkKeys[index], event.target.value)} />
+      </label>)}
+      <button type="button" onClick={() => onPosition('reset-inks')}>Reset Colors</button>
+    </> : <>
+      <CreativeModeSelector label="Print Color" options={[{ value: 'original', label: 'Original' }, { value: 'tint', label: 'Tint' }]}
+        value={settings.tint ? 'tint' : 'original'} onChange={mode => onPosition('tint', mode === 'tint' ? settings.tint ?? '#db2485' : undefined)} />
+      {settings.tint && <label>Tint Color <input type="color" value={settings.tint}
+        onChange={event => onPosition('tint', event.target.value)} /></label>}
+      <button type="button" onClick={() => onPosition('tint', undefined)}>Reset</button>
+    </>}
+  </fieldset>;
+}
+
 export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, notice }) {
-  const [shop, setShop] = useState('');
-  const collection = heroArtistFoilCollections.find(item => item.artistId === shop);
+  const previewId = useId();
   return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
-    <CreativeModeSelector label="Foil Sheet" options={[{ value: floralFoilId, label: 'Blush Peony Print' },
-      ...foils, ...sheets.map(sheet => ({ value: sheet.id, label: sheet.name }))]} value={foil} onChange={onFoil} />
-    <CreativeModeSelector label="Basics" options={basicsFoils} value={foil} onChange={onFoil} />
-    <label className="studio-sticker-selection">Hero Artist Shop
-      <select value={shop} onChange={event => {
-        const artistId = event.target.value;
-        setShop(artistId);
-        const next = heroArtistFoilCollections.find(item => item.artistId === artistId);
-        if (next) onFoil(next.options[0].value);
-      }}>
-        <option value="">Choose a shop</option>
-        {heroArtistFoilCollections.map(item =>
-          <option key={item.artistId} value={item.artistId}>{item.shopName}</option>)}
-      </select>
-    </label>
-    {collection && <label className="studio-sticker-selection">Artist Foil Print
-      <select value={collection.options.some(option => option.value === foil) ? foil : ''}
-        onChange={event => onFoil(event.target.value)}>
-        <option value="" disabled>Choose a print</option>
-        {collection.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-    </label>}
+    <FoilDrawers key={sheets.length} foil={foil} onFoil={onFoil} sheets={sheets} />
+    <FoilColors settings={settings} onPosition={onPosition} />
     {printedFoil(settings) && <>
       <svg role="img" aria-label="Full foil sheet" viewBox="0 0 160 200" width="124" height="155"
         style={{ background: 'linear-gradient(125deg, #33303c, #59515f, #292832)', borderRadius: 4 }}>
-        <SheetArtwork foil={settings.foil} image={settings.image} />
+        <PrintArtwork id={previewId} settings={settings} />
       </svg>
-      <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Show sheet on nail</label>
+      <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {[
         ['scale', 'Print Scale', 50, 150],
         ['x', 'Horizontal Position', -100, 100],
@@ -129,6 +220,7 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
   const width = bounds.width * settings.scale / 100;
   const height = width * 1.25;
+  const tintId = `${id}-tint`;
   return <defs>
     <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height} viewBox="0 0 160 200"
       x={bounds.x + bounds.width * settings.x / 100}
@@ -136,7 +228,9 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
       {!guide && <clipPath id={`${id}-gaps`}>
         <path clipRule="evenodd" d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
       </clipPath>}
-      <g clipPath={guide ? undefined : `url(#${id}-gaps)`}><SheetArtwork foil={settings.foil} image={settings.image} /></g>
+      <g clipPath={guide ? undefined : `url(#${id}-gaps)`}>
+        <PrintArtwork id={tintId} settings={settings} />
+      </g>
     </pattern>
   </defs>;
 }

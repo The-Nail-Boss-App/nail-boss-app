@@ -24,43 +24,52 @@ const houndstoothCells = Array.from({ length: 64 }, (_, index) => {
 const houndstoothTiles = Array.from({ length: 20 }, (_, index) =>
   `translate(${index % 4 * 40} ${Math.floor(index / 4) * 40})`);
 
-export function BasicsFoilArtwork({ foil }) {
+export const basicsFoilPalettes = {
+  'woodland-camo': ['#646941', ...camoLayers.map(([ink]) => ink)],
+  'wavy-rainbow': rainbow,
+  'tartan-plaid': ['#a2263c', ...new Set(plaidBands.map(([, , ink]) => ink))],
+  'ivory-stripes': ['#f6f0df', '#18171a'],
+  'classic-houndstooth': ['#ffffff', '#151515'],
+};
+
+export function BasicsFoilArtwork({ foil, settings = {} }) {
+  const color = ink => settings[`ink${basicsFoilPalettes[foil]?.indexOf(ink === '#fff' ? '#ffffff' : ink)}`] ?? ink;
   switch (foil) {
     case 'woodland-camo':
       return <>
-        <rect width="160" height="200" fill="#646941" />
+        <rect width="160" height="200" fill={color('#646941')} />
         {[0, 100].map(y => <g key={y} transform={`translate(0 ${y})`}>
-          {camoLayers.map(([color, path]) => <path key={color} fill={color} d={path} />)}
+          {camoLayers.map(([ink, path]) => <path key={ink} fill={color(ink)} d={path} />)}
         </g>)}
       </>;
     case 'wavy-rainbow':
       return <>
-        <rect width="160" height="200" fill={rainbow[0]} />
+        <rect width="160" height="200" fill={color(rainbow[0])} />
         {Array.from({ length: 28 }, (_, index) =>
           <path key={index} transform={`translate(0 ${index * 16 - 48})`}
             d="M-1 12C27 18 32 12 52-7S85-24 104-30 141-55 161-49V-33C141-39 124-20 104-14S72-10 52 9 27 34-1 28Z"
-            fill={rainbow[index % rainbow.length]} />)}
+            fill={color(rainbow[index % rainbow.length])} />)}
       </>;
     case 'tartan-plaid':
       return <>
-        <rect width="160" height="200" fill="#a2263c" />
+        <rect width="160" height="200" fill={color('#a2263c')} />
         {[0, 40, 80, 120, 160].map(offset => <g key={offset}>
-          {plaidBands.map(([start, size, color]) =>
-            <rect key={start} x={start / 2 + offset} width={size / 2} height="200" fill={color} opacity=".82" />)}
-          {plaidBands.map(([start, size, color]) =>
-            <rect key={start} y={start / 2 + offset} height={size / 2} width="160" fill={color} opacity=".76" />)}
+          {plaidBands.map(([start, size, ink]) =>
+            <rect key={start} x={start / 2 + offset} width={size / 2} height="200" fill={color(ink)} opacity=".82" />)}
+          {plaidBands.map(([start, size, ink]) =>
+            <rect key={start} y={start / 2 + offset} height={size / 2} width="160" fill={color(ink)} opacity=".76" />)}
         </g>)}
       </>;
     case 'ivory-stripes':
       return <>
-        <rect width="160" height="200" fill="#f6f0df" />
+        <rect width="160" height="200" fill={color('#f6f0df')} />
         {[[9, 18], [34, 5], [45, 8], [71, 27], [105, 7], [119, 5], [138, 15]].map(([x, width]) =>
-          <rect key={x} x={x} width={width} height="200" fill="#18171a" />)}
+          <rect key={x} x={x} width={width} height="200" fill={color('#18171a')} />)}
       </>;
     case 'classic-houndstooth':
       return <>
-        <rect width="160" height="200" fill="#fff" />
-        {houndstoothTiles.map(transform => <path key={transform} transform={transform} d={houndstoothCells} fill="#151515" />)}
+        <rect width="160" height="200" fill={color('#fff')} />
+        {houndstoothTiles.map(transform => <path key={transform} transform={transform} d={houndstoothCells} fill={color('#151515')} />)}
       </>;
     default:
       return null;

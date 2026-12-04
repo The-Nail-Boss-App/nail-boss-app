@@ -481,7 +481,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     [foilPattern, foilSheets, foilPosition]);
   const selectFoil = (id, scale = foilSheets.find(sheet => sheet.id === id)?.scale ?? 100) => {
     setFoilPattern(id);
-    setFoilPosition(position => ({ ...position, scale, x: 0, y: 0 }));
+    setFoilPosition(({ opacity }) => ({ opacity, scale, x: 0, y: 0 }));
     setShowFoilSheet(true);
   };
   const openFoil = (id, scale) => {
@@ -1292,8 +1292,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
           {foilActive ? <TransferFoilControls foil={foilPattern} onFoil={selectFoil} sheets={foilSheets}
             settings={foilSelection} onPosition={(key, value) => {
-              setFoilPosition(position => ({ ...position, [key]: value }));
-              if (key !== 'opacity') setShowFoilSheet(true);
+              setFoilPosition(position => {
+                if (key === 'reset-inks') {
+                  return Object.fromEntries(Object.entries(position).filter(([name]) => !name.startsWith('ink')));
+                }
+                const next = { ...position, [key]: value };
+                if (value === undefined) delete next[key];
+                return next;
+              });
+              if (['scale', 'x', 'y'].includes(key)) setShowFoilSheet(true);
             }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
             onWidth={setFoilWidth} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
