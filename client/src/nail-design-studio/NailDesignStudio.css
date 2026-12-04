@@ -979,3 +979,16 @@
   color: #fff4ff;
 }
 .studio-decal-credit { color: #dfc1df; font-size: .7rem; line-height: 1.3; }
+
+.nail-design-studio__layers-panel {
+  z-index: 12;
+  max-height: min(420px, 60vh);
+  overflow: auto;
+  background: #171119;
+  color: #fff3fc;
+}
+.nail-design-studio__layers-panel h3,
+.nail-design-studio__layers-panel ul { margin: 0; }
+.nail-design-studio__layers-panel ul { display: grid; gap: 4px; padding: 0; list-style: none; }
+.nail-design-studio__layers-panel li button { width: 100%; text-align: left; }
+.nail-design-studio__layers-panel button[aria-pressed="true"] { outline: 2px solid #ff43b6; }

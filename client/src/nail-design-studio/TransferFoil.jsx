@@ -87,6 +87,10 @@ export function foilSettings(id, sheets, position) {
     builtInPrints.has(id) ? { foil: id, ...position, ...(hasImage({ foil: id }) ? { vivid: true, continuous: true, framing: 'fit' } : {}) } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
+export function brushFoilSettings(settings) {
+  return hasImage(settings) ? { ...settings, coverage: 'repeat' } : settings;
+}
+
 export function loadFoilSheets() {
   try {
     const value = JSON.parse(localStorage.getItem(customFoilKey));
@@ -252,7 +256,7 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
     </>}
     <button className="studio-sticker-upload" type="button" onClick={onApply}>{layerCount > 0 ? 'Add Foil Layer' : 'Apply Foil to Nail'}</button>
     {layerCount > 0 && <p role="status">{layerCount} foil {layerCount === 1 ? 'layer' : 'layers'} on this nail</p>}
-    <p>Press on the nail for a spot transfer or drag to apply foil to part of the nail.</p>
+    <p>Press or drag on the nail to brush on the pattern at the current Print Scale.</p>
     <CreativeSlider label="Opacity" aria-label="Transfer Foil Opacity" min="1" max="100" step="1"
       value={settings.opacity} valueLabel={`${settings.opacity}%`} onChange={event => onPosition('opacity', event.target.valueAsNumber)} />
     <CreativeSlider label="Transfer Width" aria-label="Transfer Width" min="8" max={transferFoilApplication.maxWidth}

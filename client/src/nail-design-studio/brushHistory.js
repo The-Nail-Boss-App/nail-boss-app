@@ -33,7 +33,7 @@ export function brushArtwork(layers, profiles = artworkApplications) {
     const tracks = profile ? layerTracks(layer, profile) : [];
     if (tracks.length) {
       const stroke = layer.payload;
-      const record = { id: layer.id, stroke, tracks, eligible: !layer.locked && counts.get(layer.id)===1, masks: [] };
+      const record = { id: layer.id, stroke, tracks, transform: layer.transform, eligible: !layer.locked && counts.get(layer.id)===1, masks: [] };
       (byNail[stroke.nailId] ||= []).push(record);
       if (record.eligible) preceding.set(layer.id,record);
     } else {
@@ -81,11 +81,11 @@ export function initialBrushHistory(layers = []) {
 }
 
 export function presentLayers(state) {
-  const undone = new Set(Object.values(state.future).flat());
-  return state.layers.filter(layer => !undone.has(layer));
+  const undone = new Set(Object.values(state.future).flat().map(layer => layer.id));
+  return state.layers.filter(layer => !undone.has(layer.id));
 }
 
-const placementActions = new Set(['add-sticker', 'change-sticker', 'edit-sticker', 'reorder-sticker', 'remove-sticker']);
+const placementActions = new Set(['edit-artwork', 'remove-artwork', 'reorder-artwork', 'add-sticker', 'change-sticker', 'edit-sticker', 'reorder-sticker', 'remove-sticker']);
 
 function stickerSnapshot(layers, ids) {
   return layers.flatMap((layer, index) => ids.includes(layer.id) ? [{ layer, index }] : []);
@@ -115,7 +115,7 @@ export function brushReducer(state, action) {
   const before = stickerSnapshot(state.layers, ids);
   const after = stickerSnapshot(next.layers, ids);
   if (before.length === after.length && before.every(({ layer, index }, i) =>
-    after[i].layer === layer && after[i].index === index)) return state;
+    after[i].layer === layer && after[i].index === index)) return next;
   const nailId = (after[0] || before[0]).layer.payload.nailId;
   return {
     ...next,
@@ -124,15 +124,15 @@ export function brushReducer(state, action) {
   };
 }
 
-function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor }) {
+function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor, visible }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
     case 'commit': {
       if (!layer || state.layers.some(item => item.id === layer.id))
         return { ...state, notice: notice || 'This stroke could not be recorded.' };
-      const abandoned = new Set(future);
-      const layers = state.layers.filter(item => !abandoned.has(item));
+      const abandoned = new Set(future.map(item => item.id));
+      const layers = state.layers.filter(item => !abandoned.has(item.id));
       if (layers.filter(item => item.type === 'brush' && item.payload?.kind === layer.payload.kind && item.payload.nailId === nailId).length >= MAX_STROKES_PER_NAIL)
         return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
       return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
@@ -146,6 +146,25 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
       if (!future.length) return state;
       return { ...state, past: { ...state.past, [nailId]: [...past, future[future.length-1]] },
         future: { ...state.future, [nailId]: future.slice(0, -1) } };
+    case 'edit-artwork':
+      return { ...state, layers: state.layers.map(item => item.id === id && item.payload?.nailId === nailId && !item.locked
+        ? { ...item, visible: visible ?? item.visible, transform: { ...item.transform, ...transform } } : item) };
+    case 'remove-artwork':
+      return { ...state, layers: state.layers.filter(item => item.id !== id || item.payload?.nailId !== nailId || item.locked) };
+    case 'reorder-artwork': {
+      const index = state.layers.findIndex(item => item.id === id && item.payload?.nailId === nailId && !item.locked);
+      const neighbor = state.layers.findIndex(item => item.id === neighborId && item.payload?.nailId === nailId && !item.locked);
+      if (index < 0 || neighbor < 0 || state.layers[index].type !== state.layers[neighbor].type) return state;
+      const first = Math.min(index, neighbor);
+      const last = Math.max(index, neighbor);
+      const lowerId = state.layers[first].id;
+      if (state.layers.slice(first + 1, last).some(item => readErase(item)?.targets.includes(lowerId))) {
+        return { ...state, notice: 'This layer cannot move past an erase that affects it.' };
+      }
+      const layers = [...state.layers];
+      [layers[index], layers[neighbor]] = [layers[neighbor], layers[index]];
+      return { ...state, layers };
+    }
     case 'add-sticker':
       return { ...state, layers: [...state.layers, layer] };
     case 'change-sticker':

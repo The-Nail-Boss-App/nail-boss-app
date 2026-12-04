@@ -53,3 +53,19 @@ test('save acknowledgement records the snapshot without replacing later edits', 
   expect(presentLayers(state)).toEqual([a,b]);
   expect(presentLayers(edit(state,'undo',left))).toEqual(state.baseline);
 });
+
+test('layer edits apply to an earlier stroke without undoing later artwork', () => {
+  const earlier = stroke(left, 'earlier');
+  const later = stroke(left, 'later');
+  let state = initialBrushHistory([earlier, later]);
+  state = brushReducer(state, { type: 'edit-artwork', nailId: left, id: earlier.id, visible: false, transform: { x: .1 } });
+  expect(presentLayers(state)).toEqual([
+    { ...earlier, visible: false, transform: { ...earlier.transform, x: .1 } }, later,
+  ]);
+  state = brushReducer(state, { type: 'reorder-artwork', nailId: left, id: earlier.id, neighborId: later.id });
+  expect(presentLayers(state).map(layer => layer.id)).toEqual(['later', 'earlier']);
+  state = brushReducer(state, { type: 'remove-artwork', nailId: left, id: earlier.id });
+  expect(presentLayers(state)).toEqual([later]);
+  state = brushReducer(state, { type: 'undo-placement', nailId: left });
+  expect(presentLayers(state).map(layer => layer.id)).toEqual(['later', 'earlier']);
+});
