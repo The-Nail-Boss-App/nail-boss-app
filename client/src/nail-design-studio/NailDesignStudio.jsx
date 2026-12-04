@@ -475,13 +475,13 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const foilActive = activeToolId === 'transfer-foils';
   const [foilPattern, setFoilPattern] = useState(floralFoilId);
   const [foilSheets, setFoilSheets] = useState(loadFoilSheets);
-  const [foilPosition, setFoilPosition] = useState({ scale: 100, x: 0, y: 0 });
+  const [foilPosition, setFoilPosition] = useState({ scale: 100, x: 0, y: 0, opacity: 100 });
   const [showFoilSheet, setShowFoilSheet] = useState(false);
   const foilSelection = useMemo(() => foilSettings(foilPattern, foilSheets, foilPosition),
     [foilPattern, foilSheets, foilPosition]);
   const selectFoil = (id, scale = foilSheets.find(sheet => sheet.id === id)?.scale ?? 100) => {
     setFoilPattern(id);
-    setFoilPosition({ scale, x: 0, y: 0 });
+    setFoilPosition(position => ({ ...position, scale, x: 0, y: 0 }));
     setShowFoilSheet(true);
   };
   const openFoil = (id, scale) => {
@@ -1293,7 +1293,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           {foilActive ? <TransferFoilControls foil={foilPattern} onFoil={selectFoil} sheets={foilSheets}
             settings={foilSelection} onPosition={(key, value) => {
               setFoilPosition(position => ({ ...position, [key]: value }));
-              setShowFoilSheet(true);
+              if (key !== 'opacity') setShowFoilSheet(true);
             }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
             onWidth={setFoilWidth} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
