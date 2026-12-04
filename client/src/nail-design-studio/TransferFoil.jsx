@@ -39,9 +39,19 @@ const realisticCollections = [
     value: `realistic-${asset}`, label, src: `/assets/realistic-foils/${asset}.webp`, shopName,
   })),
 }));
+const urbanFoils = [
+  ['brick-graffiti', 'Brick Graffiti'], ['subway-lettering', 'Subway Lettering'],
+  ['wheatpaste-collage', 'Wheatpaste Collage'], ['spray-halos', 'Spray Halos'], ['marker-tags', 'Marker Tags'],
+  ['gold-green-kente', 'Gold & Green Kente'], ['jewel-tone-kente', 'Jewel-Tone Kente'],
+  ['indigo-adire', 'Indigo Adire'], ['mudcloth-inspired', 'Mudcloth-Inspired'],
+  ['ankara-inspired-florals', 'Ankara-Inspired Florals'],
+  ['torn-headlines', 'Torn Headlines'], ['photo-halftone', 'Photo Halftone'],
+  ['sunday-comics', 'Sunday Comics'], ['classified-columns', 'Classified Columns'],
+  ['concert-flyers', 'Concert Flyers'],
+].map(([asset, label]) => ({ value: `urban-${asset}`, label, src: `/assets/urban-foils/${asset}.webp` }));
 const realisticFoils = realisticCollections.flatMap(({ cards }) => cards);
 const imageFoils = new Map(
-  [...realisticFoils, ...everydayPrints, ...layeringPatterns, ...metallicTransfers].map(sheet => [sheet.value, sheet]),
+  [...realisticFoils, ...everydayPrints, ...urbanFoils, ...layeringPatterns, ...metallicTransfers].map(sheet => [sheet.value, sheet]),
 );
 const artistCards = heroArtistFoilCollections.flatMap(({ shopName, options }) =>
   options.map(sheet => ({ ...sheet, shopName })));
@@ -131,7 +141,7 @@ export function SheetArtwork({ foil = floralFoilId, image, settings }) {
 
 function FoilDrawers({ foil, onFoil, sheets }) {
   const drawers = {
-    realistic: [...realisticFoils, ...everydayPrints, ...artistCards.filter(sheet => sheet.src)],
+    realistic: [...realisticFoils, ...everydayPrints, ...urbanFoils, ...artistCards.filter(sheet => sheet.src)],
     patterns: [...basicsFoils, { value: floralFoilId, label: 'Blush Peony Print' }, ...artistCards.filter(sheet => !sheet.src), ...layeringPatterns],
     metallics: [...foils, ...metallicTransfers],
     mine: sheets.map(sheet => ({ value: sheet.id, label: sheet.name, image: sheet.src, template: sheet.template })),
@@ -141,7 +151,8 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
   const id = useId();
   const groups = {
-    realistic: [...realisticCollections, { name: 'Everyday Prints', cards: everydayPrints },
+    realistic: [...realisticCollections, { name: 'Urban & Afrocentric', cards: urbanFoils },
+      { name: 'Everyday Prints', cards: everydayPrints },
       { name: 'Hero Artist Prints', cards: artistCards.filter(sheet => sheet.src) }],
     patterns: [{ cards: drawers.patterns.slice(0, -layeringPatterns.length) },
       { name: 'Layering Patterns', cards: layeringPatterns }],
