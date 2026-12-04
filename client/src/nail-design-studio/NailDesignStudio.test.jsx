@@ -75,6 +75,42 @@ describe('DS-03 Polish Studio repair', () => {
     expect(appearance()).toEqual(savedAppearance);
   });
 
+  it('drags an emerald directly on a different nail without opening Layers', async () => {
+    await click(container.querySelector('input[value="full"]'));
+    const slots = container.querySelectorAll('[data-testid="nail-slot"]');
+    await click(slots[1]);
+    await click(container.querySelector('#nail-tool-gems'));
+    await click(container.querySelector('[aria-label="Add Emerald-Cut Gem"]'));
+    await click(slots[0]);
+    await click(container.querySelector('#nail-tool-polish'));
+    const emerald = slots[1].querySelector('[data-sticker-id]');
+    expect(emerald.classList.contains('studio-sticker-draggable')).toBe(true);
+    const initial = emerald.dataset.stickerTransform;
+    const originalPoint = globalThis.DOMPoint;
+    globalThis.DOMPoint = class {
+      constructor(x, y) { this.x = x; this.y = y; }
+      matrixTransform() { return this; }
+    };
+    emerald.ownerSVGElement.getScreenCTM = () => ({ inverse: () => ({}) });
+    emerald.setPointerCapture = jest.fn();
+    const pointer = (type, x) => {
+      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 100 });
+      Object.defineProperty(event, 'pointerId', { value: 9 });
+      return act(async () => emerald.dispatchEvent(event));
+    };
+    try {
+      await pointer('pointerdown', 100);
+      await pointer('pointermove', 112);
+      await pointer('pointerup', 112);
+    } finally {
+      globalThis.DOMPoint = originalPoint;
+    }
+    expect(emerald.dataset.stickerTransform).not.toBe(initial);
+    expect(emerald.dataset.artworkSelected).toBe('true');
+    expect(slots[1].dataset.active).toBe('true');
+    expect(container.querySelector('[aria-label="Nail Layers"]')).toBeNull();
+  });
+
   it('places and edits raised embellishments with independent flips and per-nail history', async () => {
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const add = name => click(container.querySelector(`[aria-label="Add ${name}"]`));

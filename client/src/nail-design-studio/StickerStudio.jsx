@@ -366,7 +366,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     : `translate(${centerX} ${centerY})`;
   const artworkTransform = `${anchor} rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
   const start = event => {
-    if (!editable || event.button !== 0 || drag.current) return;
+    if (!editable || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || drag.current) return;
     const node = event.currentTarget;
     const matrix = node.ownerSVGElement.getScreenCTM();
     if (!matrix) return;
@@ -400,12 +400,19 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     filter={selected ? 'drop-shadow(0 0 3px #ff43b6)' : undefined}
     className={editable ? 'studio-sticker-draggable' : undefined}
     data-sticker-transform={artworkTransform}
+    data-artwork-selected={selected || undefined}
     pointerEvents={editable ? 'visiblePainted' : 'none'} onPointerDown={start}
     onPointerMove={event => {
       if (drag.current?.pointer !== event.pointerId) return;
       event.stopPropagation();
       setPreview(position(event));
     }}
+    onClick={editable ? event => {
+      if (!event.shiftKey && !event.ctrlKey && !event.metaKey) {
+        event.stopPropagation();
+        onSelect(layer.id);
+      }
+    } : undefined}
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
     {asset?.tool ? <>
@@ -434,6 +441,6 @@ export function StickerLayer({ layers, clipId, bounds, raised = false, ...props 
       <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
     </clipPath>)}</defs>
     {visibleLayers.map(layer => <Sticker key={layer.id} layer={layer} strips={strips} bounds={bounds} clipId={clipId}
-      {...props} selected={props.selecting && props.selectedArtwork === layer.id} editable={props.editable && (props.selecting || props.tool === stickerTool(layer))} />)}
+      {...props} selected={props.selectedArtwork === layer.id} editable={props.editable && !layer.locked} />)}
   </g>;
 }
