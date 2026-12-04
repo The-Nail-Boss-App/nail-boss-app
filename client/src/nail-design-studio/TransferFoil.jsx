@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { HeroArtistFoilArtwork, heroArtistFoilCollections, heroArtistFoils } from './HeroArtistFoils';
 import { BasicsFoilArtwork, basicsFoils } from './BasicsFoilArtwork';
 import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { isStickerImage } from './artworkImage';
@@ -11,7 +13,7 @@ const foils = [
 
 export const floralFoilId = 'blush-peony';
 const customFoilKind = 'custom-print';
-const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value)]);
+const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value), ...heroArtistFoils.keys()]);
 const customFoilKey = 'anitaset.custom-foils.v1';
 const flower = artistFlorals.find(asset => asset.id === 'florals-lani-petal-flower');
 const sprig = artistFlorals.find(asset => asset.id === 'florals-lani-petal-sprig');
@@ -63,6 +65,8 @@ export function saveFoilSheet(sheet) {
 
 export function SheetArtwork({ foil = floralFoilId, image }) {
   if (image) return <image href={image} width="160" height="200" />;
+  const artistSheet = heroArtistFoils.get(foil);
+  if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} />;
   if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} />;
   return <>
     <g transform="translate(47 51) rotate(-19) scale(.92)"><ArtistFloralArtwork asset={flower} /></g>
@@ -75,10 +79,31 @@ export function SheetArtwork({ foil = floralFoilId, image }) {
 }
 
 export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, notice }) {
+  const [shop, setShop] = useState('');
+  const collection = heroArtistFoilCollections.find(item => item.artistId === shop);
   return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
     <CreativeModeSelector label="Foil Sheet" options={[{ value: floralFoilId, label: 'Blush Peony Print' },
       ...foils, ...sheets.map(sheet => ({ value: sheet.id, label: sheet.name }))]} value={foil} onChange={onFoil} />
     <CreativeModeSelector label="Basics" options={basicsFoils} value={foil} onChange={onFoil} />
+    <label className="studio-sticker-selection">Hero Artist Shop
+      <select value={shop} onChange={event => {
+        const artistId = event.target.value;
+        setShop(artistId);
+        const next = heroArtistFoilCollections.find(item => item.artistId === artistId);
+        if (next) onFoil(next.options[0].value);
+      }}>
+        <option value="">Choose a shop</option>
+        {heroArtistFoilCollections.map(item =>
+          <option key={item.artistId} value={item.artistId}>{item.shopName}</option>)}
+      </select>
+    </label>
+    {collection && <label className="studio-sticker-selection">Artist Foil Print
+      <select value={collection.options.some(option => option.value === foil) ? foil : ''}
+        onChange={event => onFoil(event.target.value)}>
+        <option value="" disabled>Choose a print</option>
+        {collection.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>}
     {printedFoil(settings) && <>
       <svg role="img" aria-label="Full foil sheet" viewBox="0 0 160 200" width="124" height="155"
         style={{ background: 'linear-gradient(125deg, #33303c, #59515f, #292832)', borderRadius: 4 }}>

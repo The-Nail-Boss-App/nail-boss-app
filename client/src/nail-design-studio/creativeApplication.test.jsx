@@ -1,4 +1,5 @@
-import { transferFoilApplication } from './TransferFoil';
+import { heroArtistFoilCollections } from './HeroArtistFoils';
+import { foilSettings, PrintedFoilPaint, transferFoilApplication } from './TransferFoil';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createHeroDesignDocument } from '../hero-design/contracts';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
@@ -133,4 +134,26 @@ test('foil opacity is captured per gesture and legacy transfers remain opaque', 
     .toContain('opacity="0.35"');
   expect(applicationTracks(transferFoilApplication, { ...foil, settings: { foil: 'gold' } })[0].opacity).toBe(1);
   expect(applicationTracks(transferFoilApplication, { ...foil, settings: { foil: 'gold', opacity: 101 } })).toEqual([]);
+});
+
+test('each founding shop offers 15 distinct artist prints that survive stroke decoding', () => {
+  expect(heroArtistFoilCollections).toHaveLength(5);
+  const identifiers = new Set();
+  for (const { options } of heroArtistFoilCollections) {
+    const artwork = new Set();
+    expect(options).toHaveLength(15);
+    for (const sheet of options) {
+      const settings = foilSettings(sheet.value, [], { x: 0, y: 0, scale: 100, opacity: 45 });
+      const layer = createStroke(left, { ...ink, settings }, sheet.value, transferFoilApplication);
+      const [record] = brushArtwork([JSON.parse(JSON.stringify(layer))])[left];
+      expect(record.stroke.settings).toEqual(settings);
+      expect(record.tracks[0].opacity).toBe(.45);
+      const markup = renderToStaticMarkup(<svg><PrintedFoilPaint id="sample" bounds={bounds} settings={settings} /></svg>);
+      expect(markup).toContain(sheet.src || sheet.path);
+      identifiers.add(sheet.value);
+      artwork.add(markup);
+    }
+    expect(artwork.size).toBe(15);
+  }
+  expect(identifiers.size).toBe(75);
 });
