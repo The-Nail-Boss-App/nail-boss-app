@@ -59,9 +59,11 @@ function sample(event, bounds) {
   return Number.isFinite(point.x) && Number.isFinite(point.y) ? normalizePoint(point.x, point.y, bounds) : null;
 }
 
+const paintWidth = (width, bounds) => bounds.width * width / 100;
+
 function BrushMark({ stroke, bounds }) {
   const vertices = stroke.points.map(p => [bounds.x + p.x * bounds.width, bounds.y + p.y * bounds.height].join(','));
-  const width = bounds.width * stroke.width / 100;
+  const width = paintWidth(stroke.width, bounds);
   if (vertices.every(vertex => vertex === vertices[0])) {
     const p = stroke.points[0];
     return <circle cx={bounds.x + p.x * bounds.width} cy={bounds.y + p.y * bounds.height} r={width / 2} fill={stroke.color} opacity={stroke.opacity} />;
@@ -260,11 +262,17 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const chromeId = clipId + '-silver-chrome';
   const chromePaint = `url(#${chromeId})`;
   const hasChrome = chromeActive || strokes.some(record => record.stroke?.kind === chromeApplication.kind);
+  const showBrushCursor = enabled && mode !== 'Pan';
+  const angling = mode === 'Pen' && enabled && profile === angledApplication;
   const fanning = mode === 'Pen' && enabled && profile === fanApplication;
   const trackHover = event => {
-    if ((erasing || fanning || chromeActive || coating || foiling) && event.pointerType !== 'touch') setHover(sample(event, bounds));
+    if (showBrushCursor && event.pointerType !== 'touch') setHover(sample(event, bounds));
   };
   const ring = preview?.points.at(-1) || hover;
+  const angledCursorTracks = angling && ring ? preview?.tracks ?? applicationTracks(angledApplication, {
+    color, width, points: [ring], settings: { secondColor, aspect: bounds.height / bounds.width },
+  }) : [];
+  const cursorTracks = angling ? angledCursorTracks : [{ points: [ring], width: preview?.width ?? width }];
   const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
   // Store a swept path once even when the gesture affects hundreds of strokes.
   const footprints = new Map();
@@ -315,16 +323,25 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         vectorEffect="non-scaling-stroke" />
     </g>}
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId="preview"/></g>}
-    {(erasing || chromeActive || coating || foiling) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
-      r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating || foiling) && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={ring ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
       onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
         trackHover(event);
         update(event,false);
       }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
       onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>}
   </g>
-  {fanning && hover && <FanCursor point={hover} bounds={bounds} width={width} spread={spread}/>}
+  {showBrushCursor && ring && !fanning && <g aria-hidden="true" pointerEvents="none"
+    data-brush-cursor="" data-polish-brush-cursor={profile === polishBrushApplication ? '' : undefined}>
+    {cursorTracks.map((track, index) => {
+      const point = track.points.at(-1);
+      const radius = paintWidth(track.width, bounds) / 2;
+      return <g key={index} transform={`translate(${bounds.x + point.x * bounds.width} ${bounds.y + point.y * bounds.height})`}>
+        <circle r={radius} fill="none" stroke="#151119" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        <circle r={radius} fill="none" stroke="#fff" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </g>;
+    })}
+  </g>}
+  {fanning && ring && <FanCursor point={ring} bounds={bounds} width={preview?.width ?? width} spread={spread}/>}
   </>;
 }, (before, after) => {
   // An inactive nail has no input handlers and only needs to update when
