@@ -262,12 +262,17 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const chromeId = clipId + '-silver-chrome';
   const chromePaint = `url(#${chromeId})`;
   const hasChrome = chromeActive || strokes.some(record => record.stroke?.kind === chromeApplication.kind);
-  const polishing = mode === 'Pen' && enabled && profile === polishBrushApplication;
+  const showBrushCursor = enabled && mode !== 'Pan';
+  const angling = mode === 'Pen' && enabled && profile === angledApplication;
   const fanning = mode === 'Pen' && enabled && profile === fanApplication;
   const trackHover = event => {
-    if ((erasing || fanning || chromeActive || coating || foiling || polishing) && event.pointerType !== 'touch') setHover(sample(event, bounds));
+    if (showBrushCursor && event.pointerType !== 'touch') setHover(sample(event, bounds));
   };
   const ring = preview?.points.at(-1) || hover;
+  const angledCursorTracks = angling && ring ? preview?.tracks ?? applicationTracks(angledApplication, {
+    color, width, points: [ring], settings: { secondColor, aspect: bounds.height / bounds.width },
+  }) : [];
+  const cursorTracks = angling ? angledCursorTracks : [{ points: [ring], width: preview?.width ?? width }];
   const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
   // Store a swept path once even when the gesture affects hundreds of strokes.
   const footprints = new Map();
@@ -318,23 +323,25 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         vectorEffect="non-scaling-stroke" />
     </g>}
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId="preview"/></g>}
-    {(erasing || chromeActive || coating || foiling) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
-      r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating || foiling || polishing) && (hover || preview) ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={ring ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
       onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
         trackHover(event);
         update(event,false);
       }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
       onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>}
   </g>
-  {polishing && ring && <g aria-hidden="true" pointerEvents="none" data-polish-brush-cursor=""
-    transform={`translate(${bounds.x + ring.x * bounds.width} ${bounds.y + ring.y * bounds.height})`}>
-    <circle r={paintWidth(preview?.width ?? width, bounds) / 2} fill="none" stroke="#151119"
-      strokeWidth="3" vectorEffect="non-scaling-stroke" />
-    <circle r={paintWidth(preview?.width ?? width, bounds) / 2} fill="none" stroke="#fff"
-      strokeWidth="1" vectorEffect="non-scaling-stroke" />
+  {showBrushCursor && ring && !fanning && <g aria-hidden="true" pointerEvents="none"
+    data-brush-cursor="" data-polish-brush-cursor={profile === polishBrushApplication ? '' : undefined}>
+    {cursorTracks.map((track, index) => {
+      const point = track.points.at(-1);
+      const radius = paintWidth(track.width, bounds) / 2;
+      return <g key={index} transform={`translate(${bounds.x + point.x * bounds.width} ${bounds.y + point.y * bounds.height})`}>
+        <circle r={radius} fill="none" stroke="#151119" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        <circle r={radius} fill="none" stroke="#fff" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </g>;
+    })}
   </g>}
-  {fanning && hover && <FanCursor point={hover} bounds={bounds} width={width} spread={spread}/>}
+  {fanning && ring && <FanCursor point={ring} bounds={bounds} width={preview?.width ?? width} spread={spread}/>}
   </>;
 }, (before, after) => {
   // An inactive nail has no input handlers and only needs to update when
