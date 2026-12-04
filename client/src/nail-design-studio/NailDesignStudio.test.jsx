@@ -245,6 +245,47 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('offers all five Basics prints and reopens a saved houndstooth transfer', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-transfer-foils'));
+      const basics = container.querySelector('[aria-label="Basics"]');
+      const buttons = [...basics.querySelectorAll('button')];
+      expect(buttons.map(button => button.textContent)).toEqual([
+        'Woodland Camo', 'Wavy Rainbow', 'Tartan Plaid', 'Black & Ivory Stripes', 'Classic Houndstooth',
+      ]);
+      const previews = new Set();
+      for (const button of buttons) {
+        await click(button);
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        previews.add(container.querySelector('[aria-label="Full foil sheet"]').innerHTML);
+      }
+      expect(previews.size).toBe(5);
+
+      const hit = container.querySelector('[data-testid="stage-nail"] .studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      for (const eventType of ['pointerdown', 'pointerup']) {
+        const event = new MouseEvent(eventType, { bubbles: true, clientX: 108, clientY: 100 });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      }
+      const print = () => container.querySelector('[data-brush-marks] [data-printed-transfer] pattern');
+      expect(print().querySelectorAll('path[fill="#151515"]')).toHaveLength(20);
+      await click(container.querySelector('[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(print().querySelectorAll('path[fill="#151515"]')).toHaveLength(20);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('previews and saves four distinct selective top coats on the active nail', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {

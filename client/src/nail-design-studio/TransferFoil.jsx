@@ -1,3 +1,4 @@
+import { BasicsFoilArtwork, basicsFoils } from './BasicsFoilArtwork';
 import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { isStickerImage } from './artworkImage';
 import { CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
@@ -10,6 +11,7 @@ const foils = [
 
 export const floralFoilId = 'blush-peony';
 const customFoilKind = 'custom-print';
+const builtInPrints = new Set([floralFoilId, ...basicsFoils.map(foil => foil.value)]);
 const customFoilKey = 'anitaset.custom-foils.v1';
 const flower = artistFlorals.find(asset => asset.id === 'florals-lani-petal-flower');
 const sprig = artistFlorals.find(asset => asset.id === 'florals-lani-petal-sprig');
@@ -23,20 +25,20 @@ export const transferFoilApplication = {
   maxTrackWidth: 48,
   maxImageLength: 850000,
   validSettings: settings => foils.some(foil => foil.value === settings.foil) || (
-    (settings.foil === floralFoilId || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
+    (builtInPrints.has(settings.foil) || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
     inRange(settings.scale, 50, 150) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
   ),
   tracks: stroke => [{ ...stroke, foil: stroke.settings.foil }],
 };
 
 export const foilPaint = (clipId, foil) => `url(#${clipId}-foil-${foil})`;
-export const printedFoil = settings => settings?.foil === floralFoilId || settings?.foil === customFoilKind;
+export const printedFoil = settings => builtInPrints.has(settings?.foil) || settings?.foil === customFoilKind;
 
 export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
     ...(custom.src ? { image: custom.src } : {}) } :
-    id === floralFoilId ? { foil: id, ...position } : { foil: id };
+    builtInPrints.has(id) ? { foil: id, ...position } : { foil: id };
 }
 
 export function loadFoilSheets() {
@@ -59,8 +61,10 @@ export function saveFoilSheet(sheet) {
   return sheets;
 }
 
-export function SheetArtwork({ image }) {
-  return image ? <image href={image} width="160" height="200" /> : <>
+export function SheetArtwork({ foil = floralFoilId, image }) {
+  if (image) return <image href={image} width="160" height="200" />;
+  if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} />;
+  return <>
     <g transform="translate(47 51) rotate(-19) scale(.92)"><ArtistFloralArtwork asset={flower} /></g>
     <g transform="translate(108 106) rotate(57) scale(1.12)"><ArtistFloralArtwork asset={flower} /></g>
     <g transform="translate(52 156) rotate(-31) scale(.76)"><ArtistFloralArtwork asset={flower} /></g>
@@ -74,10 +78,11 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
   return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
     <CreativeModeSelector label="Foil Sheet" options={[{ value: floralFoilId, label: 'Blush Peony Print' },
       ...foils, ...sheets.map(sheet => ({ value: sheet.id, label: sheet.name }))]} value={foil} onChange={onFoil} />
+    <CreativeModeSelector label="Basics" options={basicsFoils} value={foil} onChange={onFoil} />
     {printedFoil(settings) && <>
       <svg role="img" aria-label="Full foil sheet" viewBox="0 0 160 200" width="124" height="155"
         style={{ background: 'linear-gradient(125deg, #33303c, #59515f, #292832)', borderRadius: 4 }}>
-        <SheetArtwork image={settings.image} />
+        <SheetArtwork foil={settings.foil} image={settings.image} />
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Show sheet on nail</label>
       {[
@@ -104,7 +109,7 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
       {!guide && <clipPath id={`${id}-gaps`}>
         <path clipRule="evenodd" d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
       </clipPath>}
-      <g clipPath={guide ? undefined : `url(#${id}-gaps)`}><SheetArtwork image={settings.image} /></g>
+      <g clipPath={guide ? undefined : `url(#${id}-gaps)`}><SheetArtwork foil={settings.foil} image={settings.image} /></g>
     </pattern>
   </defs>;
 }
