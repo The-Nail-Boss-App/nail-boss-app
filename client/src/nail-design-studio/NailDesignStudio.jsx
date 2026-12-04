@@ -1,3 +1,4 @@
+import { transferFoilApplication, TransferFoilControls } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, TopCoatControls } from './TopCoat';
 import { isArtworkColor } from './artworkColor';
 import { chromeApplication, chromeColor, ChromeSample } from './ChromeSponge';
@@ -39,6 +40,7 @@ const TOOL_CATEGORIES = [
   { id: 'gems', label: 'Gems', accent: '#68B7FF', icon: 'm4 9 4-5h8l4 5-8 11L4 9Zm0 0h16M8 4l4 5 4-5m-4 5v11' },
   { id: 'effects', label: 'Effects', accent: '#C8FF4A', icon: 'm12 3 1.3 4.2L17 9l-3.7 1.8L12 15l-1.3-4.2L7 9l3.7-1.8L12 3ZM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15ZM5 3l.7 2.3L8 6l-2.3.7L5 9l-.7-2.3L2 6l2.3-.7L5 3Z' },
   { id: '3d-objects', label: '3D Objects', accent: '#22F0C7', icon: 'm12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9' },
+  { id: 'transfer-foils', label: 'Transfer Foils', accent: '#F0CE82', icon: 'M4 4h12l4 4v12H4V4Zm12 0v5h4M8 15l3-4 3 2 3-2' },
   { id: 'top-coat', label: 'Top Coat', accent: '#FF6FCF', icon: 'M12 3s6 7 6 12a6 6 0 0 1-12 0c0-5 6-12 6-12Zm-3 12a3 3 0 0 0 3 3' },
 ];
 
@@ -470,15 +472,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [chromeTints, setChromeTints] = useState(() => metadata.chromeTints ?? {});
   const [spongeWidth, setSpongeWidth] = useState(26);
   const chromeActive = activeToolId === 'effects' && chromeSelected;
+  const foilActive = activeToolId === 'transfer-foils';
+  const [foilPattern, setFoilPattern] = useState('gold');
+  const [foilWidth, setFoilWidth] = useState(30);
   const topCoatActive = activeToolId === 'top-coat';
   const [coatFinish, setCoatFinish] = useState('gloss');
   const [coatWidth, setCoatWidth] = useState(28);
   const brushActive = activeToolId === 'brush';
-  const paintingActive = brushActive || chromeActive || topCoatActive;
-  const drawingMode = chromeActive || topCoatActive ? 'Pen' : brushMode;
+  const paintingActive = brushActive || chromeActive || topCoatActive || foilActive;
+  const drawingMode = chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
-  const paintingProfile = topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
-  const paintingIdPrefix = topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : 'detail-brush';
+  const paintingProfile = foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
+  const paintingIdPrefix = foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : 'detail-brush';
   const topCoatLightingMask = index => {
     const coating = topCoatActive && activeNailIndex === index;
     const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
@@ -983,7 +988,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
   const activateTool = toolId => {
     setActiveToolId(toolId);
-    if (toolId === 'gems' || toolId === 'top-coat') {
+    if (['gems', 'top-coat', 'transfer-foils'].includes(toolId)) {
       setLeftPanelOpen(true);
       setFocusMode(false);
       creativeToolsPanel.current?.scrollTo?.({ top: 0 });
@@ -1266,7 +1271,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
+          {foilActive ? <TransferFoilControls foil={foilPattern} onFoil={setFoilPattern} width={foilWidth}
+            onWidth={setFoilWidth} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
@@ -1439,8 +1445,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
-                      strokes={brushStrokes[brushNailId(index)]} color={chromeActive ? chromeColor : brushColor} width={topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
+                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilPattern={foilPattern} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                      strokes={brushStrokes[brushNailId(index)]} color={chromeActive ? chromeColor : brushColor} width={foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
                         layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) })}/>

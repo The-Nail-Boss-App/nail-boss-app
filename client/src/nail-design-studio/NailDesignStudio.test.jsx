@@ -947,8 +947,8 @@ describe('new Nail Design Studio command bar', () => {
 });
 
 describe('Founder-approved Nail Tool Kit', () => {
-  const labels = ['Polish', 'French Tip', 'Brush', 'Sticker Studio™', 'Charm Studio™', 'Gems', 'Effects', '3D Objects', 'Top Coat'];
-  const accents = ['#FF2DA0', '#F5C04A', '#FF7A45', '#B96CFF', '#34E5F2', '#68B7FF', '#C8FF4A', '#22F0C7', '#FF6FCF'];
+  const labels = ['Polish', 'French Tip', 'Brush', 'Sticker Studio™', 'Charm Studio™', 'Gems', 'Effects', '3D Objects', 'Transfer Foils', 'Top Coat'];
+  const accents = ['#FF2DA0', '#F5C04A', '#FF7A45', '#B96CFF', '#34E5F2', '#68B7FF', '#C8FF4A', '#22F0C7', '#F0CE82', '#FF6FCF'];
 
   beforeEach(async () => {
     container = document.createElement('div');
@@ -967,7 +967,7 @@ describe('Founder-approved Nail Tool Kit', () => {
   it('renders all categories in order with distinct approved accents and compact semantics', () => {
     expect(tabs().map((tab) => tab.textContent)).toEqual(labels);
     expect(tabs().map((tab) => tab.dataset.accent)).toEqual(accents);
-    expect(new Set(tabs().map((tab) => tab.dataset.accent)).size).toBe(9);
+    expect(new Set(tabs().map((tab) => tab.dataset.accent)).size).toBe(labels.length);
     expect(container.querySelector('.nail-design-studio__tool-list').getAttribute('role')).toBe('tablist');
     tabs().forEach((tab) => {
       expect(tab.getAttribute('aria-controls')).toBe('creative-tools-panel');
@@ -995,9 +995,9 @@ describe('Founder-approved Nail Tool Kit', () => {
     expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
     await keyDown(tabs()[1], 'End');
     expect(document.activeElement.textContent).toBe('Top Coat');
-    await keyDown(tabs()[8], ' ');
-    expect(tabs()[8].getAttribute('aria-selected')).toBe('true');
-    await keyDown(tabs()[8], 'Home');
+    await keyDown(tabs().at(-1), ' ');
+    expect(tabs().at(-1).getAttribute('aria-selected')).toBe('true');
+    await keyDown(tabs().at(-1), 'Home');
     expect(document.activeElement.textContent).toBe('Polish');
     await keyDown(tabs()[0], 'ArrowLeft');
     expect(document.activeElement.textContent).toBe('Top Coat');

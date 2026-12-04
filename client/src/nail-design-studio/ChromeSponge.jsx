@@ -7,6 +7,7 @@ export const chromeApplication = {
   version: 1,
   name: 'Chrome Sponge',
   maxWidth: 48,
+  maxTrackWidth: 48,
   tracks: stroke => [{ ...stroke, material: 'silver-chrome' }],
 };
 

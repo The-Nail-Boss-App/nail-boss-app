@@ -12,6 +12,7 @@ export const topCoatApplication = {
   version: 1,
   name: 'Top Coat',
   maxWidth: 48,
+  maxTrackWidth: 48,
   validSettings: settings => finishes.some(finish => finish.value === settings.finish),
   tracks: stroke => [{ ...stroke, topCoat: stroke.settings.finish }],
 };

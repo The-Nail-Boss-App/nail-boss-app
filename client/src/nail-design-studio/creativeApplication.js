@@ -1,3 +1,4 @@
+import { transferFoilApplication } from './TransferFoil';
 import { topCoatApplication } from './TopCoat';
 import { chromeApplication } from './ChromeSponge';
 import { angledApplication } from './angledBrush';
@@ -29,7 +30,7 @@ export const detailApplication = {
 };
 
 export const brushApplications = [detailApplication, fanApplication, angledApplication];
-export const artworkApplications = [...brushApplications, chromeApplication, topCoatApplication];
+export const artworkApplications = [...brushApplications, chromeApplication, topCoatApplication, transferFoilApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
@@ -60,7 +61,7 @@ export function applicationTracks(profile, stroke) {
     if (!Array.isArray(track?.points)) return [];
     samples += track.points.length;
     if (profile.fractionalTracks && !(track.opacity > 0 && track.opacity <= 1)) return [];
-    if (samples > MAX_POINTS || !validFootprint(track, profile.fractionalTracks, profile === chromeApplication || profile === topCoatApplication ? profile.maxWidth : 12) || !/^#[\da-f]{6}$/i.test(track.color)) return [];
+    if (samples > MAX_POINTS || !validFootprint(track, profile.fractionalTracks, profile.maxTrackWidth ?? 12) || !/^#[\da-f]{6}$/i.test(track.color)) return [];
   }
   if (settings?.bristleTexture !== true) return tracks;
   return tracks.map((track, index) => ({

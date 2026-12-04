@@ -1,3 +1,4 @@
+import { foilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
 import { chromeApplication, ChromeReflection } from './ChromeSponge';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -83,7 +84,8 @@ function BrushMark({ stroke, bounds }) {
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId }) {
   return tracks.map((track, index) => <BrushMark key={index}
     stroke={track.material === 'silver-chrome' ? { ...track, color: chromePaint } :
-      track.topCoat ? { ...track, color: topCoatPaint(clipId, track.topCoat) } : track} bounds={bounds}/>);
+      track.topCoat ? { ...track, color: topCoatPaint(clipId, track.topCoat) } :
+      track.foil ? { ...track, color: foilPaint(clipId, track.foil) } : track} bounds={bounds}/>);
 });
 
 const fanMaskRegions = new WeakMap();
@@ -127,7 +129,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilPattern }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -160,7 +162,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       observer?.disconnect();
       discard();
     };
-  }, [mode, enabled, path, frame, owner, profile, coatFinish]);
+  }, [mode, enabled, path, frame, owner, profile, coatFinish, foilPattern]);
   function start(event) {
     if (!event.isPrimary || event.pointerType === 'touch' || mode === 'Pan' || event.button !== 0 ||
         event.shiftKey || event.ctrlKey || event.metaKey || owner?.current || gesture.current) return;
@@ -176,11 +178,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
     };
     if (angled) stroke.settings = { aspect: bounds.height / bounds.width, secondColor, bristleTexture: true };
-    const chrome = mode === 'Pen' && profile === chromeApplication;
     const coating = mode === 'Pen' && profile === topCoatApplication;
     if (coating) stroke.settings = { finish: coatFinish };
-    if (!fan && !angled && !chrome && !coating && mode === 'Pen') stroke.settings = { bristleTexture: true };
-    const application = fan || angled || chrome || coating ? profile : detailApplication;
+    if (mode === 'Pen' && profile === transferFoilApplication) stroke.settings = { foil: foilPattern };
+    if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };
+    const application = mode === 'Pen' ? profile : detailApplication;
     const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
       matrix: event.currentTarget.getScreenCTM().toString() };
     gesture.current = active;
@@ -242,12 +244,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const erasing = mode === 'Eraser' && enabled;
   const coating = mode === 'Pen' && enabled && profile === topCoatApplication;
   const chromeActive = mode === 'Pen' && enabled && profile === chromeApplication;
+  const foiling = mode === 'Pen' && enabled && profile === transferFoilApplication;
+  const hasFoil = foiling || strokes.some(record => record.stroke?.kind === transferFoilApplication.kind);
   const chromeId = clipId + '-silver-chrome';
   const chromePaint = `url(#${chromeId})`;
   const hasChrome = chromeActive || strokes.some(record => record.stroke?.kind === chromeApplication.kind);
   const fanning = mode === 'Pen' && enabled && profile === fanApplication;
   const trackHover = event => {
-    if ((erasing || fanning || chromeActive || coating) && event.pointerType !== 'touch') setHover(sample(event, bounds));
+    if ((erasing || fanning || chromeActive || coating || foiling) && event.pointerType !== 'touch') setHover(sample(event, bounds));
   };
   const ring = preview?.points.at(-1) || hover;
   const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
@@ -264,6 +268,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   return <>
   <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
+    {hasFoil && <TransferFoilPaints clipId={clipId} bounds={bounds} />}
     {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}
     <defs>
       {hasTopCoat && <mask id={matteLightingMask(clipId)} maskUnits="userSpaceOnUse" {...bounds}>
@@ -283,9 +288,9 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId}/>
       </g>)}</g>
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId}/></g>}
-    {(erasing || chromeActive || coating) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
+    {(erasing || chromeActive || coating || foiling) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating) && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={(fanning || chromeActive || coating || foiling) && hover ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
       onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
         trackHover(event);
         update(event,false);
