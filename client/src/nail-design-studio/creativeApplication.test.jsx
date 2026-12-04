@@ -1,3 +1,4 @@
+import { transferFoilApplication } from './TransferFoil';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createHeroDesignDocument } from '../hero-design/contracts';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
@@ -97,4 +98,27 @@ test('invalid stored or proposed settings never generate partial paint', () => {
     const layer = stroke('saved');
     expect(records([{ ...layer, payload: { ...layer.payload, settings } }])).toBeUndefined();
   }
+});
+
+test('foil press and swipe use the saved pattern, width, and active nail', async () => {
+  const foil = { ...ink, width: 36, settings: { foil: 'opal' } };
+  const press = createStroke(left, { ...foil, points: [foil.points[0]] }, 'press', transferFoilApplication);
+  const swipe = createStroke(left, foil, 'swipe', transferFoilApplication);
+  let state = initialBrushHistory([press]);
+  state = brushReducer(state, { type: 'commit', layer: swipe, nailId: left });
+  state = brushReducer(state, { type: 'undo', nailId: left });
+  expect(presentLayers(state)).toEqual([press]);
+  state = brushReducer(state, { type: 'redo', nailId: left });
+  const doc = createHeroDesignDocument({ id: 'foil', name: 'Foil', shapeId: 'Almond', maskId: 'almond-mask' });
+  const adapter = new HeroLocalStoragePersistenceAdapter(localStorage);
+  await adapter.save({ ...doc, layers: presentLayers(state) });
+  const { layers } = await adapter.load('foil');
+  const artwork = brushArtwork(layers);
+  expect(artwork[right]).toBeUndefined();
+  expect(artwork[left][1].tracks).toEqual(applicationTracks(transferFoilApplication, foil));
+  const markup = renderToStaticMarkup(<DetailBrushLayer strokes={artwork[left]} bounds={bounds} clipId="foil-test" />);
+  expect(markup).toContain('fill="url(#foil-test-foil-opal)"');
+  expect(markup).toContain('stroke="url(#foil-test-foil-opal)"');
+  expect(markup).toContain('clip-path="url(#foil-test)"');
+  expect(createStroke(left, { ...foil, settings: { foil: 'unknown' } }, 'invalid', transferFoilApplication)).toBeNull();
 });
