@@ -1785,6 +1785,14 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
+  it('keeps a selected finger when opening Single Nail mode', async () => {
+    await click(container.querySelector('input[value="left"]'));
+    await click(container.querySelector('[aria-label="Select Index"]'));
+    await click(container.querySelector('input[value="single"]'));
+    expect(container.querySelector('[aria-label="Active nail"]').value).toBe('1');
+    expect(container.querySelector('[data-testid="stage-nail"]').getAttribute('aria-label')).toBe('Hero Nail 2');
+  });
+
   it('renders five Hero Nails in Left Hand mode', async () => {
     await click(container.querySelector('input[value="left"]'));
     expect(container.querySelectorAll('[data-testid="stage-nail"]')).toHaveLength(5);

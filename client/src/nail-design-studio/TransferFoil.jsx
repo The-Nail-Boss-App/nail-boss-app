@@ -109,8 +109,10 @@ export function saveFoilSheet(sheet) {
 
 export function SheetArtwork({ foil = floralFoilId, image, settings }) {
   const source = image ?? imageFoils.get(foil)?.src;
-  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
+  if (source) return <image href={source} width="160" height="200" preserveAspectRatio={settings?.coverage === 'repeat' || settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
   const artistSheet = heroArtistFoils.get(foil);
+  if (artistSheet?.src && settings?.coverage === 'repeat') return <image href={artistSheet.src}
+    width="160" height="200" preserveAspectRatio="xMidYMid slice" />;
   if (artistSheet) return <HeroArtistFoilArtwork sheet={artistSheet} settings={settings} />;
   if (foil !== floralFoilId) return <BasicsFoilArtwork foil={foil} settings={settings} />;
   return <>
@@ -227,7 +229,7 @@ function FoilColors({ settings, onPosition }) {
   </fieldset>;
 }
 
-export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, notice }) {
+export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, layerCount, notice }) {
   const previewId = useId();
   return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
     <FoilDrawers key={sheets.length} foil={foil} onFoil={onFoil} sheets={sheets} />
@@ -238,6 +240,9 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
         <PrintArtwork id={previewId} settings={settings} />
       </svg>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
+      {hasImage(settings) && <CreativeModeSelector label="Coverage" options={[
+        { value: 'single', label: 'Single Print' }, { value: 'repeat', label: 'Repeat to Cover' },
+      ]} value={settings.coverage ?? 'single'} onChange={value => onPosition('coverage', value)} />}
       {[
         ['scale', 'Print Scale', minPrintScale, maxPrintScale],
         ['x', 'Horizontal Position', -100, 100],
@@ -245,7 +250,8 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
         step="1" value={settings[key]} valueLabel={`${settings[key]}%`} onChange={event => onPosition(key, event.target.valueAsNumber)} />)}
     </>}
-    <button className="studio-sticker-upload" type="button" onClick={onApply}>Apply Foil to Nail</button>
+    <button className="studio-sticker-upload" type="button" onClick={onApply}>{layerCount > 0 ? 'Add Foil Layer' : 'Apply Foil to Nail'}</button>
+    {layerCount > 0 && <p role="status">{layerCount} foil {layerCount === 1 ? 'layer' : 'layers'} on this nail</p>}
     <p>Press on the nail for a spot transfer or drag to apply foil to part of the nail.</p>
     <CreativeSlider label="Opacity" aria-label="Transfer Foil Opacity" min="1" max="100" step="1"
       value={settings.opacity} valueLabel={`${settings.opacity}%`} onChange={event => onPosition('opacity', event.target.valueAsNumber)} />
@@ -256,8 +262,9 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
 }
 
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
-  const continuous = settings.continuous === true && hasImage(settings);
-  const width = continuous ? bounds.width : bounds.width * settings.scale / 100;
+  const repeat = settings.coverage === 'repeat' && hasImage(settings);
+  const continuous = !repeat && settings.continuous === true && hasImage(settings);
+  const width = continuous ? bounds.width : bounds.width * settings.scale / 100 * (repeat ? .9 : 1);
   const height = continuous ? bounds.height : width * 1.25;
   const fitted = continuous && settings.framing === 'fit';
   const scale = fitted ? Math.min(width / 160, height / 200) * .9 * settings.scale / 100 :

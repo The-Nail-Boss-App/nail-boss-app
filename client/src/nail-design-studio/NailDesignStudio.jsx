@@ -587,9 +587,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const activeComposition = COMPOSITIONS.find((item) => item.id === composition) || COMPOSITIONS[0];
   const isBare = index => unpainted.includes(brushNailId(index)) && !nailPolishes[index];
   const visibleNails = Array.from({ length: activeComposition.nails }, (_, position) => ({
-    index: composition === 'right' ? position + 5 : position,
-    handClass: composition === 'right' || position >= 5 ? 'right' : 'left',
-    label: composition === 'single' ? 'Single Nail' : FINGER_NAMES[position % FINGER_NAMES.length],
+    index: composition === 'single' ? activeNailIndex : composition === 'right' ? position + 5 : position,
+    handClass: composition === 'right' || position >= 5 || (composition === 'single' && activeNailIndex >= 5) ? 'right' : 'left',
+    label: composition === 'single' ? `${activeNailIndex < 5 ? 'Left' : 'Right'} ${FINGER_NAMES[activeNailIndex % 5]}` : FINGER_NAMES[position % FINGER_NAMES.length],
   }));
   const activeSurface = WORKSPACE_SURFACES.find((item) => item.id === surface) || WORKSPACE_SURFACES[0];
   const heroDocument = heroState.document;
@@ -907,7 +907,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const firstIndex = nextComposition === 'right' ? 5 : 0;
     const lastIndex = firstIndex + (COMPOSITIONS.find((item) => item.id === nextComposition)?.nails || 1) - 1;
     setComposition(nextComposition);
-    if (activeNailIndex < firstIndex || activeNailIndex > lastIndex) selectActiveNail(firstIndex);
+    if (nextComposition !== 'single' && (activeNailIndex < firstIndex || activeNailIndex > lastIndex)) selectActiveNail(firstIndex);
     fitToView();
   };
   const changeZoom = (amount) => setZoom((current) => Math.min(2.5, Math.max(1, Number((current + amount).toFixed(2)))));
@@ -1315,9 +1315,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 if (value === undefined) delete next[key];
                 return next;
               });
-              if (['scale', 'x', 'y'].includes(key)) setShowFoilSheet(true);
+              if (['scale', 'x', 'y', 'coverage'].includes(key)) setShowFoilSheet(true);
             }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
-            onWidth={setFoilWidth} onApply={applyFoilToNail} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
+            onWidth={setFoilWidth} onApply={applyFoilToNail}
+            layerCount={(brush.past[brushNailId(activeNailIndex)] ?? []).filter(layer => layer.payload?.kind === transferFoilApplication.kind).length}
+            notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
@@ -1456,6 +1458,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <button type="button" onClick={() => changeZoom(.25)} disabled={zoom === 2.5} aria-label="Zoom in">+</button>
               <button type="button" aria-pressed={focusMode} onClick={() => setFocusMode((focused) => !focused)}>Focus Mode</button>
             </div>
+              {composition === 'single' && <label>Active nail <select aria-label="Active nail" value={activeNailIndex} onChange={event => selectActiveNail(Number(event.target.value))}>
+                {['Left', 'Right'].map((hand, handIndex) => <optgroup key={hand} label={hand + ' hand'}>
+                  {FINGER_NAMES.map((finger, fingerIndex) => <option key={finger} value={handIndex * FINGER_NAMES.length + fingerIndex}>{hand} {finger}</option>)}
+                </optgroup>)}
+              </select></label>}
             {nailShapeOpen && <div className="nail-design-studio__shape-menu" role="listbox" aria-label="Nail Shape options">
               {USER_FACING_NAIL_SHAPES.map((shape) => <button type="button" role="option" aria-selected={nailShape === shape} key={shape} onClick={() => selectNailShape(shape)}>{shape}</button>)}
             </div>}

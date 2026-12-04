@@ -278,12 +278,6 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   return <>
   <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
-    {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
-      <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
-      <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
-      <path d={path} fill="none" stroke="#ffa9dc" strokeWidth="1.5" strokeDasharray="4 3"
-        vectorEffect="non-scaling-stroke" />
-    </g>}
     {hasFoil && <TransferFoilPaints clipId={clipId} bounds={bounds} />}
     {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}
     <defs>
@@ -303,6 +297,12 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       <g key={record.id || i} mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}>
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
       </g>)}</g>
+    {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
+      <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
+      <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
+      <path d={path} fill="none" stroke="#ffa9dc" strokeWidth="1.5" strokeDasharray="4 3"
+        vectorEffect="non-scaling-stroke" />
+    </g>}
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId="preview"/></g>}
     {(erasing || chromeActive || coating || foiling) && ring && <circle pointerEvents="none" cx={bounds.x+ring.x*bounds.width} cy={bounds.y+ring.y*bounds.height}
       r={width*bounds.width/200} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"/>}

@@ -207,3 +207,18 @@ test('image foil spans long nail bounds once in preview and transfer while legac
   expect(render({ ...settings, foil: 'classic-houndstooth' }, false))
     .toContain('width="80" height="100" viewBox="0 0 160 200"');
 });
+
+test('repeat coverage holds the tile size as the nail length changes', () => {
+  const settings = foilSettings('everyday-ivory-gold-tweed', [], {
+    scale: 100, x: 0, y: 0, opacity: 100, coverage: 'repeat',
+  });
+  expect(transferFoilApplication.validSettings(settings)).toBe(true);
+  for (const height of [200, 400]) {
+    for (const guide of [true, false]) {
+      const markup = renderToStaticMarkup(<svg><PrintedFoilPaint id="tweed"
+        bounds={{ x: 0, y: 0, width: 80, height }} settings={settings} guide={guide} /></svg>);
+      expect(markup).toContain('width="72" height="90" viewBox="0 0 160 200"');
+      expect(markup).toContain('ivory-gold-tweed.webp');
+    }
+  }
+});
