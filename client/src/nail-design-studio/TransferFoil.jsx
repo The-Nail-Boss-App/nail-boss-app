@@ -1,3 +1,5 @@
+import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
+import { isStickerImage } from './artworkImage';
 import { CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 
 const foils = [
@@ -6,26 +8,105 @@ const foils = [
   { value: 'opal', label: 'Opal Shards', color: '#c3a2eb', shadow: '#6b5295', highlight: '#dcfff8' },
 ];
 
+export const floralFoilId = 'blush-peony';
+const customFoilKind = 'custom-print';
+const customFoilKey = 'anitaset.custom-foils.v1';
+const flower = artistFlorals.find(asset => asset.id === 'florals-lani-petal-flower');
+const sprig = artistFlorals.find(asset => asset.id === 'florals-lani-petal-sprig');
+const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+
 export const transferFoilApplication = {
   kind: 'anitaset.transfer-foil',
   version: 1,
   name: 'Transfer Foils',
   maxWidth: 48,
   maxTrackWidth: 48,
-  validSettings: settings => foils.some(foil => foil.value === settings.foil),
+  maxImageLength: 850000,
+  validSettings: settings => foils.some(foil => foil.value === settings.foil) || (
+    (settings.foil === floralFoilId || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
+    inRange(settings.scale, 50, 150) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
+  ),
   tracks: stroke => [{ ...stroke, foil: stroke.settings.foil }],
 };
 
 export const foilPaint = (clipId, foil) => `url(#${clipId}-foil-${foil})`;
+export const printedFoil = settings => settings?.foil === floralFoilId || settings?.foil === customFoilKind;
 
-export function TransferFoilControls({ foil, onFoil, width, onWidth, notice }) {
+export function foilSettings(id, sheets, position) {
+  const custom = sheets.find(sheet => sheet.id === id);
+  return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
+    ...(custom.src ? { image: custom.src } : {}) } :
+    id === floralFoilId ? { foil: id, ...position } : { foil: id };
+}
+
+export function loadFoilSheets() {
+  try {
+    const value = JSON.parse(localStorage.getItem(customFoilKey));
+    return Array.isArray(value) ? value.filter(sheet => typeof sheet?.id === 'string' &&
+      typeof sheet.name === 'string' && (sheet.template === floralFoilId || isStickerImage(sheet.src)) && inRange(sheet.scale, 50, 150)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFoilSheet(sheet) {
+  const sheets = [...loadFoilSheets(), sheet];
+  try {
+    localStorage.setItem(customFoilKey, JSON.stringify(sheets));
+  } catch {
+    throw new Error('This browser is out of space for custom foil sheets.');
+  }
+  return sheets;
+}
+
+export function SheetArtwork({ image }) {
+  return image ? <image href={image} width="160" height="200" /> : <>
+    <g transform="translate(47 51) rotate(-19) scale(.92)"><ArtistFloralArtwork asset={flower} /></g>
+    <g transform="translate(108 106) rotate(57) scale(1.12)"><ArtistFloralArtwork asset={flower} /></g>
+    <g transform="translate(52 156) rotate(-31) scale(.76)"><ArtistFloralArtwork asset={flower} /></g>
+    <g transform="translate(114 57) rotate(52)"><ArtistFloralArtwork asset={sprig} /></g>
+    <g transform="translate(127 156) rotate(-29) scale(.82)"><ArtistFloralArtwork asset={sprig} /></g>
+    <g transform="translate(27 106) rotate(27) scale(.63)"><ArtistFloralArtwork asset={sprig} /></g>
+  </>;
+}
+
+export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, notice }) {
   return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
-    <CreativeModeSelector label="Foil Pattern" options={foils} value={foil} onChange={onFoil} />
+    <CreativeModeSelector label="Foil Sheet" options={[{ value: floralFoilId, label: 'Blush Peony Print' },
+      ...foils, ...sheets.map(sheet => ({ value: sheet.id, label: sheet.name }))]} value={foil} onChange={onFoil} />
+    {printedFoil(settings) && <>
+      <svg role="img" aria-label="Full foil sheet" viewBox="0 0 160 200" width="124" height="155"
+        style={{ background: 'linear-gradient(125deg, #33303c, #59515f, #292832)', borderRadius: 4 }}>
+        <SheetArtwork image={settings.image} />
+      </svg>
+      <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Show sheet on nail</label>
+      {[
+        ['scale', 'Print Scale', 50, 150],
+        ['x', 'Horizontal Position', -100, 100],
+        ['y', 'Vertical Position', -100, 100],
+      ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
+        step="1" value={settings[key]} valueLabel={`${settings[key]}%`} onChange={event => onPosition(key, event.target.valueAsNumber)} />)}
+    </>}
     <p>Press for a spot transfer or swipe to transfer across the nail.</p>
-    <CreativeSlider label="Transfer Width" min="8" max={transferFoilApplication.maxWidth}
+    <CreativeSlider label="Transfer Width" aria-label="Transfer Width" min="8" max={transferFoilApplication.maxWidth}
       step="1" value={width} valueLabel={`${width}%`} onChange={event => onWidth(event.target.valueAsNumber)} />
     {notice && <span role="alert">{notice}</span>}
   </section>;
+}
+
+export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
+  const width = bounds.width * settings.scale / 100;
+  const height = width * 1.25;
+  return <defs>
+    <pattern id={id} patternUnits="userSpaceOnUse" width={width} height={height} viewBox="0 0 160 200"
+      x={bounds.x + bounds.width * settings.x / 100}
+      y={bounds.y + bounds.height * settings.y / 100}>
+      {!guide && <clipPath id={`${id}-gaps`}>
+        <path clipRule="evenodd" d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
+      </clipPath>}
+      <g clipPath={guide ? undefined : `url(#${id}-gaps)`}><SheetArtwork image={settings.image} /></g>
+    </pattern>
+  </defs>;
 }
 
 const fragments = {

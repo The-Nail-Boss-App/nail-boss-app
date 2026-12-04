@@ -1,4 +1,4 @@
-import { transferFoilApplication, TransferFoilControls } from './TransferFoil';
+import { floralFoilId, foilSettings, loadFoilSheets, saveFoilSheet, transferFoilApplication, TransferFoilControls } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, TopCoatControls } from './TopCoat';
 import { isArtworkColor } from './artworkColor';
 import { chromeApplication, chromeColor, ChromeSample } from './ChromeSponge';
@@ -473,7 +473,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [spongeWidth, setSpongeWidth] = useState(26);
   const chromeActive = activeToolId === 'effects' && chromeSelected;
   const foilActive = activeToolId === 'transfer-foils';
-  const [foilPattern, setFoilPattern] = useState('gold');
+  const [foilPattern, setFoilPattern] = useState(floralFoilId);
+  const [foilSheets, setFoilSheets] = useState(loadFoilSheets);
+  const [foilPosition, setFoilPosition] = useState({ scale: 100, x: 0, y: 0 });
+  const [showFoilSheet, setShowFoilSheet] = useState(false);
+  const foilSelection = useMemo(() => foilSettings(foilPattern, foilSheets, foilPosition),
+    [foilPattern, foilSheets, foilPosition]);
+  const selectFoil = (id, scale = foilSheets.find(sheet => sheet.id === id)?.scale ?? 100) => {
+    setFoilPattern(id);
+    setFoilPosition({ scale, x: 0, y: 0 });
+    setShowFoilSheet(true);
+  };
+  const openFoil = (id, scale) => {
+    selectFoil(id, scale);
+    activateTool('transfer-foils');
+  };
+  const saveCustomFoil = asset => {
+    const sheet = { ...asset, id: uid('foil-sheet') };
+    setFoilSheets(saveFoilSheet(sheet));
+    openFoil(sheet.id, sheet.scale);
+  };
   const [foilWidth, setFoilWidth] = useState(30);
   const topCoatActive = activeToolId === 'top-coat';
   const [coatFinish, setCoatFinish] = useState('gloss');
@@ -1271,10 +1290,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
-          {foilActive ? <TransferFoilControls foil={foilPattern} onFoil={setFoilPattern} width={foilWidth}
+          {foilActive ? <TransferFoilControls foil={foilPattern} onFoil={selectFoil} sheets={foilSheets}
+            settings={foilSelection} onPosition={(key, value) => {
+              setFoilPosition(position => ({ ...position, [key]: value }));
+              setShowFoilSheet(true);
+            }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
             onWidth={setFoilWidth} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
-            onAdd={addSticker} onSelect={setSelectedStickerId} onChange={changeSticker}
+            onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
             onDuplicate={layer => placeSticker(duplicateSticker(layer, uid('sticker')))}
             onReorder={(id, neighborId) => dispatchBrush({ type: 'reorder-sticker', id, neighborId })}
@@ -1445,11 +1468,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilPattern={foilPattern} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet} coatFinish={coatFinish} spread={bristleSpread} opacity={brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       strokes={brushStrokes[brushNailId(index)]} color={chromeActive ? chromeColor : brushColor} width={foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
-                      commit={(stroke, notice) => dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
-                        layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) })}/>
+                      commit={(stroke, notice) => {
+                        if (foilActive && stroke) setShowFoilSheet(false);
+                        dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
+                          layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) });
+                      }}/>
                     <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
                       clipId={`hero-effect-mask-${index}`} tool={activeToolId} editable={placingEmbellishments && activeNailIndex === index}
                       onSelect={setSelectedStickerId} onChange={changeSticker} />

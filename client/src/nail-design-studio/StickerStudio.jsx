@@ -1,3 +1,5 @@
+import { floralFoilId, SheetArtwork } from './TransferFoil';
+import { isStickerImage } from './artworkImage';
 import { useRef, useState } from 'react';
 import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
 import { loveNotes, LoveNotesArtwork, DecalPreview } from './LoveNotes';
@@ -15,8 +17,7 @@ const uploadedAssetId = 'uploaded-image';
 const uploadFormats = ['image/png', 'image/jpeg', 'image/webp'];
 const maxUploadBytes = 15 * 1024 * 1024;
 const maxStickerEdge = 384;
-const isStickerImage = value => typeof value === 'string' && value.length <= 850000 &&
-  /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(value);
+
 
 async function stickerFromFile(file) {
   if (!uploadFormats.includes(file.type)) throw new Error('Choose a PNG, JPG, or WebP image.');
@@ -131,7 +132,7 @@ export function stickerArtwork(layers) {
   return byNail;
 }
 
-export function StickerControls({ tool = 'sticker-studio', layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove }) {
+export function StickerControls({ tool = 'sticker-studio', layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove, onSaveFoil }) {
   const isEmbellishment = tool !== 'sticker-studio';
   const item = isEmbellishment ? 'piece' : 'sticker';
   const itemLabel = isEmbellishment ? 'Piece' : 'Sticker';
@@ -151,6 +152,9 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
+  const [foilScale, setFoilScale] = useState(100);
+  const [creatingFoil, setCreatingFoil] = useState(false);
+  const [foilName, setFoilName] = useState('Blush Peony Print');
   const [candidate, setCandidate] = useState(null);
   const [removingBackground, setRemovingBackground] = useState(false);
   const busy = uploading || removingBackground;
@@ -178,6 +182,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
     setUploadError('');
     try {
       setCandidate({ asset: await stickerFromFile(file) });
+      setFoilScale(100);
     } catch (error) {
       setUploadError(error instanceof DOMException ? 'This image could not be opened. Choose another file.' : error.message);
     } finally {
@@ -208,10 +213,43 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
           setCandidate(null);
           setUploadError('');
         }}>Place sticker</button>
+        {onSaveFoil && <>
+          <CreativeSlider label="Foil Print Scale" aria-label="Foil Print Scale" min="50" max="150" step="5"
+            value={foilScale} valueLabel={`${foilScale}%`} onChange={event => setFoilScale(event.target.valueAsNumber)} />
+          <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => {
+            try {
+              onSaveFoil({ ...candidate.asset, src: candidate.cutout ?? candidate.asset.src, scale: foilScale });
+              setCandidate(null);
+            } catch (error) {
+              setUploadError(error.message);
+            }
+          }}>Save as Transfer Foil</button>
+        </>}
         <button className="studio-sticker-remove" type="button" disabled={busy} onClick={() => {
           setCandidate(null);
           setUploadError('');
         }}>Cancel upload</button>
+      </div>}
+      {onSaveFoil && !candidate && <button type="button" className="studio-sticker-upload" disabled={busy}
+        aria-expanded={creatingFoil} onClick={() => {
+          setCreatingFoil(open => !open);
+          setFoilScale(100);
+          setUploadError('');
+        }}>Create a Floral Foil</button>}
+      {creatingFoil && !candidate && <div className="studio-sticker-preview">
+        <svg role="img" aria-label="Blush Peony Print preview" viewBox="0 0 160 200" width="124" height="155">
+          <SheetArtwork />
+        </svg>
+        <label>Foil Name <input value={foilName} maxLength={64} onChange={event => setFoilName(event.target.value)} /></label>
+        <CreativeSlider label="Foil Print Scale" aria-label="Foil Print Scale" min="50" max="150" step="5"
+          value={foilScale} valueLabel={`${foilScale}%`} onChange={event => setFoilScale(event.target.valueAsNumber)} />
+        <button type="button" className="studio-sticker-upload" disabled={!foilName.trim()} onClick={() => {
+          try {
+            onSaveFoil({ name: foilName.trim(), template: floralFoilId, scale: foilScale });
+          } catch (error) {
+            setUploadError(error.message);
+          }
+        }}>Save as Transfer Foil</button>
       </div>}
       {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
       <label className="studio-sticker-selection">Search decals
