@@ -34,14 +34,14 @@ export const artworkApplications = [...brushApplications, chromeApplication, top
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
-function boundedSettings(settings) {
+function boundedSettings(settings, profile) {
   if (!settings || Object.getPrototypeOf(settings) !== Object.prototype) return false;
   const keys = Object.keys(settings);
   return keys.length <= 16 && keys.every(key => {
     const value = settings[key];
     return key.length > 0 && key.length <= 64 &&
       (typeof value === 'boolean' || Number.isFinite(value) ||
-        (typeof value === 'string' && value.length <= 256));
+        (typeof value === 'string' && value.length <= (key === 'image' ? profile.maxImageLength ?? 256 : 256)));
   });
 }
 
@@ -51,7 +51,7 @@ export function applicationTracks(profile, stroke) {
   if (profile.maxSamples && points.length > profile.maxSamples) return [];
   const application = { points, width, color };
   if (profile.validSettings && (!profile.optionalSettings || settings?.bristleTexture === true)) {
-    if (!boundedSettings(settings) || !profile.validSettings(settings)) return [];
+    if (!boundedSettings(settings, profile) || !profile.validSettings(settings)) return [];
     application.settings = settings;
   }
   const tracks = profile.tracks(application);

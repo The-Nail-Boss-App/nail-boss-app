@@ -199,6 +199,52 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('creates a foil in Sticker Studio and transfers the positioned print onto one nail', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-sticker-studio'));
+      const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
+      await click(button('Create a Floral Foil'));
+      const slider = container.querySelector('[aria-label="Foil Print Scale"]');
+      await type(slider, '120');
+      await click(button('Save as Transfer Foil'));
+      expect(container.querySelector('#nail-tool-transfer-foils').getAttribute('aria-selected')).toBe('true');
+      expect(container.querySelector('[aria-label="Full foil sheet"]')).toBeTruthy();
+      const nail = container.querySelector('[data-testid="stage-nail"]');
+      const hit = nail.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      const pointer = async (eventType, x, y) => {
+        const event = new MouseEvent(eventType, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      };
+      expect(nail.querySelector('[id$="-foil-guide"]')).toBeTruthy();
+      await pointer('pointerdown', 108, 100);
+      await pointer('pointermove', 124, 112);
+      expect(nail.querySelector('[data-brush-preview] [data-printed-transfer] polyline')).toBeTruthy();
+      await pointer('pointerup', 124, 112);
+      const mark = () => container.querySelector('[data-brush-marks] [data-printed-transfer] polyline');
+      const paint = mark().getAttribute('stroke');
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(mark()).toBeNull();
+      await click(container.querySelector('[aria-label="Redo"]'));
+      expect(mark().getAttribute('stroke')).toBe(paint);
+      await click(container.querySelector('[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(mark().getAttribute('stroke')).toBe(paint);
+    } finally {
+      window.DOMPoint = previousPoint;
+      localStorage.removeItem('anitaset.custom-foils.v1');
+    }
+  });
+
   it('previews and saves four distinct selective top coats on the active nail', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
