@@ -484,6 +484,21 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setFoilPosition(({ opacity }) => ({ opacity, scale, x: 0, y: 0 }));
     setShowFoilSheet(true);
   };
+  const applyFoilToNail = () => {
+    const nailId = brushNailId(activeNailIndex);
+    // A single continuous pass covers the full bounds. The existing nail mask
+    // shapes the print, and the transfer shares the same undo and save path.
+    const points = [
+      { x: .15, y: -1 }, { x: .15, y: 2 },
+      { x: .50, y: 2 }, { x: .50, y: -1 },
+      { x: .85, y: -1 }, { x: .85, y: 2 },
+    ];
+    const layer = createStroke(nailId, {
+      color: brushColor, width: transferFoilApplication.maxWidth, points, settings: foilSelection,
+    }, uid('transfer-foil'), transferFoilApplication);
+    if (layer) setShowFoilSheet(false);
+    dispatchBrush({ type: 'commit', layer, nailId });
+  };
   const openFoil = (id, scale) => {
     selectFoil(id, scale);
     activateTool('transfer-foils');
@@ -1302,7 +1317,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               });
               if (['scale', 'x', 'y'].includes(key)) setShowFoilSheet(true);
             }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
-            onWidth={setFoilWidth} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
+            onWidth={setFoilWidth} onApply={applyFoilToNail} notice={brush.notice} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
             onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={setSelectedStickerId} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}

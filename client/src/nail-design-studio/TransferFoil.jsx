@@ -190,7 +190,7 @@ function FoilColors({ settings, onPosition }) {
   </fieldset>;
 }
 
-export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, notice }) {
+export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, notice }) {
   const previewId = useId();
   return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
     <FoilDrawers key={sheets.length} foil={foil} onFoil={onFoil} sheets={sheets} />
@@ -208,7 +208,8 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
         step="1" value={settings[key]} valueLabel={`${settings[key]}%`} onChange={event => onPosition(key, event.target.valueAsNumber)} />)}
     </>}
-    <p>Press for a spot transfer or swipe to transfer across the nail.</p>
+    <button className="studio-sticker-upload" type="button" onClick={onApply}>Apply Foil to Nail</button>
+    <p>Press on the nail for a spot transfer or drag to apply foil to part of the nail.</p>
     <CreativeSlider label="Opacity" aria-label="Transfer Foil Opacity" min="1" max="100" step="1"
       value={settings.opacity} valueLabel={`${settings.opacity}%`} onChange={event => onPosition('opacity', event.target.valueAsNumber)} />
     <CreativeSlider label="Transfer Width" aria-label="Transfer Width" min="8" max={transferFoilApplication.maxWidth}
