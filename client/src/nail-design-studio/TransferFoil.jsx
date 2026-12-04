@@ -24,11 +24,11 @@ export const transferFoilApplication = {
   maxWidth: 48,
   maxTrackWidth: 48,
   maxImageLength: 850000,
-  validSettings: settings => foils.some(foil => foil.value === settings.foil) || (
+  validSettings: settings => (settings.opacity === undefined || inRange(settings.opacity, 1, 100)) && (foils.some(foil => foil.value === settings.foil) || (
     (builtInPrints.has(settings.foil) || (settings.foil === customFoilKind && isStickerImage(settings.image))) &&
     inRange(settings.scale, 50, 150) && inRange(settings.x, -100, 100) && inRange(settings.y, -100, 100)
-  ),
-  tracks: stroke => [{ ...stroke, foil: stroke.settings.foil }],
+  )),
+  tracks: stroke => [{ ...stroke, foil: stroke.settings.foil, opacity: (stroke.settings.opacity ?? 100) / 100 }],
 };
 
 export const foilPaint = (clipId, foil) => `url(#${clipId}-foil-${foil})`;
@@ -38,7 +38,7 @@ export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
     ...(custom.src ? { image: custom.src } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...position } : { foil: id };
+    builtInPrints.has(id) ? { foil: id, ...position } : { foil: id, opacity: position.opacity };
 }
 
 export function loadFoilSheets() {
@@ -93,6 +93,8 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
         step="1" value={settings[key]} valueLabel={`${settings[key]}%`} onChange={event => onPosition(key, event.target.valueAsNumber)} />)}
     </>}
     <p>Press for a spot transfer or swipe to transfer across the nail.</p>
+    <CreativeSlider label="Opacity" aria-label="Transfer Foil Opacity" min="1" max="100" step="1"
+      value={settings.opacity} valueLabel={`${settings.opacity}%`} onChange={event => onPosition('opacity', event.target.valueAsNumber)} />
     <CreativeSlider label="Transfer Width" aria-label="Transfer Width" min="8" max={transferFoilApplication.maxWidth}
       step="1" value={width} valueLabel={`${width}%`} onChange={event => onWidth(event.target.valueAsNumber)} />
     {notice && <span role="alert">{notice}</span>}

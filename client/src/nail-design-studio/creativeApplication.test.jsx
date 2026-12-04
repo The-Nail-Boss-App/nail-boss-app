@@ -122,3 +122,15 @@ test('foil press and swipe use the saved pattern, width, and active nail', async
   expect(markup).toContain('clip-path="url(#foil-test)"');
   expect(createStroke(left, { ...foil, settings: { foil: 'unknown' } }, 'invalid', transferFoilApplication)).toBeNull();
 });
+
+test('foil opacity is captured per gesture and legacy transfers remain opaque', () => {
+  const foil = { ...ink, width: 36, settings: { foil: 'gold', opacity: 35 } };
+  const layer = createStroke(left, foil, 'translucent-foil', transferFoilApplication);
+  foil.settings.opacity = 70;
+  const artwork = brushArtwork([layer])[left];
+  expect(artwork[0].tracks[0].opacity).toBe(.35);
+  expect(renderToStaticMarkup(<DetailBrushLayer strokes={artwork} bounds={bounds} clipId="foil-opacity" />))
+    .toContain('opacity="0.35"');
+  expect(applicationTracks(transferFoilApplication, { ...foil, settings: { foil: 'gold' } })[0].opacity).toBe(1);
+  expect(applicationTracks(transferFoilApplication, { ...foil, settings: { foil: 'gold', opacity: 101 } })).toEqual([]);
+});
