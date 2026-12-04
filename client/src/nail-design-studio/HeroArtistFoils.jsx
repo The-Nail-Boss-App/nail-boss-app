@@ -105,14 +105,14 @@ export const heroArtistFoils = new Map(heroArtistFoilCollections.flatMap(({ opti
 const repeatPositions = [[25, 27], [87, 28], [142, 31], [52, 77], [113, 79],
   [24, 124], [86, 126], [141, 129], [54, 174], [115, 175]];
 
-export function HeroArtistFoilArtwork({ sheet }) {
+export function HeroArtistFoilArtwork({ sheet, settings = {} }) {
   if (sheet.src) return <image href={sheet.src} width="160" height="200" />;
   const [paper, ...inks] = sheet.palette;
   return <>
-    <rect width="160" height="200" fill={paper} />
+    <rect width="160" height="200" fill={settings.ink0 ?? paper} />
     {repeatPositions.map(([x, y], position) =>
       <path key={position} d={sheet.path} fill="none" strokeLinejoin="round" strokeLinecap="round"
-        stroke={inks[(position + sheet.index) % inks.length]} strokeWidth={sheet.index % 3 === 0 ? 2.15 : 1.65}
+        stroke={settings[`ink${(position + sheet.index) % inks.length + 1}`] ?? inks[(position + sheet.index) % inks.length]} strokeWidth={sheet.index % 3 === 0 ? 2.15 : 1.65}
         transform={`translate(${x} ${y}) rotate(${(position % 3 - 1) * (8 + sheet.index % 4 * 5)})`} />)}
   </>;
 }

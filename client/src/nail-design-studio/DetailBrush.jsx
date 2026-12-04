@@ -1,4 +1,4 @@
-import { foilPaint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
+import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
 import { chromeApplication, ChromeReflection } from './ChromeSponge';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -91,6 +91,9 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
     return print ? <g key={index} data-printed-transfer="">
       <PrintedFoilPaint id={printId} bounds={bounds} settings={track.settings} />
       {mark}
+    </g> : track.foil && track.settings?.tint ? <g key={index}>
+      <FoilTint id={printId + '-tint'} tint={track.settings.tint} />
+      <g filter={`url(#${printId}-tint)`}>{mark}</g>
     </g> : mark;
   });
 });
@@ -275,9 +278,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   return <>
   <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
-    {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none">
+    {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
-      <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".5" />
+      <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
+      <path d={path} fill="none" stroke="#ffa9dc" strokeWidth="1.5" strokeDasharray="4 3"
+        vectorEffect="non-scaling-stroke" />
     </g>}
     {hasFoil && <TransferFoilPaints clipId={clipId} bounds={bounds} />}
     {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}

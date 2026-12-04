@@ -157,3 +157,27 @@ test('each founding shop offers 15 distinct artist prints that survive stroke de
   }
   expect(identifiers.size).toBe(75);
 });
+
+test('older foil sheets can be recolored and transfers retain their original settings', () => {
+  const settings = { x: 0, y: 0, scale: 100, opacity: 100 };
+  const pattern = 'classic-houndstooth';
+  const original = createStroke(left, { ...ink, settings: foilSettings(pattern, [], settings) }, 'original-print', transferFoilApplication);
+  const recolored = createStroke(left, {
+    ...ink, settings: foilSettings(pattern, [], { ...settings, ink0: '#eeddee', ink1: '#220066' }),
+  }, 'recolored-print', transferFoilApplication);
+  const render = layers => renderToStaticMarkup(<svg><DetailBrushLayer strokes={brushArtwork(layers)[left]}
+    bounds={bounds} clipId="foil-colors" /></svg>);
+  expect(render([original])).toContain('fill="#151515"');
+  const updated = render(JSON.parse(JSON.stringify([recolored])));
+  expect(updated).toContain('fill="#eeddee"');
+  expect(updated).toContain('fill="#220066"');
+  expect(updated).toContain('opacity="1"');
+
+  const image = heroArtistFoilCollections.find(collection => collection.artistId === 'ki-ki').options[1];
+  const tinted = createStroke(left, { ...ink, settings: foilSettings(image.value, [], { ...settings, tint: '#44ff99' }) },
+    'tinted-print', transferFoilApplication);
+  expect(render([tinted])).toContain(image.src);
+  expect(render([tinted])).toContain('color-interpolation-filters="sRGB"');
+  expect(createStroke(left, { ...ink, settings: { ...settings, foil: pattern, ink0: 'invalid' } },
+    'invalid-print', transferFoilApplication)).toBeNull();
+});

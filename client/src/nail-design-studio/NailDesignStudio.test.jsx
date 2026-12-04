@@ -253,8 +253,10 @@ describe('DS-03 Polish Studio repair', () => {
     };
     try {
       await click(container.querySelector('#nail-tool-transfer-foils'));
-      const basics = container.querySelector('[aria-label="Basics"]');
-      const buttons = [...basics.querySelectorAll('button')];
+      const drawers = container.querySelector('[aria-label="Foil Drawers"]');
+      await click([...drawers.querySelectorAll('button')].find(button => button.textContent === 'Patterns'));
+      const patterns = container.querySelector('[aria-label="Patterns"]');
+      const buttons = [...patterns.querySelectorAll('button')].slice(0, 5);
       expect(buttons.map(button => button.textContent)).toEqual([
         'Woodland Camo', 'Wavy Rainbow', 'Tartan Plaid', 'Black & Ivory Stripes', 'Classic Houndstooth',
       ]);
