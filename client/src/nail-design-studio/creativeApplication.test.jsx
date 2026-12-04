@@ -200,3 +200,21 @@ test('image foil spans long nail bounds once in preview and transfer while legac
   expect(render({ ...settings, foil: 'classic-houndstooth' }, false))
     .toContain('width="120" height="150" viewBox="0 0 160 200"');
 });
+
+test('Silver Cameo and Patent Croc use individual artwork framing while saved transfers keep their source', () => {
+  const longBounds = { x: 12, y: 20, width: 80, height: 400 };
+  const position = { x: 0, y: 0, scale: 100, opacity: 100 };
+  const render = settings => renderToStaticMarkup(<svg>
+    <PrintedFoilPaint id="framing" bounds={longBounds} settings={settings} />
+  </svg>);
+  const cameo = foilSettings('realistic-silver-cameo', [], position);
+  const markup = render(cameo);
+  expect(markup).toContain('silver-cameo-medallion.webp');
+  expect(markup).toContain('translate(4 ');
+  expect(markup).toContain('<ellipse cx="140" cy="104"');
+  expect(foilSettings(cameo.foil, [], { ...position, scale: 65 }).scale).toBe(65);
+  expect(render({ ...cameo, framed: undefined })).toContain('silver-cameo.webp');
+  const croc = foilSettings('realistic-patent-croc', [], position);
+  expect(render(croc)).toContain('patent-croc-fine.webp" width="200" height="377"');
+  expect(render({ ...croc, framed: undefined })).toContain('patent-croc.webp');
+});
