@@ -141,7 +141,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderSticker }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -283,7 +283,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const matteRecords = strokes.flatMap((record, index) =>
     record.tracks?.[0]?.topCoat === 'matte' ? [{ record, index }] : []);
   const mattePreview = coating && preview?.settings?.finish === 'matte' ? preview : null;
-  if (!enabled && !strokes.length) return null;
+  if (!enabled && !strokes.length && !artworkStack?.length) return null;
+  const strokeIndexes = artworkStack ? new Map(strokes.map((record, index) => [record.id, index])) : null;
+  const brushHit = enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={ring ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
+      onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
+        trackHover(event);
+        update(event,false);
+      }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
+      onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>;
   return <>
   <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
     {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
@@ -302,13 +309,18 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...maskRegion(strokes[i], bounds)}>
       <rect {...bounds} fill="white"/>{items.map((item,j) => <use key={j} href={'#'+footprints.get(item)}/>)}
     </mask>)}</defs>
-    <g pointerEvents="none" data-brush-marks="">{strokes.map((record,i) => {
+    {artworkStack && brushHit}
+    <g pointerEvents="none" data-brush-marks="">{(artworkStack ?? strokes).map((layer, index) => {
+      if (layer.type === 'sticker') return renderSticker(layer);
+      const i = strokeIndexes ? strokeIndexes.get(layer.id) : index;
+      if (i === undefined) return null;
+      const record = strokes[i];
       const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = record.transform ?? {};
       const cx = bounds.x + bounds.width / 2;
       const cy = bounds.y + bounds.height / 2;
       const transform = x || y || scaleX !== 1 || scaleY !== 1
         ? `translate(${x * bounds.width} ${y * bounds.height}) translate(${cx} ${cy}) scale(${scaleX} ${scaleY}) translate(${-cx} ${-cy})` : undefined;
-      return <g key={record.id || i} transform={transform}
+      return <g key={record.id || i} data-artwork-layer={record.id} transform={transform}
         filter={selecting && selectedArtwork === record.id ? 'drop-shadow(0 0 3px #ff43b6)' : undefined}
         mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}
@@ -323,12 +335,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         vectorEffect="non-scaling-stroke" />
     </g>}
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId="preview"/></g>}
-    {enabled && mode !== 'Pan' && <path ref={hitPath} d={path} className="studio-detail-brush-hit" style={ring ? { cursor: 'none' } : undefined} fill="transparent" pointerEvents="fill"
-      onPointerDown={start} onPointerEnter={trackHover} onPointerMove={event => {
-        trackHover(event);
-        update(event,false);
-      }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
-      onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>}
+    {!artworkStack && brushHit}
   </g>
   {showBrushCursor && ring && !fanning && <g aria-hidden="true" pointerEvents="none"
     data-brush-cursor="" data-polish-brush-cursor={profile === polishBrushApplication ? '' : undefined}>
@@ -346,7 +353,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
 }, (before, after) => {
   // An inactive nail has no input handlers and only needs to update when
   // its rendered geometry, ink or masks change.
-  if (before.enabled || after.enabled || before.selecting || after.selecting || before.bounds !== after.bounds ||
+  if (before.enabled || after.enabled || before.artworkStack !== after.artworkStack || before.artworkStack && before.renderSticker !== after.renderSticker || before.selecting || after.selecting || before.bounds !== after.bounds ||
       before.clipId !== after.clipId || before.chromeTint !== after.chromeTint) return false;
   const a = before.strokes;
   const b = after.strokes;

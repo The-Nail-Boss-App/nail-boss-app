@@ -1,3 +1,4 @@
+import { stickerTool } from './StickerStudio';
 import { isArtworkColor } from './artworkColor';
 import { applicationTracks, artworkApplications, detailApplication, validFootprint } from './creativeApplication';
 export { MAX_POINTS } from './creativeApplication';
@@ -66,6 +67,24 @@ export function readStroke(layer) {
   return profile && layerTracks(layer, profile).length ? layer.payload : null;
 }
 
+export function artworkStacks(layers) {
+  const stacks = Object.create(null);
+  for (const layer of layers) {
+    const nailId = layer.payload?.nailId;
+    if (nails.includes(nailId) && (layer.type === 'sticker' || readStroke(layer))) {
+      (stacks[nailId] ||= []).push(layer);
+    }
+  }
+  for (const stack of Object.values(stacks)) {
+    const ranked = stack.some(layer => Number.isSafeInteger(layer.payload.stackOrder));
+    const order = layer => ranked
+      ? (Number.isSafeInteger(layer.payload.stackOrder) ? layer.payload.stackOrder : Infinity)
+      : layer.type === 'brush' ? 1 : stickerTool(layer) === 'sticker-studio' ? 0 : 2;
+    stack.sort((a, b) => order(a) - order(b));
+  }
+  return stacks;
+}
+
 export function createStroke(nailId, stroke, id, profile = detailApplication) {
   if (typeof id !== 'string' || !id || !nails.includes(nailId) || !stroke) return null;
   const payload = { kind: profile.kind, version: profile.version, nailId, color: stroke.color, width: stroke.width, points: stroke.points };
@@ -85,7 +104,7 @@ export function presentLayers(state) {
   return state.layers.filter(layer => !undone.has(layer.id));
 }
 
-const placementActions = new Set(['edit-artwork', 'remove-artwork', 'reorder-artwork', 'add-sticker', 'change-sticker', 'edit-sticker', 'reorder-sticker', 'remove-sticker']);
+const placementActions = new Set(['edit-artwork', 'remove-artwork', 'reorder-artwork', 'add-sticker', 'change-sticker', 'edit-sticker', 'remove-sticker']);
 
 function stickerSnapshot(layers, ids) {
   return layers.flatMap((layer, index) => ids.includes(layer.id) ? [{ layer, index }] : []);
@@ -111,7 +130,9 @@ export function brushReducer(state, action) {
 
   const next = reduceLayers(state, action);
   if (!placementActions.has(action.type)) return next;
-  const ids = action.layer ? [action.layer.id] : [action.id, action.neighborId].filter(Boolean);
+  const ids = action.type === 'reorder-artwork'
+    ? next.layers.filter((layer, index) => layer !== state.layers[index]).map(layer => layer.id)
+    : action.layer ? [action.layer.id] : [action.id, action.neighborId].filter(Boolean);
   const before = stickerSnapshot(state.layers, ids);
   const after = stickerSnapshot(next.layers, ids);
   if (before.length === after.length && before.every(({ layer, index }, i) =>
@@ -152,18 +173,29 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
     case 'remove-artwork':
       return { ...state, layers: state.layers.filter(item => item.id !== id || item.payload?.nailId !== nailId || item.locked) };
     case 'reorder-artwork': {
-      const index = state.layers.findIndex(item => item.id === id && item.payload?.nailId === nailId && !item.locked);
-      const neighbor = state.layers.findIndex(item => item.id === neighborId && item.payload?.nailId === nailId && !item.locked);
-      if (index < 0 || neighbor < 0 || state.layers[index].type !== state.layers[neighbor].type) return state;
-      const first = Math.min(index, neighbor);
-      const last = Math.max(index, neighbor);
-      const lowerId = state.layers[first].id;
-      if (state.layers.slice(first + 1, last).some(item => readErase(item)?.targets.includes(lowerId))) {
-        return { ...state, notice: 'This layer cannot move past an erase that affects it.' };
+      const stack = artworkStacks(presentLayers(state))[nailId] ?? [];
+      const index = stack.findIndex(layer => layer.id === id && !layer.locked);
+      const neighbor = stack.findIndex(layer => layer.id === neighborId && !layer.locked);
+      if (index < 0 || neighbor < 0 || index === neighbor) return state;
+      const firstLayer = stack[index];
+      const secondLayer = stack[neighbor];
+      if (firstLayer.type === 'sticker' && secondLayer.type === 'sticker' &&
+          (stickerTool(firstLayer) === 'sticker-studio') === (stickerTool(secondLayer) === 'sticker-studio') &&
+          !stack.some(item => Number.isSafeInteger(item.payload.stackOrder))) {
+        const layers = [...state.layers];
+        const firstIndex = layers.indexOf(firstLayer);
+        const secondIndex = layers.indexOf(secondLayer);
+        [layers[firstIndex], layers[secondIndex]] = [secondLayer, firstLayer];
+        return { ...state, layers, notice: '' };
       }
-      const layers = [...state.layers];
-      [layers[index], layers[neighbor]] = [layers[neighbor], layers[index]];
-      return { ...state, layers };
+      [stack[index], stack[neighbor]] = [stack[neighbor], stack[index]];
+      const ranks = new Map(stack.map((layer, position) => [layer.id, position]));
+      const layers = state.layers.map(item => {
+        const rank = ranks.get(item.id);
+        return rank === undefined || item.payload.stackOrder === rank
+          ? item : { ...item, payload: { ...item.payload, stackOrder: rank } };
+      });
+      return { ...state, layers, notice: '' };
     }
     case 'add-sticker':
       return { ...state, layers: [...state.layers, layer] };
@@ -188,15 +220,6 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         if (Number.isFinite(opacity)) return { ...item, opacity: Math.min(1, Math.max(0, opacity)) };
         return item;
       }) };
-    case 'reorder-sticker': {
-      const index = state.layers.findIndex(item => item.id === id && item.type === 'sticker');
-      const neighborIndex = state.layers.findIndex(item => item.id === neighborId && item.type === 'sticker');
-      if (index < 0 || neighborIndex < 0 ||
-          state.layers[index].payload.nailId !== state.layers[neighborIndex].payload.nailId) return state;
-      const layers = [...state.layers];
-      [layers[index], layers[neighborIndex]] = [layers[neighborIndex], layers[index]];
-      return { ...state, layers };
-    }
     case 'remove-sticker':
       return { ...state, layers: state.layers.filter(item => item.id !== id || item.type !== 'sticker') };
     case 'saved':
