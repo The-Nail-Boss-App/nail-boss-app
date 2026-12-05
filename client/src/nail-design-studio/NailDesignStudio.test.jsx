@@ -420,7 +420,8 @@ describe('DS-03 Polish Studio repair', () => {
     await click(button('Opal Smoke'));
     await click(button('Apply Foil to Nail'));
     await click(button('Manage Layers'));
-    await click(button('French Tip'));
+    await click([...container.querySelectorAll('[aria-label="Nail Layers"] li button')]
+      .find(item => item.textContent === 'French Tip'));
     expect(tipAboveFoil()).toBe(false);
     await click(button('Move Up'));
     expect(tipAboveFoil()).toBe(true);
