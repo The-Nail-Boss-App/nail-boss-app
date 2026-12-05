@@ -597,15 +597,21 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const activeTool = TOOL_CATEGORIES.find((tool) => tool.id === activeToolId) || TOOL_CATEGORIES[0];
   const activeComposition = COMPOSITIONS.find((item) => item.id === composition) || COMPOSITIONS[0];
   const isBare = index => unpainted.includes(brushNailId(index)) && !nailPolishes[index];
-  const visibleNails = Array.from({ length: activeComposition.nails }, (_, position) => ({
-    index: composition === 'single' ? activeNailIndex : composition === 'right' ? position + 5 : position,
-    handClass: composition === 'right' || position >= 5 || (composition === 'single' && activeNailIndex >= 5) ? 'right' : 'left',
-    label: composition === 'single' ? `${activeNailIndex < 5 ? 'Left' : 'Right'} ${FINGER_NAMES[activeNailIndex % 5]}` : FINGER_NAMES[position % FINGER_NAMES.length],
-  }));
   const activeSurface = WORKSPACE_SURFACES.find((item) => item.id === surface) || WORKSPACE_SURFACES[0];
   const heroDocument = heroState.document;
   const nailShape = heroDocument.nail.shape.id;
   const nailLength = Math.round(heroDocument.nail.length * 100);
+  const xxlStiletto = nailShape === 'Stiletto' && nailLength === 300;
+  const interleaved = xxlStiletto && composition === 'full';
+  const lengthLabel = xxlStiletto ? '3 in' : `${nailLength}%`;
+  const visibleNails = Array.from({ length: activeComposition.nails }, (_, position) => {
+    const index = interleaved ? Math.floor(position / 2) + (position % 2) * 5
+      : composition === 'single' ? activeNailIndex : composition === 'right' ? position + 5 : position;
+    const handClass = index >= 5 ? 'right' : 'left';
+    const finger = FINGER_NAMES[index % FINGER_NAMES.length];
+    const hand = handClass === 'left' ? 'Left' : 'Right';
+    return { index, handClass, label: interleaved || composition === 'single' ? `${hand} ${finger}` : finger };
+  });
   const renderedSurface = useMemo(() => heroRenderer.current.process(createHeroSurfaceInput(heroDocument, { width: 240, height: 360 })), [heroDocument.nail.shape, heroDocument.nail.mask, heroDocument.nail.material, heroDocument.nail.length, heroDocument.nail.width]);
   const heroEffectEngine = heroEffectRegistry.current.resolve('Hero Effect Engine');
   const appliedEffect = useMemo(() => applyHeroEffectToSurface(heroDocument, renderedSurface, heroEffectEngine), [heroDocument.nail.effect, renderedSurface, heroEffectEngine]);
@@ -647,7 +653,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDirty(true);
     lastSavedDocument.current = null;
     heroRenderer.current.invalidate('shape', heroDocument.metadata.id);
-    setHeroState((current) => updateHeroShape(current, { shapeId }, heroEvents.current));
+    setHeroState((current) => updateHeroShape(current, { shapeId, ...(xxlStiletto ? { length: 2.5 } : {}) }, heroEvents.current));
   };
 
   const beginPaint = () => setUnpainted(ids => ids.includes(currentNail) ? ids.filter(id => id !== currentNail) : ids);
@@ -656,6 +662,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     heroEffectEngine.invalidate();
     setHeroState((current) => updater(current));
     setDirty(true);
+  };
+  const updateNailLength = (length, shapeId) => {
+    heroRenderer.current.invalidate(shapeId ? 'shape' : 'length', heroDocument.metadata.id);
+    changeHero(current => updateHeroShape(current, { length, ...(shapeId ? { shapeId } : {}) }, heroEvents.current));
+  };
+  const selectXxlStiletto = () => {
+    updateNailLength(3, 'Stiletto');
+    setNailSizeOpen(false);
+    fitToView();
   };
   const rememberPolish = (polish, usedInProject = false) => {
     const snapshot = { ...polish, signature: polishSignature(polish) };
@@ -1528,16 +1543,17 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               {USER_FACING_NAIL_SHAPES.map((shape) => <button type="button" role="option" aria-selected={nailShape === shape} key={shape} onClick={() => selectNailShape(shape)}>{shape}</button>)}
             </div>}
             {nailSizeOpen && <div className="nail-design-studio__compact-panel nail-design-studio__size-panel" role="dialog" aria-label="Nail Size">
-              <label htmlFor="desk-nail-size">Nail size <output>{nailLength}%</output></label>
-              <input id="desk-nail-size" type="range" min="50" max="250" value={nailLength} onChange={(event) => { const value = Number(event.target.value); heroRenderer.current.invalidate('length', heroDocument.metadata.id); changeHero((current) => updateHeroShape(current, { length: value / 100 }, heroEvents.current)); }} />
+              <label htmlFor="desk-nail-size">Nail size <output>{lengthLabel}</output></label>
+              <input id="desk-nail-size" type="range" min="50" max="250" value={Math.min(nailLength, 250)} onChange={event => updateNailLength(event.target.valueAsNumber / 100)} />
+              <CreativeAction aria-pressed={xxlStiletto} onClick={selectXxlStiletto}>XXL Stiletto · 3 in</CreativeAction>
             </div>}
           </div>
-          <div data-full-set-fit={composition === 'full' && zoom === 1.25 || undefined} className={`nail-design-studio__desk-surface${zoom > 1 ? ' is-pannable' : ''}`} style={{ backgroundImage: `url(${activeSurface.src})` }} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan} data-testid="nail-stage-container">
+          <div data-xxl-stiletto={xxlStiletto || undefined} data-full-set-fit={composition === 'full' && zoom === 1.25 || undefined} className={`nail-design-studio__desk-surface${zoom > 1 ? ' is-pannable' : ''}`} style={{ backgroundImage: `url(${activeSurface.src})` }} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan} data-testid="nail-stage-container">
             {saving && <div className="nail-design-studio__curing-light" data-testid="desk-curing-light" aria-hidden="true" />}
-            <div className={`nail-design-studio__nail-stage nail-design-studio__nail-stage--${composition}`} style={{ '--stage-zoom': zoom, '--stage-x': `${pan.x}px`, '--stage-y': `${pan.y}px`, '--nail-length': nailLength / 100 }} aria-label={`${activeComposition.label} nail stage`}>
+            <div className={`nail-design-studio__nail-stage nail-design-studio__nail-stage--${composition}${interleaved ? ' nail-design-studio__nail-stage--interleaved' : ''}`} style={{ '--stage-zoom': zoom, '--stage-x': `${pan.x}px`, '--stage-y': `${pan.y}px`, '--nail-length': nailLength / 100 }} aria-label={`${activeComposition.label} nail stage`}>
               {visibleNails.map(({ index, handClass, label }) => (
                 <button type="button" className={`nail-design-studio__nail-slot nail-design-studio__nail-slot--${handClass}`} data-testid="nail-slot" data-active={activeNailIndex === index} data-selected={selectedNails.includes(index)} key={index} onClick={(event) => { setSelectedArtworkId(''); selectActiveNail(index); if (event.shiftKey || event.ctrlKey || event.metaKey) setSelectedNails((items) => items.includes(index) ? items.filter((item) => item !== index) : [...items, index]); }} aria-pressed={selectedNails.includes(index)} aria-label={`Select ${label}`}>
-                  <span className="nail-design-studio__finger-label">{label}</span>
+                  <span className="nail-design-studio__finger-label">{interleaved ? `${handClass === 'left' ? 'L' : 'R'} · ${FINGER_NAMES[index % FINGER_NAMES.length]}` : label}</span>
                   <svg className="nail-design-studio__hero-nail" data-testid="stage-nail" data-nail-shape={nailShape.toLowerCase()}
                     data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={isBare(index) ? renderedSurface.materialStyle.baseTint : activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)}
                     data-lighting-color-model={surfaceMaterialFinish(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish)) === 'Cream' ? 'neutral-achromatic' : 'hero-environment'} data-effect-overlay-count={appliedEffect.id === 'Solid' ? '0' : Math.max(0, appliedEffect.layers.length - 1)}
@@ -1629,7 +1645,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <h3>{activeNailIndex < 5 ? 'Left' : 'Right'} {FINGER_NAMES[activeNailIndex % 5]}</h3>
             <dl>
               <div><dt>Shape</dt><dd>{nailShape}</dd></div>
-              <div><dt>Length</dt><dd>{nailLength}%</dd></div>
+              <div><dt>Length</dt><dd>{lengthLabel}</dd></div>
               <div><dt>Polish</dt><dd>{nailPolishes[activeNailIndex]?.name || nailPolishes[activeNailIndex]?.colorHex || 'Bare'}</dd></div>
               <div><dt>French Tip</dt><dd>{frenchTips[activeNailIndex] ? 'Applied' : 'None'}</dd></div>
             </dl>
@@ -1641,7 +1657,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {managingLayers && nailLayersPanel}
           </>}
           <fieldset><legend>Composition</legend>{COMPOSITIONS.map((item) => <label key={item.id}><input type="radio" name="composition" value={item.id} checked={composition === item.id} onChange={() => changeComposition(item.id)} />{item.label}</label>)}</fieldset>
-          <label className="nail-design-studio__length-control" htmlFor="nail-length">Nail length <output>{nailLength}%</output></label><input id="nail-length" type="range" min="50" max="250" value={nailLength} onChange={(event) => { const value = Number(event.target.value); heroRenderer.current.invalidate('length', heroDocument.metadata.id); changeHero((current) => updateHeroShape(current, { length: value / 100 }, heroEvents.current)); }} />
+          <label className="nail-design-studio__length-control" htmlFor="nail-length">Nail length <output>{lengthLabel}</output></label><input id="nail-length" type="range" min="50" max="250" value={Math.min(nailLength, 250)} onChange={event => updateNailLength(event.target.valueAsNumber / 100)} />
           <label className="nail-design-studio__surface-control" htmlFor="workspace-surface">Workspace surface</label><select id="workspace-surface" value={surface} onChange={(event) => setSurface(event.target.value)}>{WORKSPACE_SURFACES.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select>
         </aside>}
         {!focusMode && <button type="button" className="nail-design-studio__panel-toggle nail-design-studio__panel-toggle--right" onClick={() => setRightPanelOpen((open) => !open)} aria-expanded={rightPanelOpen} aria-controls="design-properties-panel" aria-label={`${rightPanelOpen ? 'Collapse' : 'Expand'} design properties panel`}>{rightPanelOpen ? '›' : '‹'}</button>}

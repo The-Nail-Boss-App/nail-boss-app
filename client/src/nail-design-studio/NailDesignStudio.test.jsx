@@ -1705,6 +1705,7 @@ describe('adaptive Nail Desk', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    localStorage.clear();
   });
 
   const button = (label) => [...container.querySelectorAll('button')].find((item) => item.textContent === label);
@@ -2181,6 +2182,28 @@ describe('adaptive Nail Desk', () => {
     await click(button('Focus Mode'));
     expect(button('Focus Mode').getAttribute('aria-pressed')).toBe('true');
     expect(container.querySelectorAll('.nail-design-studio__panel')).toHaveLength(0);
+  });
+
+  it('interleaves the two hands for XXL Stiletto and restores the preset after saving', async () => {
+    const fullSet = container.querySelector('input[name="composition"][value="full"]');
+    await click(fullSet);
+    await click(button('Nail Size'));
+    await click(button('XXL Stiletto · 3 in'));
+    const stage = () => container.querySelector('.nail-design-studio__nail-stage--interleaved');
+    expect([...stage().querySelectorAll('[data-testid="nail-slot"]')].map(slot => slot.getAttribute('aria-label'))).toEqual([
+      'Select Left Thumb', 'Select Right Thumb', 'Select Left Index', 'Select Right Index',
+      'Select Left Middle', 'Select Right Middle', 'Select Left Ring', 'Select Right Ring',
+      'Select Left Pinky', 'Select Right Pinky',
+    ]);
+    expect(container.querySelector('[data-xxl-stiletto] svg[data-nail-shape="stiletto"]')).toBeTruthy();
+    await click(stage().querySelector('[aria-label="Select Right Ring"]'));
+    await click(container.querySelector('input[name="composition"][value="single"]'));
+    expect(container.querySelector('[data-testid="nail-slot"]').getAttribute('aria-label')).toBe('Select Right Ring');
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(container.querySelector('[data-xxl-stiletto]')).toBeTruthy();
   });
 
   it('provides the full nail-length range and approved workspace surfaces', async () => {
