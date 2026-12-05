@@ -2219,6 +2219,50 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelector('[data-extended-length]')).toBeTruthy();
   });
 
+  it('applies geometry per nail or selection and restores the mixed set after saving', async () => {
+    const chooseScope = async value => {
+      const select = container.querySelector('#design-properties-panel .nail-design-studio__geometry-scope select');
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+    const nail = index => container.querySelector(`[aria-label="Hero Nail ${index + 1}"]`);
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    await type(container.querySelector('#nail-length'), '50');
+    await chooseScope('current');
+    await click(button('Nail Shape'));
+    await click(button('Stiletto'));
+    await type(container.querySelector('#nail-length'), '300');
+    expect(nail(0).dataset).toMatchObject({ nailShape: 'stiletto', nailLength: '3' });
+    expect(nail(1).dataset).toMatchObject({ nailShape: 'almond', nailLength: '0.5' });
+    expect(container.querySelector('.nail-design-studio__nail-stage--interleaved')).toBeTruthy();
+
+    for (const label of ['Select Left Index', 'Select Right Index']) {
+      await act(async () => container.querySelector(`[aria-label="${label}"]`)
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+    }
+    await chooseScope('selected');
+    await click(button('Nail Shape'));
+    await click(button('Coffin'));
+    expect(nail(1).dataset.nailShape).toBe('coffin');
+    expect(nail(6).dataset.nailShape).toBe('coffin');
+    expect(nail(0).dataset.nailShape).toBe('stiletto');
+    expect(nail(5).dataset.nailShape).toBe('almond');
+    await chooseScope('full');
+    await type(container.querySelector('#nail-length'), '75');
+    expect(nail(0).dataset).toMatchObject({ nailShape: 'stiletto', nailLength: '0.75' });
+
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    expect(nail(0).dataset).toMatchObject({ nailShape: 'stiletto', nailLength: '0.75' });
+    expect(nail(1).dataset).toMatchObject({ nailShape: 'coffin', nailLength: '0.75' });
+    expect(nail(5).dataset).toMatchObject({ nailShape: 'almond', nailLength: '0.75' });
+  });
+
   it('provides the full nail-length range and approved workspace surfaces', async () => {
     const length = container.querySelector('#nail-length');
     expect([length.min, length.max, length.value]).toEqual(['50', '300', '100']);
