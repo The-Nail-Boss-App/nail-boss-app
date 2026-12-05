@@ -1553,7 +1553,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <div className={`nail-design-studio__nail-stage nail-design-studio__nail-stage--${composition}${interleaved ? ' nail-design-studio__nail-stage--interleaved' : ''}`} style={{ '--stage-zoom': zoom, '--stage-x': `${pan.x}px`, '--stage-y': `${pan.y}px`, '--nail-length': nailLength / 100 }} aria-label={`${activeComposition.label} nail stage`}>
               {visibleNails.map(({ index, handClass, label }) => (
                 <button type="button" className={`nail-design-studio__nail-slot nail-design-studio__nail-slot--${handClass}`} data-testid="nail-slot" data-active={activeNailIndex === index} data-selected={selectedNails.includes(index)} key={index} onClick={(event) => { setSelectedArtworkId(''); selectActiveNail(index); if (event.shiftKey || event.ctrlKey || event.metaKey) setSelectedNails((items) => items.includes(index) ? items.filter((item) => item !== index) : [...items, index]); }} aria-pressed={selectedNails.includes(index)} aria-label={`Select ${label}`}>
-                  <span className="nail-design-studio__finger-label">{interleaved ? `${handClass === 'left' ? 'L' : 'R'} · ${FINGER_NAMES[index % FINGER_NAMES.length]}` : label}</span>
+                  <span className="nail-design-studio__finger-label">{interleaved ? <>
+                    <span className="nail-design-studio__hand-badge">{handClass === 'left' ? 'L' : 'R'}</span>
+                    <span>{FINGER_NAMES[index % FINGER_NAMES.length]}</span>
+                  </> : label}</span>
                   <svg className="nail-design-studio__hero-nail" data-testid="stage-nail" data-nail-shape={nailShape.toLowerCase()}
                     data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={isBare(index) ? renderedSurface.materialStyle.baseTint : activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)}
                     data-lighting-color-model={surfaceMaterialFinish(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish)) === 'Cream' ? 'neutral-achromatic' : 'hero-environment'} data-effect-overlay-count={appliedEffect.id === 'Solid' ? '0' : Math.max(0, appliedEffect.layers.length - 1)}

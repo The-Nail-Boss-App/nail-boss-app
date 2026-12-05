@@ -2195,7 +2195,11 @@ describe('adaptive Nail Desk', () => {
       'Select Left Middle', 'Select Right Middle', 'Select Left Ring', 'Select Right Ring',
       'Select Left Pinky', 'Select Right Pinky',
     ]);
-    expect(container.querySelector('[data-xxl-stiletto] svg[data-nail-shape="stiletto"]')).toBeTruthy();
+    const nail = stage().querySelector('svg[data-nail-shape="stiletto"]');
+    const [, , , height] = nail.getAttribute('viewBox').split(' ').map(Number);
+    expect(height).toBeGreaterThan(720);
+    expect([...stage().querySelectorAll('.nail-design-studio__hand-badge')].map(badge => badge.textContent))
+      .toEqual(['L', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'L', 'R']);
     await click(stage().querySelector('[aria-label="Select Right Ring"]'));
     await click(container.querySelector('input[name="composition"][value="single"]'));
     expect(container.querySelector('[data-testid="nail-slot"]').getAttribute('aria-label')).toBe('Select Right Ring');
