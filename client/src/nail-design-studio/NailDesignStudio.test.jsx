@@ -409,6 +409,35 @@ describe('DS-03 Polish Studio repair', () => {
     expect(tip()).toBeNull();
   });
 
+  it('moves French Tip above and below foil and saves the rendered layer order', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const tip = () => container.querySelector('[data-design-layer="french-tip"]');
+    const foil = () => container.querySelector('[data-brush-marks] [data-printed-transfer]');
+    const tipAboveFoil = () => Boolean(foil().compareDocumentPosition(tip()) & Node.DOCUMENT_POSITION_FOLLOWING);
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(button('+ Add French Tip'));
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    await click(button('Opal Smoke'));
+    await click(button('Apply Foil to Nail'));
+    await click(button('Manage Layers'));
+    await click(button('French Tip'));
+    expect(tipAboveFoil()).toBe(false);
+    await click(button('Move Up'));
+    expect(tipAboveFoil()).toBe(true);
+    await click(button('Move Down'));
+    expect(tipAboveFoil()).toBe(false);
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(tipAboveFoil()).toBe(true);
+    await click(container.querySelector('[aria-label="Redo"]'));
+    expect(tipAboveFoil()).toBe(false);
+    await click(button('Move Up'));
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(tipAboveFoil()).toBe(true);
+  });
+
   it('shares the French Tip target across foil and gems and restores both layers', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     const target = () => container.querySelector('[aria-label="Artwork application target"]');

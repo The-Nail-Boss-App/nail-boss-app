@@ -5,6 +5,18 @@ import { CreativeAction, CreativeColor, CreativeSlider, MaterialChoice } from '.
 
 export const EMPTY_FRENCH_TIPS = () => Array(10).fill(null);
 
+export const isFrenchTipLayer = layer => layer?.type === 'material' && layer.payload?.kind === 'french-tip';
+
+export function createFrenchTipLayer(nailId, data) {
+  const { visible = true, ...tip } = data;
+  return {
+    id: `french-tip-layer-${nailId}`, name: 'French Tip', type: 'material', visible,
+    opacity: 1, locked: false, blendMode: 'normal',
+    transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+    payload: { artwork: true, kind: 'french-tip', nailId, data: tip },
+  };
+}
+
 export function loadFrenchTips(document) {
   const stored = document?.metadata?.frenchTips;
   if (Array.isArray(stored)) {

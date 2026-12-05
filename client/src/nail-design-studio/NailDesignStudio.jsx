@@ -16,7 +16,7 @@ import PolishBottle from '../design-studio/PolishBottle';
 import { MaterialLayers } from './MaterialRenderer';
 import { FINISH_DEFAULTS, VISIBLE_POLISH_FINISHES, colorBlockEffect, heroEffectForPolish, negativeSpaceEffect, normalizePersistedAuraEffect, normalizePolishForFinish, polishSignature } from './polishFinish';
 import { addProjectPolish, touchRecentPolish } from '../design-studio/polishWorkflow';
-import { ArtworkTargetControl, FRENCH_TIP_TARGET, FrenchTipControls, FrenchTipRegion, frenchTipTargetRegion, loadFrenchTips, tipArtworkPosition } from './FrenchTip';
+import { ArtworkTargetControl, createFrenchTipLayer, isFrenchTipLayer, FRENCH_TIP_TARGET, FrenchTipControls, FrenchTipRegion, frenchTipTargetRegion, loadFrenchTips, tipArtworkPosition } from './FrenchTip';
 import { uid } from '../design-studio/blueprint';
 import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase, artworkStacks } from './brushHistory';
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
@@ -431,7 +431,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [bristleSpread, setBristleSpread] = useState(65);
   const [brushOpacity, setBrushOpacity] = useState(100);
   const brushProfile = brushApplications.find(profile => profile.kind === brushKind) || detailApplication;
-  const [frenchTips, setFrenchTips] = useState(() => loadFrenchTips(heroState.document));
   const [frenchTipNotice, setFrenchTipNotice] = useState('');
   const [artworkTarget, setArtworkTarget] = useState('whole-nail');
   const [artworkTargetNotice, setArtworkTargetNotice] = useState('');
@@ -454,10 +453,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       .findIndex(state => JSON.stringify(state) === authored);
     return Math.max(0, index);
   });
-  const activeFrenchTip = frenchTips[activeNailIndex];
-  const frenchTipLayerId = `french-tip-layer-${activeNailIndex}`;
-  const hasActiveTip = Boolean(activeFrenchTip);
-  const applicationTarget = hasActiveTip ? artworkTarget : 'whole-nail';
   const [composition, setComposition] = useState(activeNailIndex ? 'full' : 'single');
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -470,13 +465,27 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [marbleNailStates, setMarbleNailStates] = useState(() => metadata.marbleNailStates || {});
   const [marbleSetMode, setMarbleSetMode] = useState(() => marbleSetCoordination.mode);
   const [marbleSetVariation, setMarbleSetVariation] = useState('medium');
-  const [brush, dispatchBrush] = useReducer(brushReducer, heroState.document.layers, initialBrushHistory);
+  const [brush, dispatchBrush] = useReducer(brushReducer, heroState.document, document => {
+    const legacy = loadFrenchTips(document);
+    const tips = legacy.flatMap((tip, index) => tip && !document.layers.some(layer =>
+      isFrenchTipLayer(layer) && layer.payload.nailId === brushNailId(index))
+      ? [createFrenchTipLayer(brushNailId(index), tip)] : []);
+    return initialBrushHistory([...document.layers, ...tips]);
+  });
   const layers = useMemo(() => presentLayers(brush), [brush]);
   const stickersByNail = useMemo(() => stickerArtwork(layers), [layers]);
   const [selectedStickerId, setSelectedStickerId] = useState('');
   const [managingLayers, setManagingLayers] = useState(false);
   const [selectedArtworkId, setSelectedArtworkId] = useState('');
-  const frenchTipLayerSelected = Boolean(activeFrenchTip && selectedArtworkId === frenchTipLayerId);
+  const frenchTipLayers = useMemo(() => {
+    const byNail = new Map(layers.filter(isFrenchTipLayer).map(layer => [layer.payload.nailId, layer]));
+    return Array.from({ length: 10 }, (_, index) => byNail.get(brushNailId(index)));
+  }, [layers]);
+  const frenchTips = useMemo(() => frenchTipLayers.map(layer => layer
+    ? { ...layer.payload.data, visible: layer.visible } : null), [frenchTipLayers]);
+  const activeFrenchTip = frenchTips[activeNailIndex];
+  const hasActiveTip = Boolean(activeFrenchTip);
+  const applicationTarget = hasActiveTip ? artworkTarget : 'whole-nail';
 
   const constrainTipPiece = (layer, changes) => {
     if (layer?.type !== 'sticker' || layer.payload.target !== FRENCH_TIP_TARGET ||
@@ -569,7 +578,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     stack.some(layer => Number.isSafeInteger(layer.payload.stackOrder)))), [artworkByNail]);
   const nailLayers = (artworkByNail[currentNail] ?? []).slice().reverse();
   const selectedArtwork = nailLayers.find(layer => layer.id === selectedArtworkId);
-  const usePlacementHistory = placementTool || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
+  const usePlacementHistory = placementTool || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
   const artworkHistory = paintingActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
@@ -1008,32 +1017,27 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDirty(true); setPolishNotice(`Applied ${polishDisplayHex(activeFormulation)} to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
   };
 
-  const changeActiveFrenchTip = (tip) => {
-    setFrenchTips((current) => current.map((value, index) => {
-      if (index !== activeNailIndex) return value;
-      return tip && value?.visible === false ? { ...tip, visible: false } : tip;
-    }));
-    setDirty(true);
-  };
-  const toggleFrenchTipLayer = () => {
-    setFrenchTips(current => current.map((tip, index) => index === activeNailIndex && tip
-      ? { ...tip, visible: tip.visible === false }
-      : tip));
-    setDirty(true);
+  const changeActiveFrenchTip = tip => {
+    const layer = frenchTipLayers[activeNailIndex];
+    if (tip) dispatchBrush({ type: 'upsert-artwork', layer: createFrenchTipLayer(currentNail, tip) });
+    else if (layer) dispatchBrush({ type: 'remove-artwork', nailId: currentNail, id: layer.id });
   };
 
   const openFrenchTipEditor = () => {
     activateTool('technique');
     setLeftPanelOpen(true);
     setFocusMode(false);
-    setSelectedArtworkId(frenchTipLayerId);
+    setSelectedArtworkId(frenchTipLayers[activeNailIndex]?.id ?? '');
   };
 
   const applyFrenchTip = () => {
     const source = frenchTips[activeNailIndex];
     const targets = applicationScope === 'current' ? [activeNailIndex] : applicationScope === 'selected' ? selectedNails : applicationScope === 'left' ? [0,1,2,3,4] : applicationScope === 'right' ? [5,6,7,8,9] : [0,1,2,3,4,5,6,7,8,9];
     if (!targets.length) { setFrenchTipNotice('Select at least one nail before applying.'); return; }
-    setFrenchTips((current) => current.map((value, index) => targets.includes(index) ? source : value));
+    if (!source) return;
+    for (const index of targets) {
+      dispatchBrush({ type: 'upsert-artwork', layer: createFrenchTipLayer(brushNailId(index), source) });
+    }
     setDirty(true); setFrenchTipNotice(`Applied French Tip to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
   };
 
@@ -1283,7 +1287,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       const snapshot = {
         ...document,
         revision: savingIntent ? 0 : Math.max(document.revision, previous?.revision || 0) + 1,
-        metadata: { ...document.metadata, name: designName, id: targetId, updatedAt: now,
+        metadata: { ...document.metadata, frenchTips, name: designName, id: targetId, updatedAt: now,
           createdAt: savingIntent ? now : document.metadata.createdAt },
       };
       const adapter = new HeroLocalStoragePersistenceAdapter({
@@ -1381,40 +1385,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     <section id="design-nail-layers" aria-label="Nail Layers" className="nail-design-studio__layers-panel">
       {brush.notice && <p role="status">{brush.notice}</p>}
       <h3>Artwork layers</h3>
-      {nailLayers.length || activeFrenchTip ? <ul>{nailLayers.map((layer, index) => <li key={layer.id}>
+      {nailLayers.length ? <ul>{nailLayers.map((layer, index) => <li key={layer.id}>
         <button type="button" aria-pressed={layer.id === selectedArtworkId} onClick={() => setSelectedArtworkId(layer.id)}>
-          {layer.payload.kind === polishBrushApplication.kind ? `Polish ${layer.payload.color}` : layer.name} · {nailLayers.length - index}{!layer.visible && ' (hidden)'}
+          {layer.payload.kind === polishBrushApplication.kind ? `Polish ${layer.payload.color}` : layer.name}{!isFrenchTipLayer(layer) && ` · ${nailLayers.length - index}`}{!layer.visible && ' (hidden)'}
         </button>
-      </li>)}
-        {activeFrenchTip && <li>
-          <button type="button" aria-pressed={frenchTipLayerSelected} onClick={() => setSelectedArtworkId(frenchTipLayerId)}>
-            French Tip{activeFrenchTip.visible === false && ' (hidden)'}
-          </button>
-        </li>}
-      </ul> : <p>No artwork layers on this nail.</p>}
-      {frenchTipLayerSelected && <fieldset>
-        <legend>French Tip</legend>
-        <button type="button" onClick={openFrenchTipEditor}>Edit French Tip</button>
-        <button type="button" onClick={toggleFrenchTipLayer}>{activeFrenchTip.visible === false ? 'Show Layer' : 'Hide Layer'}</button>
-        <button type="button" onClick={() => {
-          changeActiveFrenchTip(null);
-          setSelectedArtworkId('');
-        }}>Delete Layer</button>
-      </fieldset>}
+      </li>)}</ul> : <p>No artwork layers on this nail.</p>}
       {selectedArtwork && <fieldset disabled={selectedArtwork.locked}>
         <legend>{selectedArtwork.name}</legend>
-        {['x', 'y', 'scaleX'].map(key => {
-          const sizing = key === 'scaleX';
-          const label = sizing ? 'Layer Size' : key === 'x' ? 'Layer Horizontal Position' : 'Layer Vertical Position';
-          return <CreativeSlider key={key} label={label} aria-label={label}
-            min={sizing ? 10 : selectedArtwork.type === 'sticker' ? 2 : -100}
-            max={sizing ? 200 : selectedArtwork.type === 'sticker' ? 98 : 100} step={1}
-            value={Math.round(selectedArtwork.transform[key] * 100)}
-            onChange={event => {
-              const value = event.target.valueAsNumber / 100;
-              editArtwork('edit-artwork', { transform: sizing ? { scaleX: value, scaleY: value } : { [key]: value } });
-            }} />;
-        })}
+        {isFrenchTipLayer(selectedArtwork) ? <button type="button" onClick={openFrenchTipEditor}>Edit French Tip</button> :
+          ['x', 'y', 'scaleX'].map(key => {
+            const sizing = key === 'scaleX';
+            const label = sizing ? 'Layer Size' : key === 'x' ? 'Layer Horizontal Position' : 'Layer Vertical Position';
+            return <CreativeSlider key={key} label={label} aria-label={label}
+              min={sizing ? 10 : selectedArtwork.type === 'sticker' ? 2 : -100}
+              max={sizing ? 200 : selectedArtwork.type === 'sticker' ? 98 : 100} step={1}
+              value={Math.round(selectedArtwork.transform[key] * 100)}
+              onChange={event => {
+                const value = event.target.valueAsNumber / 100;
+                editArtwork('edit-artwork', { transform: sizing ? { scaleX: value, scaleY: value } : { [key]: value } });
+              }} />;
+          })}
         <button type="button" disabled={peerIndex < 1} onClick={() => editArtwork('reorder-artwork', { neighborId: nailLayers[peerIndex - 1].id })}>Move Up</button>
         <button type="button" disabled={peerIndex >= nailLayers.length - 1} onClick={() => editArtwork('reorder-artwork', { neighborId: nailLayers[peerIndex + 1].id })}>Move Down</button>
         <button type="button" onClick={() => editArtwork('edit-artwork', { visible: !selectedArtwork.visible })}>{selectedArtwork.visible ? 'Hide Layer' : 'Show Layer'}</button>
@@ -1709,6 +1699,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <div className={`nail-design-studio__nail-stage nail-design-studio__nail-stage--${composition}${interleaved ? ' nail-design-studio__nail-stage--interleaved' : ''}`} style={{ '--stage-zoom': zoom, '--stage-x': `${pan.x}px`, '--stage-y': `${pan.y}px`, '--nail-length': nailLength / 100 }} aria-label={`${activeComposition.label} nail stage`}>
               {visibleNails.map(({ index, handClass, label }) => {
                 const renderedSurface = nailSurfaces[index];
+                const tipArtwork = <FrenchTipRegion key={frenchTipLayers[index]?.id} data={frenchTips[index]}
+                  nailPath={renderedSurface.path} bounds={renderedSurface.bounds} uid={`hero-french-${index}`} />;
                 const tipRegion = frenchTipTargetRegion(frenchTips[index], renderedSurface);
                 const tipClipId = tipRegion ? `hero-artwork-tip-${index}` : undefined;
                 const { effect: appliedEffect, lighting: appliedLighting } = nailRenderStyles[index];
@@ -1732,7 +1724,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     {(appliedEffect.id === 'Marble' ? [] : appliedEffect.layers.slice(1)).map((layer, layerIndex) => layer.kind === 'color-block' ? <ColorBlockRegions key={layerIndex} layer={layer} bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`} /> : ['linear-gradient', 'radial-gradient'].includes(layer.kind) ? <path key={layerIndex} data-effect-layer={layer.kind === 'radial-gradient' ? 'aura' : undefined} d={renderedSurface.path} fill={`url(#hero-finish-${index}-${layerIndex + 1})`} opacity={layer.opacity} clipPath={layer.kind === 'radial-gradient' ? `url(#hero-effect-mask-${index})` : undefined} filter={layer.kind === 'radial-gradient' ? `url(#hero-aura-softness-${index})` : undefined} /> : layer.kind === 'veins' ? <MarbleVeins key={layerIndex} effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} /> : layer.paths?.map((path, pathIndex) => <path key={`${layerIndex}-${pathIndex}`} d={path} stroke={layer.color} opacity={layer.opacity} fill="none" vectorEffect="non-scaling-stroke" />))}
                     </DesignCoverage>}
                     {!isBare(index) && appliedEffect.id === 'Marble' && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} />}
-                    <FrenchTipRegion data={frenchTips[index]} nailPath={renderedSurface.path} bounds={renderedSurface.bounds} uid={`hero-french-${index}`} />
+                    {!customStacks[brushNailId(index)] && tipArtwork}
                     {!customStacks[brushNailId(index)] && <StickerLayer layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
                       clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!paintingActive}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
@@ -1742,7 +1734,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <DetailBrushLayer target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
-                      renderSticker={layer => stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
+                      renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
                         layers={[layer]} bounds={renderedSurface.bounds} tipClipId={tipClipId} clipId={`hero-effect-mask-${index}`}
                         editable={!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan'} selectedArtwork={selectedArtworkId}
