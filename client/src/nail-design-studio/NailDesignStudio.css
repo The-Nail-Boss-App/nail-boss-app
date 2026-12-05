@@ -973,15 +973,27 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 28px;
-  border: 1px solid #655075;
-  border-radius: 8px;
-  padding: 4px 8px;
-  font: inherit;
-  font-size: .75rem;
-  background: #17141c;
-  color: #fff4ff;
+  min-height: 30px;
+  appearance: none;
+  color-scheme: dark;
+  padding: 4px 10px 4px 30px;
+  border: 1px solid #49324b;
+  border-radius: 999px;
+  background: #120e17 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23df91c0' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='4.5'/%3E%3Cpath d='m12 12 4 4'/%3E%3C/svg%3E") no-repeat left 9px center / 15px;
+  color: #fff4fb;
+  font: 600 .75rem/1.3 'DM Sans', system-ui, sans-serif;
 }
+
+.studio-library-search::placeholder {
+  color: #b9a9b9;
+}
+
+.studio-library-search:focus-visible {
+  border-color: #ff78c8;
+  outline: 2px solid #ff78c8;
+  outline-offset: 2px;
+}
+
 .studio-decal-credit { color: #dfc1df; font-size: .7rem; line-height: 1.3; }
 
 .nail-design-studio__nail-properties { display: grid; gap: 8px; }
@@ -1044,14 +1056,15 @@
 .studio-foil-inspector button {
   padding: 6px;
   color: inherit;
-  background: #17141c;
-  border: 1px solid #53505b;
-  border-radius: 6px;
+  background: linear-gradient(145deg, #241a2b, #15121c);
+  border: 1px solid #533d58;
+  border-radius: 10px;
+  font: 750 .75rem/1.2 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
 }
 
 .studio-foil-inspector button[aria-pressed="true"] {
-  background: #352032;
+  background: linear-gradient(145deg, #4b1b3d, #25172e);
   border-color: #ff2da0;
 }
 
@@ -1146,4 +1159,25 @@
 .nail-design-studio__french-tip .nail-design-studio__tip-styles .studio-canonical-nail-preview {
   width: 37px;
   height: 46px;
+}
+
+
+.studio-foil-settings .studio-foil-colors > button,
+.nail-design-studio__layers-panel button {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid #533d58;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #241a2b, #15121c);
+  color: #fff4fb;
+  font: 700 .75rem/1.2 'DM Sans', system-ui, sans-serif;
+}
+
+.nail-design-studio__layers-panel button[aria-pressed="true"] {
+  border-color: #ff2da0;
+  background: linear-gradient(145deg, #4b1b3d, #25172e);
+}
+
+.nail-design-studio__layers-panel button:disabled {
+  opacity: .5;
 }
