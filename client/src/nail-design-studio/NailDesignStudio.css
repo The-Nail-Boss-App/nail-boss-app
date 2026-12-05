@@ -336,7 +336,41 @@
 .nail-design-studio__compact-panel input[type="range"] { width: 100%; }
 .nail-design-studio__color-row { display: grid; grid-template-columns: 38px 1fr; gap: 7px; }
 .nail-design-studio__color-row input[type="color"] { width: 38px; height: 32px; padding: 2px; border: 1px solid rgba(92,35,72,.24); border-radius: 7px; background: #fff; }
-.nail-design-studio__size-panel { right: 180px; }
+.nail-design-studio__size-panel {
+  right: 180px;
+  color-scheme: dark;
+  color: #fff4fb;
+  background: linear-gradient(145deg, #241726, #151018);
+  border-color: #8a486f;
+  box-shadow: 0 12px 30px #0b060cb3;
+}
+
+.nail-design-studio__size-panel label {
+  grid-template-columns: 1fr auto;
+}
+
+.nail-design-studio__size-panel input[type="range"] {
+  margin: 0;
+  accent-color: #ff56af;
+}
+
+.nail-design-studio__length-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.nail-design-studio__length-presets button {
+  min-height: 29px;
+  padding: 4px;
+  color: #fff4fb;
+  font-size: .68rem;
+}
+
+.nail-design-studio__length-presets button[aria-pressed="true"] {
+  border-color: #ff78c8;
+  background: #542039;
+}
 
 .nail-design-studio__polish-studio { display: grid; gap: 12px; color: var(--studio-plum); }
 .nail-design-studio__polish-studio h3 { margin: 0; font: 800 12px/1.2 'DM Sans', system-ui, sans-serif; letter-spacing: .04em; }
@@ -1182,21 +1216,21 @@
   opacity: .5;
 }
 
-.nail-design-studio__desk-surface[data-xxl-stiletto] {
+.nail-design-studio__desk-surface[data-extended-length] {
   grid-template-rows: 0 minmax(0, 1fr) 0;
 }
 
 .nail-design-studio__nail-stage.nail-design-studio__nail-stage--interleaved {
   grid-template-columns: repeat(10, minmax(0, 1fr));
   grid-template-rows: minmax(0, 1fr);
-  column-gap: clamp(2px, 1%, 10px);
-  padding: 5% 10%;
+  column-gap: clamp(2px, .6%, 7px);
+  padding: clamp(8px, 3vmin, 24px) clamp(12px, 8%, 96px);
 }
 
 .nail-design-studio__nail-stage--interleaved .nail-design-studio__nail-slot {
   align-self: start;
-  height: 86%;
-  gap: 3px;
+  height: 89%;
+  gap: 4px;
 }
 
 .nail-design-studio__nail-stage--interleaved .nail-design-studio__nail-slot--right {
@@ -1210,6 +1244,25 @@
 }
 
 .nail-design-studio__nail-stage--interleaved .nail-design-studio__finger-label {
-  font-size: clamp(7px, .72vw, 10px);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: clamp(7px, .68vw, 9px);
+  letter-spacing: 0;
+  line-height: 1.15;
   text-align: center;
+  white-space: nowrap;
+  color: #fff5fc;
+  text-shadow: 0 1px 3px #20121b, 0 0 4px #20121b;
+}
+
+.nail-design-studio__hand-badge {
+  padding: 2px 5px;
+  background: #28101f;
+  border: 1px solid #f58abd;
+  border-radius: 999px;
+}
+
+.nail-design-studio__nail-slot--right .nail-design-studio__hand-badge {
+  border-color: #f5c04a;
 }

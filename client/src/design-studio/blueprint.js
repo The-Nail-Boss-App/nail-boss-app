@@ -236,7 +236,9 @@ function defaultShapeControls(source = {}) {
 export function getNailGeometry(nail) {
   const length = nailControl(nail, "length");
   const width = nailControl(nail, "width");
-  const nailH = 180 + length * 110;
+  const standardHeight = 180 + length * 110;
+  // Extend the free edge smoothly above the legacy length range.
+  const nailH = standardHeight + Math.max(0, length - 2.5) * 420;
   const halfW = 38 + width * 50;
   const topY = TIP_BOTTOM - nailH;
   return { cx: VIEWBOX.cx, topY, bottomY: TIP_BOTTOM, height: nailH, halfW, left: VIEWBOX.cx - halfW, right: VIEWBOX.cx + halfW, width: halfW * 2 };
