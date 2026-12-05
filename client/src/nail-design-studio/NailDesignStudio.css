@@ -305,14 +305,16 @@
   display: grid;
   min-width: 112px;
   padding: 6px;
-  border: 1px solid rgba(74,32,59,.22);
+  border: 1px solid #8a486f;
   border-radius: 9px;
-  background: #fff;
+  background: linear-gradient(145deg, #241726, #151018);
+  color: #fff4fb;
+  color-scheme: dark;
   box-shadow: 0 10px 24px rgba(40,14,31,.18);
 }
-.nail-design-studio__shape-menu button { border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: var(--studio-plum); font: 600 11px/1 'DM Sans', system-ui, sans-serif; text-align: left; cursor: pointer; }
+.nail-design-studio__shape-menu button { border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: #fff4fb; font: 600 11px/1 'DM Sans', system-ui, sans-serif; text-align: left; cursor: pointer; }
 .nail-design-studio__shape-menu button:hover,
-.nail-design-studio__shape-menu button[aria-selected="true"] { background: rgba(255,45,160,.1); }
+.nail-design-studio__shape-menu button[aria-selected="true"] { background: #542039; }
 .nail-design-studio__compact-panel {
   position: absolute;
   z-index: 8;
@@ -1287,8 +1289,16 @@
   grid-column: 1 / -1;
 }
 
+.nail-design-studio__shape-menu .nail-design-studio__geometry-scope select,
 .nail-design-studio__size-panel .nail-design-studio__geometry-scope select {
   background: #241726;
   color: #fff4fb;
   border-color: #8a486f;
+}
+
+.nail-design-studio__shape-menu .nail-design-studio__geometry-scope select {
+  padding: 4px 6px;
+  border: 1px solid #8a486f;
+  border-radius: 6px;
+  font: inherit;
 }
