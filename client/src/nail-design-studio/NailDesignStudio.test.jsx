@@ -352,6 +352,33 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('moves foil over a gem and preserves visual order through undo, redo and reopening', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const nail = () => container.querySelector('[data-testid="stage-nail"]');
+    const foilIsAboveGem = () => Boolean(nail().querySelector('[data-sticker-id]')
+      .compareDocumentPosition(nail().querySelector('[data-printed-transfer]')) & Node.DOCUMENT_POSITION_FOLLOWING);
+    await click(container.querySelector('#nail-tool-gems'));
+    await click(container.querySelector('[aria-label="Add Emerald-Cut Gem"]'));
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    await click(button('Opal Smoke'));
+    await click(button('Apply Foil to Nail'));
+    expect(foilIsAboveGem()).toBe(false);
+    await click(button('Manage Layers'));
+    await click([...container.querySelectorAll('[aria-label="Nail Layers"] li button')]
+      .find(item => item.textContent.startsWith('Transfer Foils')));
+    await click(button('Move Up'));
+    expect(foilIsAboveGem()).toBe(true);
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(foilIsAboveGem()).toBe(false);
+    await click(container.querySelector('[aria-label="Redo"]'));
+    expect(foilIsAboveGem()).toBe(true);
+    await click(container.querySelector('button[aria-label="Save Design"], button[aria-label="Save Changes"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(foilIsAboveGem()).toBe(true);
+  });
+
   it('commits the positioned image foil with Apply Foil to Nail and restores it after reload', async () => {
     await click(container.querySelector('#nail-tool-transfer-foils'));
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);

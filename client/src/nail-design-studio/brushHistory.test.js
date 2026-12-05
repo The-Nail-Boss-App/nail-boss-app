@@ -1,6 +1,6 @@
 import { createHeroDesignDocument } from '../hero-design/contracts';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
-import { brushReducer, createStroke, initialBrushHistory, MAX_POINTS, presentLayers, readStroke } from './brushHistory';
+import { artworkStacks, brushReducer, createStroke, initialBrushHistory, MAX_POINTS, presentLayers, readStroke } from './brushHistory';
 
 const line = { color: '#123ABC', width: 4, points: [{ x: -.25, y: .2 }, { x: 1.25, y: .45 }] };
 const left = 'left-middle';
@@ -63,9 +63,9 @@ test('layer edits apply to an earlier stroke without undoing later artwork', () 
     { ...earlier, visible: false, transform: { ...earlier.transform, x: .1 } }, later,
   ]);
   state = brushReducer(state, { type: 'reorder-artwork', nailId: left, id: earlier.id, neighborId: later.id });
-  expect(presentLayers(state).map(layer => layer.id)).toEqual(['later', 'earlier']);
+  expect(artworkStacks(presentLayers(state))[left].map(layer => layer.id)).toEqual(['later', 'earlier']);
   state = brushReducer(state, { type: 'remove-artwork', nailId: left, id: earlier.id });
-  expect(presentLayers(state)).toEqual([later]);
+  expect(presentLayers(state)).toEqual([{ ...later, payload: { ...later.payload, stackOrder: 0 } }]);
   state = brushReducer(state, { type: 'undo-placement', nailId: left });
-  expect(presentLayers(state).map(layer => layer.id)).toEqual(['later', 'earlier']);
+  expect(artworkStacks(presentLayers(state))[left].map(layer => layer.id)).toEqual(['later', 'earlier']);
 });

@@ -87,10 +87,13 @@ export function createSticker(asset, nailId, id) {
 }
 
 export function duplicateSticker(layer, id) {
+  const payload = { ...layer.payload };
+  delete payload.stackOrder;
   const offset = value => clampPosition(value + (value > .92 ? -.06 : .06));
   return {
     ...layer,
     id,
+    payload,
     transform: { ...layer.transform, x: offset(layer.transform.x), y: offset(layer.transform.y) },
   };
 }
@@ -411,10 +414,10 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
   </g>;
 }
 
-export function StickerLayer({ layers, clipId, bounds, raised = false, ...props }) {
+export function StickerLayer({ layers, clipId, bounds, raised = false, artworkId, ...props }) {
   const visibleLayers = layers?.filter(layer => (stickerTool(layer) !== 'sticker-studio') === raised);
   if (!visibleLayers?.length) return null;
-  const strips = raised ? [] : surfaceStrips(bounds, clipId);
+  const strips = raised ? [] : surfaceStrips(bounds, artworkId ? `${clipId}-${artworkId}` : clipId);
   return <g clipPath={`url(#${clipId})`} data-sticker-layer="">
     <defs>{strips.map(strip => <clipPath key={strip.id} id={strip.id}>
       <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
