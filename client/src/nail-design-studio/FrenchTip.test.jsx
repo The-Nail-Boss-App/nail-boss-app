@@ -47,28 +47,21 @@ describe('FT-F06 canonical French Tip controls', () => {
   });
 });
 
-it('finds an off-center anchor when the center of a V-tip has no coverage', () => {
-  const geometry = document.createElement('div');
-  const nail = document.createElement('span');
-  const tipPath = document.createElement('span');
-  nail.id = 'test-tip-nail-geometry';
-  tipPath.id = 'test-tip-tip-geometry';
-  nail.isPointInFill = ({ x }) => x >= 0 && x <= 100;
-  tipPath.isPointInFill = ({ x, y }) => x <= 40 && y >= 82;
-  geometry.append(nail, tipPath);
-  document.body.append(geometry);
-  const previousPoint = window.DOMPoint;
-  window.DOMPoint = class {
-    constructor(x, y) { Object.assign(this, { x, y }); }
+it('finds a narrow off-center anchor on a V-tip', () => {
+  const previousPath = window.Path2D;
+  window.Path2D = class {
+    constructor(path) { this.path = path; }
   };
+  const inside = jest.fn((shape, x, y) => shape.path === coffin.path || (x >= 46 && x <= 48 && y > 99));
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ isPointInPath: inside });
   try {
-    const bounds = { x: 0, y: 0, width: 100, height: 100 };
+    const surface = { ...coffin, bounds: { x: 0, y: 0, width: 100, height: 100 } };
     const definition = { ...tip, style: 'v', tipHeight: .32 };
-    expect(tipArtworkPosition(definition, bounds, 'test-tip')).toEqual({ x: .4, y: .84 });
-    tipPath.isPointInFill = () => false;
-    expect(tipArtworkPosition(definition, bounds, 'test-tip')).toBeNull();
+    expect(tipArtworkPosition(definition, surface)).toEqual({ x: .48, y: .9936 });
+    inside.mockReturnValue(false);
+    expect(tipArtworkPosition(definition, surface)).toBeNull();
   } finally {
-    window.DOMPoint = previousPoint;
-    geometry.remove();
+    canvas.mockRestore();
+    window.Path2D = previousPath;
   }
 });

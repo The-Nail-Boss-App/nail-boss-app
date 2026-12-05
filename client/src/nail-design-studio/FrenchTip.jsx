@@ -54,23 +54,33 @@ export function ArtworkTargetControl({ target, hasTip, onChange }) {
   </label>;
 }
 
-export function tipArtworkPosition(tip, bounds, clipId, position, previous) {
+export function tipArtworkPosition(tip, surface, position, previous) {
   const fallback = { x: .5, y: tip.style === 'reverse' ? .05 : .95 };
-  const elements = ['tip', 'nail'].map(region => document.getElementById(`${clipId}-${region}-geometry`));
-  if (!elements.every(element => typeof element?.isPointInFill === 'function')) return position ?? fallback;
-  const contains = ({ x, y }) => elements.every(element => element.isPointInFill(
-    new DOMPoint(bounds.x + x * bounds.width, bounds.y + y * bounds.height)));
+  if (typeof Path2D !== 'function') return position ?? fallback;
+  const { bounds, path } = surface;
+  const context = document.createElement('canvas').getContext('2d');
+  const nailPath = new Path2D(path);
+  const tipPath = new Path2D(frenchTipPathForBounds(tip, bounds));
+  const contains = ({ x, y }) => {
+    const px = bounds.x + x * bounds.width;
+    const py = bounds.y + y * bounds.height;
+    return context.isPointInPath(nailPath, px, py) && context.isPointInPath(tipPath, px, py);
+  };
   if (position && contains(position)) return position;
   if (previous && contains(previous)) return previous;
   const height = normalizeFrenchTipData(tip).tipHeight;
-  for (const fraction of [.5, .25, .75, .1, .9, .02]) {
-    const y = tip.style === 'reverse' ? height * fraction : 1 - height * fraction;
-    for (const x of [.5, .4, .6, .3, .7, .2, .8, .1, .9]) {
-      const candidate = { x, y };
-      if (contains(candidate)) return candidate;
+  const reverse = tip.style === 'reverse';
+  for (const fraction of [.5, .25, .75, .1, .9, .04, .02, .01]) {
+    const y = reverse ? height * fraction : 1 - height * fraction;
+    for (let step = 0; step < 50; step += 1) {
+      const offset = step / 100;
+      const left = { x: .5 - offset, y };
+      const right = { x: .5 + offset, y };
+      if (contains(left)) return left;
+      if (step && contains(right)) return right;
     }
   }
-  return contains(fallback) ? fallback : null;
+  return null;
 }
 
 // French Tip remains the owner of the application region geometry.
