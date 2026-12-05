@@ -64,11 +64,13 @@ export function tipArtworkPosition(tip, bounds, clipId, position, previous) {
   if (previous && contains(previous)) return previous;
   const height = normalizeFrenchTipData(tip).tipHeight;
   for (const fraction of [.5, .25, .75, .1, .9, .02]) {
-    const y = height * fraction;
-    const candidate = { x: .5, y: tip.style === 'reverse' ? y : 1 - y };
-    if (contains(candidate)) return candidate;
+    const y = tip.style === 'reverse' ? height * fraction : 1 - height * fraction;
+    for (const x of [.5, .4, .6, .3, .7, .2, .8, .1, .9]) {
+      const candidate = { x, y };
+      if (contains(candidate)) return candidate;
+    }
   }
-  return fallback;
+  return contains(fallback) ? fallback : null;
 }
 
 // French Tip remains the owner of the application region geometry.

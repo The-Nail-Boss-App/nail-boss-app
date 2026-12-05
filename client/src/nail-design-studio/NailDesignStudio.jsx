@@ -434,6 +434,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [frenchTips, setFrenchTips] = useState(() => loadFrenchTips(heroState.document));
   const [frenchTipNotice, setFrenchTipNotice] = useState('');
   const [artworkTarget, setArtworkTarget] = useState('whole-nail');
+  const [artworkTargetNotice, setArtworkTargetNotice] = useState('');
   const [hexDraft, setHexDraft] = useState('#D94C70');
   const [hexInvalid, setHexInvalid] = useState(false);
   const [colorBlockDrafts, setColorBlockDrafts] = useState({ primaryColor: '#D94C70', secondaryColor: '#F5E7EC' });
@@ -481,8 +482,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const tip = frenchTips[index];
     if (!tip) return changes;
     const { x, y } = { ...layer.transform, ...changes };
-    return { ...changes, ...tipArtworkPosition(tip, nailSurfaces[index].bounds,
-      `hero-artwork-tip-${index}`, { x, y }, layer.transform) };
+    const position = tipArtworkPosition(tip, nailSurfaces[index].bounds,
+      `hero-artwork-tip-${index}`, { x, y }, layer.transform);
+    return { ...changes, x: position?.x ?? layer.transform.x, y: position?.y ?? layer.transform.y };
   };
   const changeSticker = (id, transform) => dispatchBrush({
     type: 'change-sticker', id, transform: constrainTipPiece(layers.find(layer => layer.id === id), transform),
@@ -597,9 +599,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const layer = createSticker(asset, currentNail, uid('sticker'));
     if (applicationTarget === FRENCH_TIP_TARGET) {
       layer.payload.target = FRENCH_TIP_TARGET;
-      Object.assign(layer.transform, tipArtworkPosition(frenchTips[activeNailIndex],
-        nailSurfaces[activeNailIndex].bounds, `hero-artwork-tip-${activeNailIndex}`));
+      const position = tipArtworkPosition(frenchTips[activeNailIndex],
+        nailSurfaces[activeNailIndex].bounds, `hero-artwork-tip-${activeNailIndex}`);
+      if (!position) {
+        setArtworkTargetNotice('Adjust the French Tip shape to make room for artwork.');
+        return;
+      }
+      Object.assign(layer.transform, position);
     }
+    setArtworkTargetNotice('');
     placeSticker(layer);
   };
   const history = artworkHistory ? (usePlacementHistory ? brush.placementPast : brush.past)[currentNail] || [] : nameHistory;
@@ -1626,7 +1634,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           <div className="nail-design-studio__desk-toolbar">
             <h2>Nail Desk</h2>
             {(foilActive || placementTool) && <ArtworkTargetControl
-              target={applicationTarget} hasTip={hasActiveTip} onChange={setArtworkTarget} />}
+              target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
+                setArtworkTargetNotice('');
+                setArtworkTarget(target);
+              }} />}
+            {placementTool && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
             <label className="nail-design-studio__workspace-view">View<select aria-label="Workspace View selector" value={composition} onChange={(event) => changeComposition(event.target.value)}>{WORKSPACE_VIEWS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
             <div className="nail-design-studio__view-controls" aria-label="Nail Desk view controls">
               <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>
