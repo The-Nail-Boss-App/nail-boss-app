@@ -104,6 +104,7 @@ export interface HeroDesignMetadata {
   authorId?: string;
   description?: string;
   tags?: string[];
+  inspirationPins?: Array<{ id: string; name: string; src: string }>;
 }
 
 export interface HeroProductMetadata { productId?: string; sku?: string; attributes?: Record<string, unknown> }

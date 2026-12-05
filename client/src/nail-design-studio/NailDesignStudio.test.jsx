@@ -153,7 +153,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(pieces()[1].innerHTML).toMatch(/#d62b88/i);
     expect(pieces()[1].innerHTML).toMatch(/#04b1e6/i);
     expect(pieces()[0].innerHTML).not.toMatch(/#d62b88|#04b1e6/i);
-    await click(button('Charms'));
+    await click(container.querySelector('#nail-tool-charm-studio'));
     await add('Gold Crescent Charm');
     expect(pieces()).toHaveLength(3);
     expect(container.querySelector('[data-sticker-surface-strip]')).toBeNull();
@@ -765,7 +765,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(Number(depth.getAttribute('stop-opacity'))).toBeGreaterThan(0);
   });
 
-  it('saves polish to the single lower Polish Rack', async () => {
+  it('saves polish to the single Polish Rack', async () => {
     await click(container.querySelector('button[aria-label="Save polish to Polish Rack"]'));
     expect(container.querySelector('[aria-live="polite"]').textContent).toContain('saved to Polish Rack');
     const lowerNames = [...container.querySelectorAll('.nail-design-studio__lower-polish > span')].map((node) => node.textContent.replace('★ ', ''));
@@ -841,17 +841,17 @@ describe('DS-03 Polish Studio repair', () => {
     }
     expect(container.querySelector('[data-bottle-material-layer="suspended-glitter-particles"] circle')).toBeTruthy();
     await click(container.querySelector('button[aria-label="Save polish to Polish Rack"]'));
-    const rackBottles = [...container.querySelectorAll('.nail-design-studio__workspace-module--polish .polish-bottle-figure')];
+    const rackBottles = [...container.querySelectorAll('.nail-design-studio__rack-disclosure .polish-bottle-figure')];
     expect(rackBottles.length).toBeGreaterThan(0);
     expect(rackBottles.every((bottle) => bottle.dataset.bottleRenderer === 'anitaset-signature-v1' && bottle.getAttribute('viewBox') === '0 0 100 132')).toBe(true);
   });
 
-  it('separates Project Palette swatches, Recently Used bottles, and the lower Polish Rack', async () => {
+  it('separates Project Palette swatches, Recently Used bottles, and the Polish Rack', async () => {
     expect(container.querySelector('[data-testid="project-palette"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="project-palette"] .polish-bottle-figure')).toBeNull();
     expect(container.querySelector('[data-testid="recently-used"]')).toBeTruthy();
     expect(container.querySelector('.nail-design-studio__polish-rack')).toBeNull();
-    expect(container.querySelector('.nail-design-studio__workspace-module--polish[aria-label="Polish Rack"]')).toBeTruthy();
+    expect(container.querySelector('.nail-design-studio__rack-disclosure[aria-label="Polish Rack"]')).toBeTruthy();
 
     const finish = container.querySelector('select[aria-label="Finish"]');
     await act(async () => { finish.value = 'Jelly'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -862,7 +862,7 @@ describe('DS-03 Polish Studio repair', () => {
     await act(async () => { finish.value = 'Jelly'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]')).toHaveLength(0);
     expect(container.querySelectorAll('[data-testid="recently-used"] .polish-bottle-figure')[0].dataset.polishFinish).toBe('Jelly');
-    expect(container.querySelector('.nail-design-studio__workspace-module--polish[aria-label="Polish Rack"]')).toBeTruthy();
+    expect(container.querySelector('.nail-design-studio__rack-disclosure[aria-label="Polish Rack"]')).toBeTruthy();
   });
 
   it('adds only applied formulations to Project Palette and rejects duplicates', async () => {
@@ -1110,7 +1110,6 @@ describe('new Nail Design Studio command bar', () => {
       Design: ['New Design', 'Open Saved Design', 'Save Design', 'Save As'],
       Edit: ['Undo', 'Redo'],
       Publish: ['Preview', 'Export'],
-      Info: ['Nail Blueprint', 'Proposal'],
     };
     const bar = container.querySelector('[data-testid="nail-design-studio-command-bar"]');
     Object.entries(expected).forEach(([groupName, commands]) => {
@@ -1159,11 +1158,49 @@ describe('new Nail Design Studio command bar', () => {
     expect(container.querySelector('button[aria-label="Save Changes"]').disabled).toBe(true);
   });
 
-  it('keeps collection and details workflows wired and dismissible', async () => {
-    await click(container.querySelector('button[aria-label="Nail Blueprint"]'));
-    expect(container.querySelector('[role="dialog"][aria-label="Design Details"]')).toBeTruthy();
-    await click(container.querySelector('button[aria-label="Close Design Details"]'));
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  it('keeps Design Details and the inspiration pinboard in Design Properties', () => {
+    const properties = container.querySelector('#design-properties-panel');
+    expect(properties.querySelector('details[aria-label="Design Details"]')).toBeTruthy();
+    expect(properties.querySelector('input[type="file"][multiple]')).toBeTruthy();
+    expect(container.querySelector('[aria-label="Info"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Asset Library shortcuts"]')).toBeNull();
+    expect(container.querySelector('main [aria-label="Workspace View selector"]')).toBeTruthy();
+  });
+
+  it('saves and reopens an uploaded design reference', async () => {
+    const input = container.querySelector('#design-properties-panel input[type="file"]');
+    const image = 'data:image/webp;base64,YQ==';
+    const NativeImage = window.Image;
+    const createUrl = URL.createObjectURL;
+    const revokeUrl = URL.revokeObjectURL;
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: jest.fn() });
+    const toDataURL = jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(image);
+    window.Image = class {
+      naturalWidth = 800;
+      naturalHeight = 400;
+      async decode() {}
+    };
+    URL.createObjectURL = jest.fn(() => 'blob:reference');
+    URL.revokeObjectURL = jest.fn();
+    try {
+      Object.defineProperty(input, 'files', { value: [new File(['x'], 'client-look.webp', { type: 'image/webp' })] });
+      await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+      expect(container.querySelector('[aria-label="Preview client-look"]')).toBeTruthy();
+      await click(container.querySelector('button[aria-label="Save Design"], button[aria-label="Save Changes"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      await click(container.querySelector('[aria-label="Preview client-look"]'));
+      expect(container.querySelector('img[alt="client-look"]').getAttribute('src')).toBe(image);
+      await click(container.querySelector('[aria-label="Remove client-look"]'));
+      expect(container.querySelector('[aria-label="Preview client-look"]')).toBeNull();
+    } finally {
+      window.Image = NativeImage;
+      URL.createObjectURL = createUrl;
+      URL.revokeObjectURL = revokeUrl;
+      getContext.mockRestore();
+      toDataURL.mockRestore();
+    }
   });
 });
 
