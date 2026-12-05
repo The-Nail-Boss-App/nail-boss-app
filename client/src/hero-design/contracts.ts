@@ -105,6 +105,7 @@ export interface HeroDesignMetadata {
   description?: string;
   tags?: string[];
   inspirationPins?: Array<{ id: string; name: string; src: string }>;
+  nailGeometry?: Array<{ shapeId?: string; length?: number }>;
 }
 
 export interface HeroProductMetadata { productId?: string; sku?: string; attributes?: Record<string, unknown> }
