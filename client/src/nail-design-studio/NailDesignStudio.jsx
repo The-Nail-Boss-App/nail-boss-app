@@ -1,3 +1,4 @@
+import { DesignInspiration, readInspirationPins } from './DesignInspiration';
 import { floralFoilId, foilSettings, loadFoilSheets, saveFoilSheet, transferFoilApplication, TransferFoilControls } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, TopCoatControls } from './TopCoat';
 import { isArtworkColor } from './artworkColor';
@@ -145,13 +146,6 @@ const WORKSPACE_VIEWS = COMPOSITIONS.map(({ id, label }) => ({ id, label }));
 const FINGER_NAMES = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
 
 
-const INSPIRATION_CARDS = [
-  { id: 'velvet-orbit', title: 'Velvet Orbit', tone: 'Cat eye noir', src: '/assets/founding-shops/cherry-lacquer/cherry-lacquer-signature-nail.png' },
-  { id: 'golden-aura', title: 'Golden Aura', tone: 'Molten French', src: '/assets/founding-shops/golden-hour/golden-hour-signature-nail.png' },
-  { id: 'kiki-gloss', title: "Kiki's Gloss", tone: 'Hot pink glass', src: '/assets/founding-shops/kikis-nail-shop/kikis-signature-nail.png' },
-  { id: 'azure-chrome', title: 'Azure Chrome', tone: 'Liquid coastal', src: '/assets/founding-shops/azure-tide/azure-tide-signature-nail.png' },
-];
-
 const POLISH_RACK_KEY = 'anitaset.designStudio.polishRack.v2';
 const RECENT_POLISH_LIMIT = 8;
 const polishDisplayHex = (polish) => /^#[0-9A-F]{6}$/i.test(polish?.colorHex || '') ? polish.colorHex.toUpperCase() : '#D94C70';
@@ -163,15 +157,6 @@ const STARTER_POLISHES = [
 const loadPolishRack = () => {
   try { const value = JSON.parse(window.localStorage.getItem(POLISH_RACK_KEY)); return Array.isArray(value) ? value : STARTER_POLISHES; } catch { return STARTER_POLISHES; }
 };
-const ASSET_SHORTCUTS = [
-  { id: 'textures', label: 'Textures', gradient: 'linear-gradient(135deg, #2d2232, #9f6dd8)' },
-  { id: 'foils', label: 'Foils', gradient: 'radial-gradient(circle at 35% 30%, #fff2a8, #d8a642 42%, #4d3210)' },
-  { id: 'brushes', label: 'Brush Sets', gradient: 'linear-gradient(145deg, #ff2da0, #32101f)' },
-  { id: 'decals', label: 'Decals', gradient: 'linear-gradient(135deg, #111, #39e6f2 55%, #ff2da0)' },
-  { id: 'charms', label: 'Charms', gradient: 'radial-gradient(circle, #f9f2d2, #d8a642 45%, #120b04)' },
-  { id: 'objects', label: '3D Objects', gradient: 'linear-gradient(135deg, #22f0c7, #101416 58%, #ff2da0)' },
-];
-
 const WORKSPACE_SURFACES = [
   { id: 'signature', label: 'Signature', src: '/assets/anitaset/design-studio/workspace-surfaces/signature-workspace.png' },
   { id: 'cherry', label: 'Cherry Lacquer', src: '/assets/anitaset/design-studio/workspace-surfaces/cherry-lacquer-workspace.png' },
@@ -396,6 +381,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (value) editVersion.current++;
     setOtherDirty(value);
   }
+  const [inspirationPins, setInspirationPins] = useState(() => readInspirationPins(metadata.inspirationPins));
+  const addInspiration = pins => {
+    setInspirationPins(current => readInspirationPins([...current, ...pins]));
+    setDirty(true);
+  };
+  const removeInspiration = id => {
+    setInspirationPins(current => current.filter(pin => pin.id !== id));
+    setDirty(true);
+  };
   const [unpainted, setUnpainted] = useState(() => Array.isArray(metadata.unpaintedNails) ? metadata.unpaintedNails : []);
   const [nameHistory, setHistory] = useState([]);
   const [nameFuture, setFuture] = useState([]);
@@ -425,8 +419,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [hexInvalid, setHexInvalid] = useState(false);
   const [colorBlockDrafts, setColorBlockDrafts] = useState({ primaryColor: '#D94C70', secondaryColor: '#F5E7EC' });
   const [savedDesignsOpen, setSavedDesignsOpen] = useState(false);
-  const [collectionOpen, setCollectionOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftDesignName, setDraftDesignName] = useState(designName);
   const [activeToolId, setActiveToolId] = useState(TOOL_CATEGORIES[0].id);
@@ -1144,7 +1136,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       const document = !otherDirty && previous ? { ...previous, layers } : {
         ...heroDocument, layers, nail: { ...heroDocument.nail, effect: documentEffect },
         metadata: { ...heroDocument.metadata, ...(metadata.unpaintedNails ? { unpaintedNails: unpainted } : {}), ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes,
-          activePolishFormulation: isBare(activeNailIndex) ? null : activeFormulation, frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates, chromeTints },
+          activePolishFormulation: isBare(activeNailIndex) ? null : activeFormulation, frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates, chromeTints, inspirationPins },
       };
       const storage = window.localStorage;
       const now = new Date().toISOString();
@@ -1278,13 +1270,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {command('Preview', 'share', () => changeComposition('spread'))}{command('Export', 'export', exportDesign)}
           </div>
         </section>
-        <section className="nail-design-studio__command-group nail-design-studio__command-group--info" aria-label="Info">
-          <h2>Info</h2><div className="nail-design-studio__command-row">
-            {command('Nail Blueprint', 'info', () => setDetailsOpen(true))}
-            {command('Proposal', 'collection', () => setDetailsOpen(true))}
-            <label className="nail-design-studio__workspace-view">Workspace View selector<select aria-label="Workspace View selector" value={composition} onChange={(event) => changeComposition(event.target.value)}>{WORKSPACE_VIEWS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
-          </div>
-        </section>
       </header>
 
       {savedDesignsOpen && !confirmation && <div role="dialog" aria-label="Saved Designs" className="studio-local-draft">
@@ -1305,8 +1290,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         <strong>{success.first ? 'Design Saved' : 'Design Updated'}</strong>
         <p>{success.first ? 'Your nail design has been successfully saved.' : 'Your latest changes have been saved.'}</p>
       </div>}
-      {collectionOpen && <div role="dialog" aria-label="Add to Collection" className="nail-design-studio__bottom-workspace"><strong>Add to Collection</strong><button type="button" onClick={() => setCollectionOpen(false)} aria-label="Close Add to Collection">Close</button><p className="nail-design-studio__placeholder-copy">Collection organization will connect to the permanent workspace without reusing the legacy studio layout.</p></div>}
-      {detailsOpen && <div role="dialog" aria-label="Design Details" className="nail-design-studio__bottom-workspace"><strong>Design Details</strong><button type="button" onClick={() => setDetailsOpen(false)} aria-label="Close Design Details">Close</button><label>Design name<input value={designName} maxLength={64} onChange={(event) => applyName(event.target.value)} /></label></div>}
+
 
       <nav className="nail-design-studio__tool-ribbon" aria-label="Nail Tool Kit">
         <div className="nail-design-studio__tool-list" role="tablist" aria-label="Creative tool categories">
@@ -1337,6 +1321,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
           if (canScrollInWheelDirection(event.currentTarget, event.deltaY)) event.stopPropagation();
         }}>
           <div className="nail-design-studio__panel-heading" style={{ '--tool-accent': activeTool.accent }}><ToolIcon tool={activeTool} /><h2>{activeTool.label}</h2></div>
+          {activeTool.id === 'polish' && <details className="nail-design-studio__rack-disclosure" aria-label="Polish Rack">
+            <summary>Polish Rack</summary>
+          <div className="nail-design-studio__shelf" role="list">
+            {savedPolishes.map((polish) => <div role="listitem" className="nail-design-studio__lower-polish" key={polish.id}><PolishBottle size="small" colorHex={polish.colorHex} polishType={polish.finish} name={polishDisplayHex(polish)} selected={polish.colorHex === activePolishColor && polish.finish === activeFinish} onClick={() => selectSavedPolish(polish)} /><span>{polish.favorite ? '★ ' : ''}{polishDisplayHex(polish)}</span></div>)}
+          </div>
+          </details>}
           {activeTool.id === 'polish' && <CreativeModeSelector label="Polish application"
             options={[{ value: 'full', label: 'Full Nail' }, { value: 'brush', label: 'Polish Brush' }]}
             value={polishMode} onChange={mode => {
@@ -1497,6 +1487,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             }} onLostPointerCapture={stopPan}>
           <div className="nail-design-studio__desk-toolbar">
             <h2>Nail Desk</h2>
+            <label className="nail-design-studio__workspace-view">View<select aria-label="Workspace View selector" value={composition} onChange={(event) => changeComposition(event.target.value)}>{WORKSPACE_VIEWS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
             <div className="nail-design-studio__view-controls" aria-label="Nail Desk view controls">
               <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>
               <button type="button" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen((open) => !open)}>Nail Size</button>
@@ -1578,6 +1569,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </div></details>
           </section>}
           <h2>Design Properties</h2>
+          <details className="nail-design-studio__design-details" aria-label="Design Details">
+            <summary>Design Details</summary>
+            <dl className="nail-design-studio__details-list">
+              <div><dt>Name</dt><dd>{designName}</dd></div>
+              <div><dt>Status</dt><dd>{dirty ? 'Unsaved edits' : savedDesignId.current ? 'Saved' : 'New design'}</dd></div>
+              <div><dt>View</dt><dd>{activeComposition.label}</dd></div>
+            </dl>
+          </details>
+          <DesignInspiration pins={inspirationPins} onAdd={addInspiration} onRemove={removeInspiration} />
           <section className="nail-design-studio__nail-properties" aria-label="Selected nail properties">
             <h3>{activeNailIndex < 5 ? 'Left' : 'Right'} {FINGER_NAMES[activeNailIndex % 5]}</h3>
             <dl>
@@ -1624,41 +1624,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         </aside>}
         {!focusMode && <button type="button" className="nail-design-studio__panel-toggle nail-design-studio__panel-toggle--right" onClick={() => setRightPanelOpen((open) => !open)} aria-expanded={rightPanelOpen} aria-controls="design-properties-panel" aria-label={`${rightPanelOpen ? 'Collapse' : 'Expand'} design properties panel`}>{rightPanelOpen ? '›' : '‹'}</button>}
       </div>
-      <footer className="nail-design-studio__bottom-workspace nail-design-studio__bottom-workspace--complete" data-testid="design-studio-bottom-workspace" aria-label="Design Studio bottom workspace">
-        <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--inspiration" aria-label="Design Inspiration">
-          <div className="nail-design-studio__module-heading"><div><span>Design Inspiration</span><strong>Editorial looks</strong></div><button type="button" onClick={() => window.alert('Opening full Design Inspiration library')}>See All</button></div>
-          <div className="nail-design-studio__inspiration-strip" role="list">
-            {INSPIRATION_CARDS.map((card) => <button type="button" role="listitem" className="nail-design-studio__inspiration-card" key={card.id} onClick={() => window.alert(`Previewing ${card.title}`)}>
-              <i className="nail-design-studio__inspiration-art" style={{ backgroundImage: `url(${card.src})` }} aria-hidden="true" /><span>{card.title}</span><small>{card.tone}</small>
-            </button>)}
-          </div>
-        </section>
-        <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--polish" aria-label="Polish Rack">
-          <div className="nail-design-studio__module-heading"><div><span>Polish Rack™</span><strong>Saved collection</strong></div><button type="button" onClick={() => setCollectionOpen(true)}>See All</button></div>
-          <div className="nail-design-studio__shelf" role="list">
-            {savedPolishes.map((polish) => <div role="listitem" className="nail-design-studio__lower-polish" key={polish.id}><PolishBottle size="small" colorHex={polish.colorHex} polishType={polish.finish} name={polishDisplayHex(polish)} selected={polish.colorHex === activePolishColor && polish.finish === activeFinish} onClick={() => selectSavedPolish(polish)} /><span>{polish.favorite ? '★ ' : ''}{polishDisplayHex(polish)}</span></div>)}
-          </div>
-        </section>
-        <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--assets" aria-label="Asset Library shortcuts">
-          <div className="nail-design-studio__module-heading"><div><span>Asset Library</span><strong>Quick launch</strong></div><button type="button" onClick={() => window.alert('Opening full Asset Library')}>See All</button></div>
-          <div className="nail-design-studio__asset-grid">{ASSET_SHORTCUTS.map((asset) => <button type="button" key={asset.id} className="nail-design-studio__asset-shortcut" onClick={() => {
-            if (asset.id === 'decals' || asset.id === 'charms') {
-              setActiveToolId(asset.id === 'charms' ? 'charm-studio' : 'sticker-studio');
-              setLeftPanelOpen(true);
-              setFocusMode(false);
-            } else window.alert(`Opening ${asset.label}`);
-          }}><i style={{ background: asset.gradient }} /><span>{asset.label}</span></button>)}</div>
-        </section>
-        <section className="nail-design-studio__workspace-module nail-design-studio__workspace-module--details" aria-label="Design Details summary">
-          <div className="nail-design-studio__module-heading"><div><span>Design Details</span><strong>{designName}</strong></div></div>
-          <dl className="nail-design-studio__details-list"><div><dt>Created</dt><dd>Today</dd></div><div><dt>Last Modified</dt><dd>{dirty ? 'Unsaved edits' : 'Saved'}</dd></div><div><dt>Dimensions</dt><dd>{activeComposition.nails} nail workspace</dd></div><div><dt>Nail Shape</dt><dd>{nailShape}</dd></div><div><dt>Collection</dt><dd>AnitaSet Atelier</dd></div></dl>
-          <button type="button" className="nail-design-studio__save-large" onClick={() => saveDesign()} disabled={!canSave}>{saveState}</button>
-        </section>
-        <nav className="nail-design-studio__workspace-nav" aria-label="Workspace Navigation">
-          {COMPOSITIONS.filter((item) => ['single', 'left', 'right', 'full'].includes(item.id)).map((item) => <button type="button" key={item.id} aria-pressed={composition === item.id} onClick={() => changeComposition(item.id)}>{item.label}</button>)}
-          <button type="button" aria-pressed={focusMode} onClick={() => setFocusMode((focused) => !focused)}>Focus Perspective</button><button type="button" onClick={() => window.alert('3D preview launching soon')}>3D</button>
-        </nav>
-      </footer>
+
     </section>
   );
 });

@@ -1,5 +1,5 @@
 import { floralFoilId, SheetArtwork } from './TransferFoil';
-import { isStickerImage } from './artworkImage';
+import { artworkImageFormats, isStickerImage, loadArtworkImage } from './artworkImage';
 import { useRef, useState } from 'react';
 import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
 import { loveNotes, LoveNotesArtwork, DecalPreview } from './LoveNotes';
@@ -14,30 +14,9 @@ const stickerCatalog = new Map([...allDecals, ...embellishments].map(asset => [a
 export const stickerTool = layer => stickerCatalog.get(layer.payload.assetId)?.tool ?? 'sticker-studio';
 const kind = 'anitaset.sticker';
 const uploadedAssetId = 'uploaded-image';
-const uploadFormats = ['image/png', 'image/jpeg', 'image/webp'];
-const maxUploadBytes = 15 * 1024 * 1024;
-const maxStickerEdge = 384;
-
-
 async function stickerFromFile(file) {
-  if (!uploadFormats.includes(file.type)) throw new Error('Choose a PNG, JPG, or WebP image.');
-  if (file.size > maxUploadBytes) throw new Error('Choose an image under 15 MB.');
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const ratio = Math.min(1, maxStickerEdge / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    const src = encodeSticker(canvas);
-    const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 64) || 'Uploaded sticker';
-    return { id: uploadedAssetId, name, src };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const { src, name } = await loadArtworkImage(file, { maxEdge: 384 });
+  return { id: uploadedAssetId, name: name || 'Uploaded sticker', src };
 }
 const encodeSticker = canvas => {
   const src = canvas.toDataURL('image/webp', .9);
@@ -202,7 +181,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
         {uploading ? 'Preparing sticker…' : 'Upload image'}
       </button>
-      <input type="file" accept={uploadFormats.join(',')} aria-label="Choose sticker image" hidden ref={fileInput} onChange={upload} />
+      <input type="file" accept={artworkImageFormats.join(',')} aria-label="Choose sticker image" hidden ref={fileInput} onChange={upload} />
       {candidate && <div className="studio-sticker-preview">
         <img src={candidate.cutout ?? candidate.asset.src} alt="Sticker preview" />
         <button className="studio-sticker-upload" type="button" disabled={busy} onClick={toggleBackground}>

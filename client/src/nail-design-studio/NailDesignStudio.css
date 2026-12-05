@@ -15,7 +15,7 @@
 .nail-design-studio__command-bar {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(150px, 200px) minmax(188px, 240px) minmax(220px, 270px) minmax(88px, 120px) minmax(174px, 200px) minmax(64px, 90px);
+  grid-template-columns: minmax(150px, 200px) minmax(188px, 240px) minmax(220px, 270px) minmax(88px, 120px) minmax(174px, 200px);
   align-items: center;
   column-gap: clamp(8px, 1.25vw, 18px);
   width: 100%;
@@ -86,13 +86,13 @@
 .nail-design-studio__design-name-input { box-sizing: border-box; width: 100%; min-width: 0; border: 0; border-bottom: 1px solid #39e6f2; outline: 0; padding: 0; background: transparent; color: #fff; font: 400 14px/1.45 'DM Sans', system-ui, sans-serif; }
 
 @media (max-width: 1280px) {
-  .nail-design-studio__command-bar { grid-template-columns: minmax(140px, 170px) minmax(176px, 220px) minmax(205px, 250px) minmax(84px, 105px) minmax(165px, 190px) minmax(60px, 80px); column-gap: 10px; padding-inline: 16px; }
+  .nail-design-studio__command-bar { grid-template-columns: minmax(140px, 170px) minmax(176px, 220px) minmax(205px, 250px) minmax(84px, 105px) minmax(165px, 190px); column-gap: 10px; padding-inline: 16px; }
   .nail-design-studio__command-group::before, .nail-design-studio__design-control::before { left: -5px; }
   .nail-design-studio__command-row { gap: 7px; }
 }
 
 @media (max-width: 1120px) {
-  .nail-design-studio__command-bar { grid-template-columns: 138px 174px 220px 82px 164px 60px; justify-content: center; column-gap: 7px; padding-inline: 10px; }
+  .nail-design-studio__command-bar { grid-template-columns: 138px 174px 220px 82px 164px; justify-content: center; column-gap: 7px; padding-inline: 10px; }
   .nail-design-studio__command-group::before, .nail-design-studio__design-control::before { left: -4px; height: 42px; }
   .nail-design-studio__command-row { gap: 3px; }
   .nail-design-studio__command-button { min-width: 38px; font-size: 8.5px; }
@@ -992,3 +992,20 @@
 .nail-design-studio__layers-panel li button { width: 100%; text-align: left; }
 .nail-design-studio__layers-panel button[aria-pressed="true"] { outline: 2px solid #ff43b6; }
 .nail-design-studio__layers-panel fieldset { min-width: 0; }
+
+
+.nail-design-studio__design-details,
+.nail-design-studio__inspiration-board,
+.nail-design-studio__rack-disclosure { border-top: 1px solid rgba(245, 199, 115, .26); padding-block: 8px; }
+.nail-design-studio__design-details summary,
+.nail-design-studio__inspiration-board summary,
+.nail-design-studio__rack-disclosure summary { cursor: pointer; font-weight: 700; }
+.nail-design-studio__inspiration-board label { display: grid; gap: 4px; margin-top: 8px; }
+.nail-design-studio__inspiration-board input { max-width: 100%; font-size: 11px; }
+.nail-design-studio__inspiration-board ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; list-style: none; }
+.nail-design-studio__inspiration-board li { display: grid; gap: 4px; min-width: 0; }
+.nail-design-studio__inspiration-board li button { min-width: 0; color: inherit; background: #19131a; border: 1px solid #604052; border-radius: 6px; padding: 4px; cursor: pointer; }
+.nail-design-studio__inspiration-board li img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+.nail-design-studio__inspiration-board li span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nail-design-studio__inspiration-board figure { margin: 8px 0; }
+.nail-design-studio__inspiration-board figure img { display: block; max-width: 100%; max-height: 250px; margin-bottom: 4px; }
