@@ -1,3 +1,4 @@
+import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
 import { chromeApplication, ChromeReflection } from './ChromeSponge';
@@ -141,7 +142,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderSticker }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderSticker, target, tipClipId }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -193,7 +194,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const coating = mode === 'Pen' && profile === topCoatApplication;
     if (mode === 'Pen' && profile === polishBrushApplication) stroke.settings = { opacity };
     if (coating) stroke.settings = { finish: coatFinish };
-    if (mode === 'Pen' && profile === transferFoilApplication) stroke.settings = foilSelection;
+    if (mode === 'Pen' && profile === transferFoilApplication) {
+      stroke.settings = foilSelection;
+      stroke.target = target;
+    }
     if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };
     const application = mode === 'Pen' ? profile : detailApplication;
     const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
@@ -292,7 +296,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       }} onPointerLeave={() => setHover(null)} onPointerUp={event => update(event,true)}
       onPointerCancel={discard} onLostPointerCapture={discard} onClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey) event.stopPropagation(); }}/>;
   return <>
-  <g data-design-layer="brush" clipPath={'url(#' + clipId + ')'}>
+  <g data-design-layer="brush" clipPath={artworkStack ? undefined : `url(#${clipId})`}>
     {hasChrome && <ChromeReflection id={chromeId} bounds={bounds} color={chromeTint} />}
     {hasFoil && <TransferFoilPaints clipId={clipId} bounds={bounds} />}
     {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}
@@ -309,7 +313,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       {masks.map((items,i) => items.length > 0 && <mask key={i} id={clipId+'-erase-'+i} maskUnits="userSpaceOnUse" {...maskRegion(strokes[i], bounds)}>
       <rect {...bounds} fill="white"/>{items.map((item,j) => <use key={j} href={'#'+footprints.get(item)}/>)}
     </mask>)}</defs>
-    {artworkStack && brushHit}
+    {artworkStack && <g clipPath={`url(#${clipId})`}>{brushHit}</g>}
     <g pointerEvents="none" data-brush-marks="">{(artworkStack ?? strokes).map((layer, index) => {
       if (layer.type === 'sticker') return renderSticker(layer);
       const i = strokeIndexes ? strokeIndexes.get(layer.id) : index;
@@ -320,14 +324,21 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const cy = bounds.y + bounds.height / 2;
       const transform = x || y || scaleX !== 1 || scaleY !== 1
         ? `translate(${x * bounds.width} ${y * bounds.height}) translate(${cx} ${cy}) scale(${scaleX} ${scaleY}) translate(${-cx} ${-cy})` : undefined;
-      return <g key={record.id || i} data-artwork-layer={record.id} transform={transform}
+      const tipOnly = record.stroke?.target === FRENCH_TIP_TARGET;
+      if (tipOnly && !tipClipId) return null;
+      return <g key={record.id || i} clipPath={`url(#${clipId})`}>
+        <g clipPath={tipOnly ? `url(#${tipClipId})` : undefined}>
+        <g data-artwork-layer={record.id} transform={transform}
         filter={selecting && selectedArtwork === record.id ? 'drop-shadow(0 0 3px #ff43b6)' : undefined}
         mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}
         onClick={selecting ? event => { event.stopPropagation(); onSelectArtwork(record.id); } : undefined}>
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
+        </g></g>
       </g>;
     })}</g>
+    <g clipPath={`url(#${clipId})`}>
+    <g clipPath={foiling && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
@@ -335,7 +346,9 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         vectorEffect="non-scaling-stroke" />
     </g>}
     {preview && !erasing && <g pointerEvents="none" data-brush-preview=""><ApplicationMarks tracks={preview.tracks || applicationTracks(mode === 'Pen' ? profile : detailApplication, preview)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId="preview"/></g>}
+    </g>
     {!artworkStack && brushHit}
+    </g>
   </g>
   {showBrushCursor && ring && !fanning && <g aria-hidden="true" pointerEvents="none"
     data-brush-cursor="" data-polish-brush-cursor={profile === polishBrushApplication ? '' : undefined}>

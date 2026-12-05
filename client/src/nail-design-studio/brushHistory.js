@@ -1,3 +1,4 @@
+import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { stickerTool } from './StickerStudio';
 import { isArtworkColor } from './artworkColor';
 import { applicationTracks, artworkApplications, detailApplication, validFootprint } from './creativeApplication';
@@ -88,6 +89,7 @@ export function artworkStacks(layers) {
 export function createStroke(nailId, stroke, id, profile = detailApplication) {
   if (typeof id !== 'string' || !id || !nails.includes(nailId) || !stroke) return null;
   const payload = { kind: profile.kind, version: profile.version, nailId, color: stroke.color, width: stroke.width, points: stroke.points };
+  if (stroke.target === FRENCH_TIP_TARGET) payload.target = FRENCH_TIP_TARGET;
   if (profile.validSettings && stroke.settings !== undefined && (!profile.optionalSettings || stroke.settings?.bristleTexture === true)) payload.settings = stroke.settings;
   if (!applicationTracks(profile, payload).length) return null;
   if (payload.settings) payload.settings = { ...payload.settings };

@@ -43,13 +43,42 @@ export function frenchTipPathForBounds(data, bounds) {
   return `M ${left} ${tipY - angle} Q ${center} ${tipY + depth + curveLift + deep} ${right} ${tipY + angle} L ${bounds.x + bounds.width} ${bottom} L ${bounds.x} ${bottom} Z`;
 }
 
-// Read-only handoff for future creative tools. Consumers choose “Apply To” and
-// render into this region; French Tip remains the sole owner of its geometry.
+export const FRENCH_TIP_TARGET = 'french-tip';
+
+export function ArtworkTargetControl({ target, hasTip, onChange }) {
+  return <label className="nail-design-studio__workspace-view studio-artwork-target">Apply to
+    <select aria-label="Artwork application target" value={target} onChange={event => onChange(event.target.value)}>
+      <option value="whole-nail">Whole Nail</option>
+      <option value={FRENCH_TIP_TARGET} disabled={!hasTip}>{hasTip ? 'French Tip' : 'French Tip (add a tip first)'}</option>
+    </select>
+  </label>;
+}
+
+export function tipArtworkPosition(tip, bounds, clipId, position, previous) {
+  const fallback = { x: .5, y: tip.style === 'reverse' ? .05 : .95 };
+  const elements = ['tip', 'nail'].map(region => document.getElementById(`${clipId}-${region}-geometry`));
+  if (!elements.every(element => typeof element?.isPointInFill === 'function')) return position ?? fallback;
+  const contains = ({ x, y }) => elements.every(element => element.isPointInFill(
+    new DOMPoint(bounds.x + x * bounds.width, bounds.y + y * bounds.height)));
+  if (position && contains(position)) return position;
+  if (previous && contains(previous)) return previous;
+  const height = normalizeFrenchTipData(tip).tipHeight;
+  for (const fraction of [.5, .25, .75, .1, .9, .02]) {
+    const y = tip.style === 'reverse' ? height * fraction : 1 - height * fraction;
+    for (const x of [.5, .4, .6, .3, .7, .2, .8, .1, .9]) {
+      const candidate = { x, y };
+      if (contains(candidate)) return candidate;
+    }
+  }
+  return contains(fallback) ? fallback : null;
+}
+
+// French Tip remains the owner of the application region geometry.
 export function frenchTipTargetRegion(data, surface) {
   if (!data || !surface?.path || !surface?.bounds) return null;
   const normalized = normalizeFrenchTipData(data);
   return Object.freeze({
-    id: 'french-tip',
+    id: FRENCH_TIP_TARGET,
     label: 'French Tip',
     present: true,
     path: frenchTipPathForBounds(normalized, surface.bounds),

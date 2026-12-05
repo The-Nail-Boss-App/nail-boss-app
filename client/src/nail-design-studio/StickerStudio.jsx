@@ -1,3 +1,4 @@
+import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { floralFoilId, SheetArtwork } from './TransferFoil';
 import { artworkImageFormats, isStickerImage, loadArtworkImage } from './artworkImage';
 import { useRef, useState } from 'react';
@@ -328,7 +329,7 @@ function CatalogArtwork({ asset, colors }) {
   return <LoveNotesArtwork asset={asset} />;
 }
 
-function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, selected }) {
+function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, selected, constrainPosition }) {
   const drag = useRef(null);
   const [preview, setPreview] = useState(null);
   const asset = stickerCatalog.get(layer.payload.assetId);
@@ -360,10 +361,11 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
   const position = event => {
     const gesture = drag.current;
     const point = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(gesture.inverse), bounds);
-    return {
+    const next = {
       x: clampPosition(gesture.x + (point.x - gesture.origin.x)),
       y: clampPosition(gesture.y + (point.y - gesture.origin.y)),
     };
+    return constrainPosition ? constrainPosition(layer, next) : next;
   };
   const finish = (event, commit) => {
     if (drag.current?.pointer !== event.pointerId) return;
@@ -411,15 +413,23 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
   </g>;
 }
 
-export function StickerLayer({ layers, clipId, bounds, raised = false, artworkId, ...props }) {
+export function StickerLayer({ layers, clipId, tipClipId, bounds, raised = false, artworkId, ...props }) {
   const visibleLayers = layers?.filter(layer => (stickerTool(layer) !== 'sticker-studio') === raised);
   if (!visibleLayers?.length) return null;
   const strips = raised ? [] : surfaceStrips(bounds, artworkId ? `${clipId}-${artworkId}` : clipId);
-  return <g clipPath={`url(#${clipId})`} data-sticker-layer="">
+  return <g data-sticker-layer="">
     <defs>{strips.map(strip => <clipPath key={strip.id} id={strip.id}>
       <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
     </clipPath>)}</defs>
-    {visibleLayers.map(layer => <Sticker key={layer.id} layer={layer} strips={strips} bounds={bounds} clipId={clipId}
-      {...props} selected={props.selectedArtwork === layer.id} editable={props.editable && !layer.locked} />)}
+    {visibleLayers.map(layer => {
+      const tipOnly = layer.payload.target === FRENCH_TIP_TARGET;
+      if (tipOnly && !tipClipId) return null;
+      return <g key={layer.id} clipPath={tipOnly && raised ? undefined : `url(#${clipId})`}>
+        <g clipPath={tipOnly && !raised ? `url(#${tipClipId})` : undefined}>
+          <Sticker layer={layer} strips={strips} bounds={bounds} clipId={clipId}
+            {...props} selected={props.selectedArtwork === layer.id} editable={props.editable && !layer.locked} />
+        </g>
+      </g>;
+    })}
   </g>;
 }

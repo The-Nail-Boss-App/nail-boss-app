@@ -381,6 +381,38 @@ describe('DS-03 Polish Studio repair', () => {
     expect(foilIsAboveGem()).toBe(true);
   });
 
+  it('shares the French Tip target across foil and gems and restores both layers', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const target = () => container.querySelector('[aria-label="Artwork application target"]');
+    const tipClip = '[clip-path="url(#hero-artwork-tip-0)"]';
+    const foil = () => container.querySelector('[data-brush-marks] [data-printed-transfer]');
+    const gem = () => container.querySelector('[data-sticker-id]');
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    expect(target().value).toBe('whole-nail');
+    expect(target().options[1].disabled).toBe(true);
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(button('+ Add French Tip'));
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    await act(async () => {
+      target().value = 'french-tip';
+      target().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(button('Opal Smoke'));
+    expect(container.querySelector('[data-foil-positioning-preview]').closest(tipClip)).toBeTruthy();
+    await click(button('Apply Foil to Tip'));
+    expect(foil().closest(tipClip)).toBeTruthy();
+    await click(container.querySelector('#nail-tool-gems'));
+    expect(target().value).toBe('french-tip');
+    await click(container.querySelector('[aria-label="Add Emerald-Cut Gem"]'));
+    expect(gem().closest('[clip-path]')).toBeNull();
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(foil().closest(tipClip)).toBeTruthy();
+    expect(gem().closest('[clip-path]')).toBeNull();
+  });
+
   it('commits the positioned image foil with Apply Foil to Nail and restores it after reload', async () => {
     await click(container.querySelector('#nail-tool-transfer-foils'));
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);

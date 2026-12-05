@@ -280,7 +280,7 @@ export function TransferFoilLibrary({ foil, onFoil, sheets, settings }) {
   </section>;
 }
 
-export function TransferFoilControls({ settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, layerCount, notice }) {
+export function TransferFoilControls({ settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, layerCount, notice, tipOnly }) {
   const colors = patternPalette(settings.foil) ? 'Pattern Colors' : 'Print Color';
   return <section className="nail-design-studio__effect-creative studio-foil-settings" aria-label="Transfer Foils controls">
     {printedFoil(settings) && <>
@@ -303,7 +303,7 @@ export function TransferFoilControls({ settings, onPosition, showingSheet, onSho
       <summary>{colors}</summary>
       <FoilColors settings={settings} onPosition={onPosition} />
     </details>
-    <button className="studio-sticker-upload" type="button" onClick={onApply}>{layerCount > 0 ? 'Add Foil Layer' : 'Apply Foil to Nail'}</button>
+    <button className="studio-sticker-upload" type="button" onClick={onApply}>{tipOnly ? 'Apply Foil to Tip' : layerCount > 0 ? 'Add Foil Layer' : 'Apply Foil to Nail'}</button>
     {layerCount > 0 && <small role="status">{layerCount} foil {layerCount === 1 ? 'layer' : 'layers'} on this nail</small>}
     {notice && <span role="alert">{notice}</span>}
   </section>;
