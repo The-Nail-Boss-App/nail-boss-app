@@ -1302,3 +1302,12 @@
   border-radius: 6px;
   font: inherit;
 }
+
+.nail-design-studio__desk-toolbar:has(.studio-artwork-target) {
+  flex-wrap: wrap;
+}
+
+.studio-artwork-target select {
+  width: auto;
+  max-width: 130px;
+}
