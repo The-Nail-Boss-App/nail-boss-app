@@ -8,7 +8,9 @@ export const EMPTY_FRENCH_TIPS = () => Array(10).fill(null);
 export function loadFrenchTips(document) {
   const stored = document?.metadata?.frenchTips;
   if (Array.isArray(stored)) {
-    return EMPTY_FRENCH_TIPS().map((_, index) => stored[index] ? normalizeFrenchTipData(stored[index]) : null);
+    return EMPTY_FRENCH_TIPS().map((_, index) => stored[index] ? {
+      ...normalizeFrenchTipData(stored[index]), ...(stored[index].visible === false && { visible: false }),
+    } : null);
   }
 
   // Legacy Studio designs keep French Tip as a distinct layer on each nail.
@@ -101,7 +103,7 @@ export function frenchTipTargetRegion(data, surface) {
 }
 
 export function FrenchTipRegion({ data, nailPath, bounds, uid }) {
-  if (!data) return null;
+  if (!data || data.visible === false) return null;
   const normalized = normalizeFrenchTipData(data);
   const clipId = `${uid}-french-tip-clip`;
   const tipPath = frenchTipPathForBounds(normalized, bounds);
