@@ -381,6 +381,34 @@ describe('DS-03 Polish Studio repair', () => {
     expect(foilIsAboveGem()).toBe(true);
   });
 
+  it('manages French Tip visibility and deletion from the active nail layer list', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const layer = () => container.querySelector('[aria-label="Nail Layers"] li button');
+    const tip = () => container.querySelector('[data-design-layer="french-tip"]');
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(button('+ Add French Tip'));
+    await click(button('Manage Layers'));
+    expect(layer().textContent).toBe('French Tip');
+    await click(layer());
+    await click(button('Hide Layer'));
+    expect(tip()).toBeNull();
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(tip()).toBeNull();
+    await click(button('Manage Layers'));
+    expect(layer().textContent).toBe('French Tip (hidden)');
+    await click(layer());
+    await click(button('Show Layer'));
+    expect(tip()).toBeTruthy();
+    await click(button('Edit French Tip'));
+    expect(container.querySelector('[data-testid="french-tip-controls"]')).toBeTruthy();
+    await click(button('Delete Layer'));
+    expect(layer()).toBeNull();
+    expect(tip()).toBeNull();
+  });
+
   it('shares the French Tip target across foil and gems and restores both layers', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     const target = () => container.querySelector('[aria-label="Artwork application target"]');

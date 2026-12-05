@@ -454,7 +454,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       .findIndex(state => JSON.stringify(state) === authored);
     return Math.max(0, index);
   });
-  const hasActiveTip = Boolean(frenchTips[activeNailIndex]);
+  const activeFrenchTip = frenchTips[activeNailIndex];
+  const frenchTipLayerId = `french-tip-layer-${activeNailIndex}`;
+  const hasActiveTip = Boolean(activeFrenchTip);
   const applicationTarget = hasActiveTip ? artworkTarget : 'whole-nail';
   const [composition, setComposition] = useState(activeNailIndex ? 'full' : 'single');
   const [zoom, setZoom] = useState(1);
@@ -474,6 +476,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [selectedStickerId, setSelectedStickerId] = useState('');
   const [managingLayers, setManagingLayers] = useState(false);
   const [selectedArtworkId, setSelectedArtworkId] = useState('');
+  const frenchTipLayerSelected = Boolean(activeFrenchTip && selectedArtworkId === frenchTipLayerId);
 
   const constrainTipPiece = (layer, changes) => {
     if (layer?.type !== 'sticker' || layer.payload.target !== FRENCH_TIP_TARGET ||
@@ -1006,9 +1009,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
 
   const changeActiveFrenchTip = (tip) => {
-    setFrenchTips((current) => current.map((value, index) => index === activeNailIndex ? tip : value));
+    setFrenchTips((current) => current.map((value, index) => {
+      if (index !== activeNailIndex) return value;
+      return tip && value?.visible === false ? { ...tip, visible: false } : tip;
+    }));
     setDirty(true);
   };
+  const toggleFrenchTipLayer = () => {
+    setFrenchTips(current => current.map((tip, index) => index === activeNailIndex && tip
+      ? { ...tip, visible: tip.visible === false }
+      : tip));
+    setDirty(true);
+  };
+
+  const openFrenchTipEditor = () => {
+    activateTool('technique');
+    setLeftPanelOpen(true);
+    setFocusMode(false);
+    setSelectedArtworkId(frenchTipLayerId);
+  };
+
   const applyFrenchTip = () => {
     const source = frenchTips[activeNailIndex];
     const targets = applicationScope === 'current' ? [activeNailIndex] : applicationScope === 'selected' ? selectedNails : applicationScope === 'left' ? [0,1,2,3,4] : applicationScope === 'right' ? [5,6,7,8,9] : [0,1,2,3,4,5,6,7,8,9];
@@ -1361,11 +1381,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     <section id="design-nail-layers" aria-label="Nail Layers" className="nail-design-studio__layers-panel">
       {brush.notice && <p role="status">{brush.notice}</p>}
       <h3>Artwork layers</h3>
-      {nailLayers.length ? <ul>{nailLayers.map((layer, index) => <li key={layer.id}>
+      {nailLayers.length || activeFrenchTip ? <ul>{nailLayers.map((layer, index) => <li key={layer.id}>
         <button type="button" aria-pressed={layer.id === selectedArtworkId} onClick={() => setSelectedArtworkId(layer.id)}>
           {layer.payload.kind === polishBrushApplication.kind ? `Polish ${layer.payload.color}` : layer.name} · {nailLayers.length - index}{!layer.visible && ' (hidden)'}
         </button>
-      </li>)}</ul> : <p>No artwork layers on this nail.</p>}
+      </li>)}
+        {activeFrenchTip && <li>
+          <button type="button" aria-pressed={frenchTipLayerSelected} onClick={() => setSelectedArtworkId(frenchTipLayerId)}>
+            French Tip{activeFrenchTip.visible === false && ' (hidden)'}
+          </button>
+        </li>}
+      </ul> : <p>No artwork layers on this nail.</p>}
+      {frenchTipLayerSelected && <fieldset>
+        <legend>French Tip</legend>
+        <button type="button" onClick={openFrenchTipEditor}>Edit French Tip</button>
+        <button type="button" onClick={toggleFrenchTipLayer}>{activeFrenchTip.visible === false ? 'Show Layer' : 'Hide Layer'}</button>
+        <button type="button" onClick={() => {
+          changeActiveFrenchTip(null);
+          setSelectedArtworkId('');
+        }}>Delete Layer</button>
+      </fieldset>}
       {selectedArtwork && <fieldset disabled={selectedArtwork.locked}>
         <legend>{selectedArtwork.name}</legend>
         {['x', 'y', 'scaleX'].map(key => {
@@ -1779,7 +1814,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <div><dt>Shape</dt><dd>{nailShape}</dd></div>
               <div><dt>Length</dt><dd>{lengthPreset ? `${lengthPreset.label} · ${lengthLabel}` : lengthLabel}</dd></div>
               <div><dt>Polish</dt><dd>{nailPolishes[activeNailIndex]?.name || nailPolishes[activeNailIndex]?.colorHex || 'Bare'}</dd></div>
-              <div><dt>French Tip</dt><dd>{frenchTips[activeNailIndex] ? 'Applied' : 'None'}</dd></div>
+              <div><dt>French Tip</dt><dd>{activeFrenchTip ? activeFrenchTip.visible === false ? 'Hidden' : 'Applied' : 'None'}</dd></div>
             </dl>
           </section>
 
