@@ -181,6 +181,13 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   );
   return <section className="studio-stickers" aria-label={panelName}>
     {!isEmbellishment && <>
+      <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
+        <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
+        <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
+        <button type="button" aria-pressed={category === 'all'} onClick={() => { setCategory('all'); setSearch(''); }}>All Decals</button>
+      </div>
+      <input className="studio-library-search" type="search" aria-label="Search decals"
+        value={search} onChange={event => setSearch(event.target.value)} placeholder="Search decals" />
       <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
         {uploading ? 'Preparing sticker…' : 'Upload image'}
       </button>
@@ -234,16 +241,6 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
         }}>Save as Transfer Foil</button>
       </div>}
       {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
-      <label className="studio-sticker-selection">Search decals
-        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Design, artist, or shop" />
-      </label>
-      <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
-        <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
-        <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
-        <button type="button" aria-pressed={category === 'all'} onClick={() => { setCategory('all'); setSearch(''); }}>All Decals</button>
-      </div>
-      {!terms.length && category === 'hearts' && <h3 className="studio-sticker-pack-name">Artist Hearts</h3>}
-      {!terms.length && category === 'florals' && <h3 className="studio-sticker-pack-name">Artist Florals</h3>}
       {!results.length && <p role="status">No decals match your search.</p>}
     </>}
     {tool === 'gems' && !layers.length && <p className="studio-gem-prompt">Add a gem or rhinestone to choose its colors.</p>}

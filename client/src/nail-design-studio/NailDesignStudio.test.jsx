@@ -391,6 +391,13 @@ describe('DS-03 Polish Studio repair', () => {
     expect(realistic.querySelectorAll('.studio-foil-collection')).toHaveLength(1);
     expect(realistic.querySelectorAll('button')).toHaveLength(65);
     expect(realistic.textContent).toContain('Torn Headlines');
+    const search = container.querySelector('[aria-label="Search foils"]');
+    await type(search, 'OPAL smoke');
+    expect([...realistic.querySelectorAll('button')].map(item => item.textContent)).toEqual(['Opal Smoke']);
+    await type(search, 'no such print');
+    expect(container.textContent).toContain('No foils match your search');
+    await type(search, '');
+    expect(realistic.querySelectorAll('button')).toHaveLength(65);
     await click(button('Opal Smoke'));
     expect(container.querySelector('[data-foil-positioning-preview]')).toBeTruthy();
     await click(button('Apply Foil to Nail'));
