@@ -142,7 +142,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderSticker, target, tipClipId }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId }) {
   const gesture = useRef(null);
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -315,7 +315,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     </mask>)}</defs>
     {artworkStack && <g clipPath={`url(#${clipId})`}>{brushHit}</g>}
     <g pointerEvents="none" data-brush-marks="">{(artworkStack ?? strokes).map((layer, index) => {
-      if (layer.type === 'sticker') return renderSticker(layer);
+      if (artworkStack && layer.type !== 'brush') return renderArtworkLayer(layer);
       const i = strokeIndexes ? strokeIndexes.get(layer.id) : index;
       if (i === undefined) return null;
       const record = strokes[i];
@@ -366,7 +366,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
 }, (before, after) => {
   // An inactive nail has no input handlers and only needs to update when
   // its rendered geometry, ink or masks change.
-  if (before.enabled || after.enabled || before.artworkStack !== after.artworkStack || before.artworkStack && before.renderSticker !== after.renderSticker || before.selecting || after.selecting || before.bounds !== after.bounds ||
+  if (before.enabled || after.enabled || before.artworkStack !== after.artworkStack || before.artworkStack && before.renderArtworkLayer !== after.renderArtworkLayer || before.selecting || after.selecting || before.bounds !== after.bounds ||
       before.clipId !== after.clipId || before.chromeTint !== after.chromeTint) return false;
   const a = before.strokes;
   const b = after.strokes;

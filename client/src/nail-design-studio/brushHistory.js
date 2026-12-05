@@ -68,19 +68,21 @@ export function readStroke(layer) {
   return profile && layerTracks(layer, profile).length ? layer.payload : null;
 }
 
+// New nail artwork uses a versioned payload with artwork: true, a nailId,
+// and a renderer in the shared stack. Ordering stays in stackOrder.
 export function artworkStacks(layers) {
   const stacks = Object.create(null);
   for (const layer of layers) {
     const nailId = layer.payload?.nailId;
-    if (nails.includes(nailId) && (layer.type === 'sticker' || readStroke(layer))) {
+    if (nails.includes(nailId) && (layer.payload.artwork === true || layer.type === 'sticker' || readStroke(layer))) {
       (stacks[nailId] ||= []).push(layer);
     }
   }
   for (const stack of Object.values(stacks)) {
     const ranked = stack.some(layer => Number.isSafeInteger(layer.payload.stackOrder));
     const order = layer => ranked
-      ? (Number.isSafeInteger(layer.payload.stackOrder) ? layer.payload.stackOrder : Infinity)
-      : layer.type === 'brush' ? 1 : stickerTool(layer) === 'sticker-studio' ? 0 : 2;
+      ? (Number.isSafeInteger(layer.payload.stackOrder) ? layer.payload.stackOrder : layer.payload.kind === FRENCH_TIP_TARGET ? -1 : Infinity)
+      : layer.payload.kind === FRENCH_TIP_TARGET ? -1 : layer.type === 'brush' ? 1 : stickerTool(layer) === 'sticker-studio' ? 0 : 2;
     stack.sort((a, b) => order(a) - order(b));
   }
   return stacks;
@@ -106,7 +108,7 @@ export function presentLayers(state) {
   return state.layers.filter(layer => !undone.has(layer.id));
 }
 
-const placementActions = new Set(['edit-artwork', 'remove-artwork', 'reorder-artwork', 'add-sticker', 'change-sticker', 'edit-sticker', 'remove-sticker']);
+const placementActions = new Set(['upsert-artwork', 'edit-artwork', 'remove-artwork', 'reorder-artwork', 'add-sticker', 'change-sticker', 'edit-sticker', 'remove-sticker']);
 
 function stickerSnapshot(layers, ids) {
   return layers.flatMap((layer, index) => ids.includes(layer.id) ? [{ layer, index }] : []);
@@ -169,6 +171,14 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
       if (!future.length) return state;
       return { ...state, past: { ...state.past, [nailId]: [...past, future[future.length-1]] },
         future: { ...state.future, [nailId]: future.slice(0, -1) } };
+    case 'upsert-artwork': {
+      const existing = state.layers.find(item => item.id === layer.id);
+      if (!existing) return { ...state, layers: [...state.layers, layer] };
+      if (existing.locked) return state;
+      return { ...state, layers: state.layers.map(item => item === existing
+        ? { ...item, payload: { ...item.payload, ...layer.payload } }
+        : item) };
+    }
     case 'edit-artwork':
       return { ...state, layers: state.layers.map(item => item.id === id && item.payload?.nailId === nailId && !item.locked
         ? { ...item, visible: visible ?? item.visible, transform: { ...item.transform, ...transform } } : item) };

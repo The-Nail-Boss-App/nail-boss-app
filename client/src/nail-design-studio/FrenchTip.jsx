@@ -5,10 +5,24 @@ import { CreativeAction, CreativeColor, CreativeSlider, MaterialChoice } from '.
 
 export const EMPTY_FRENCH_TIPS = () => Array(10).fill(null);
 
+export const isFrenchTipLayer = layer => layer?.type === 'material' && layer.payload?.kind === 'french-tip';
+
+export function createFrenchTipLayer(nailId, data) {
+  const { visible = true, ...tip } = data;
+  return {
+    id: `french-tip-layer-${nailId}`, name: 'French Tip', type: 'material', visible,
+    opacity: 1, locked: false, blendMode: 'normal',
+    transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+    payload: { artwork: true, kind: 'french-tip', nailId, data: tip },
+  };
+}
+
 export function loadFrenchTips(document) {
   const stored = document?.metadata?.frenchTips;
   if (Array.isArray(stored)) {
-    return EMPTY_FRENCH_TIPS().map((_, index) => stored[index] ? normalizeFrenchTipData(stored[index]) : null);
+    return EMPTY_FRENCH_TIPS().map((_, index) => stored[index] ? {
+      ...normalizeFrenchTipData(stored[index]), ...(stored[index].visible === false && { visible: false }),
+    } : null);
   }
 
   // Legacy Studio designs keep French Tip as a distinct layer on each nail.
@@ -101,7 +115,7 @@ export function frenchTipTargetRegion(data, surface) {
 }
 
 export function FrenchTipRegion({ data, nailPath, bounds, uid }) {
-  if (!data) return null;
+  if (!data || data.visible === false) return null;
   const normalized = normalizeFrenchTipData(data);
   const clipId = `${uid}-french-tip-clip`;
   const tipPath = frenchTipPathForBounds(normalized, bounds);
