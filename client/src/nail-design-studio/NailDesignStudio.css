@@ -1009,3 +1009,78 @@
 .nail-design-studio__inspiration-board li span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nail-design-studio__inspiration-board figure { margin: 8px 0; }
 .nail-design-studio__inspiration-board figure img { display: block; max-width: 100%; max-height: 250px; margin-bottom: 4px; }
+
+/* Keep both inspectors inside the workspace so browsing never moves the desk. */
+@media (min-width: 900px) {
+  .nail-design-studio {
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .nail-design-studio__creative-tools,
+  .nail-design-studio__properties {
+    min-height: 0;
+    overscroll-behavior-y: contain;
+  }
+
+  .nail-design-studio__desk-surface {
+    box-sizing: border-box;
+    height: auto;
+    grid-template-rows: 0 minmax(0, 1fr) 0;
+  }
+}
+
+.studio-foil-inspector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-block: 8px;
+}
+
+.studio-foil-inspector button {
+  padding: 6px;
+  color: inherit;
+  background: #17141c;
+  border: 1px solid #53505b;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.studio-foil-inspector button[aria-pressed="true"] {
+  background: #352032;
+  border-color: #ff2da0;
+}
+
+.studio-foil-settings {
+  gap: 6px;
+  padding: 8px;
+  font-size: .8rem;
+}
+
+.studio-foil-settings .studio-creative-mode {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.studio-foil-settings .studio-creative-mode button {
+  min-height: 28px;
+  padding: 4px;
+  text-align: center;
+}
+
+.studio-foil-settings .studio-creative-mode button i {
+  display: none;
+}
+
+.studio-foil-settings .studio-creative-slider {
+  gap: 0 6px !important;
+}
+
+.studio-foil-settings .studio-foil-colors {
+  margin-block: 6px;
+}
+
+.studio-foil-library summary,
+.studio-foil-color-options summary {
+  cursor: pointer;
+}

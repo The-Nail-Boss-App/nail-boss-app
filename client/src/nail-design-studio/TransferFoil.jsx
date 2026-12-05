@@ -255,21 +255,28 @@ function FoilColors({ settings, onPosition }) {
   </fieldset>;
 }
 
-export function TransferFoilControls({ foil, onFoil, sheets, settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, layerCount, notice }) {
+export function TransferFoilLibrary({ foil, onFoil, sheets, settings }) {
   const previewId = useId();
-  return <section className="nail-design-studio__effect-creative" aria-label="Transfer Foils controls">
+  return <section className="nail-design-studio__effect-creative studio-foil-library" aria-label="Transfer Foil library">
     <FoilDrawers key={sheets.length} foil={foil} onFoil={onFoil} sheets={sheets} />
-    <FoilColors settings={settings} onPosition={onPosition} />
-    {printedFoil(settings) && <>
+    {printedFoil(settings) && <details>
+      <summary>Preview selected sheet</summary>
       <svg role="img" aria-label="Full foil sheet" viewBox="0 0 160 200" width="124" height="155"
         style={{ background: 'linear-gradient(125deg, #33303c, #59515f, #292832)', borderRadius: 4 }}>
         <PrintArtwork id={previewId} settings={settings} />
       </svg>
+    </details>}
+  </section>;
+}
+
+export function TransferFoilControls({ settings, onPosition, showingSheet, onShowSheet, width, onWidth, onApply, layerCount, notice }) {
+  const colors = patternPalette(settings.foil) ? 'Pattern Colors' : 'Print Color';
+  return <section className="nail-design-studio__effect-creative studio-foil-settings" aria-label="Transfer Foils controls">
+    {printedFoil(settings) && <>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
       {hasImage(settings) && <CreativeModeSelector label="Coverage" options={[
         { value: 'fit-nail', label: 'Full Nail' }, { value: 'single', label: 'Single Print' }, { value: 'full-length', label: 'Tile' },
       ]} value={settings.coverage === 'repeat' ? 'full-length' : settings.coverage ?? 'single'} onChange={value => onPosition('coverage', value)} />}
-      {settings.coverage === 'fit-nail' && <p>One image covers the nail at 100%. Reduce Print Scale to show a smaller piece.</p>}
       {[
         ['scale', 'Print Scale', minPrintScale, maxPrintScale],
         ['x', 'Horizontal Position', -100, 100],
@@ -277,13 +284,16 @@ export function TransferFoilControls({ foil, onFoil, sheets, settings, onPositio
       ].map(([key, label, min, max]) => <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max}
         step="1" value={settings[key]} valueLabel={`${settings[key]}%`} onChange={event => onPosition(key, event.target.valueAsNumber)} />)}
     </>}
-    <button className="studio-sticker-upload" type="button" onClick={onApply}>{layerCount > 0 ? 'Add Foil Layer' : 'Apply Foil to Nail'}</button>
-    {layerCount > 0 && <p role="status">{layerCount} foil {layerCount === 1 ? 'layer' : 'layers'} on this nail</p>}
-    <p>Press or drag on the nail to brush on the pattern at the current Print Scale.</p>
     <CreativeSlider label="Opacity" aria-label="Transfer Foil Opacity" min="1" max="100" step="1"
       value={settings.opacity} valueLabel={`${settings.opacity}%`} onChange={event => onPosition('opacity', event.target.valueAsNumber)} />
     <CreativeSlider label="Transfer Width" aria-label="Transfer Width" min="8" max={transferFoilApplication.maxWidth}
       step="1" value={width} valueLabel={`${width}%`} onChange={event => onWidth(event.target.valueAsNumber)} />
+    <details className="studio-foil-color-options">
+      <summary>{colors}</summary>
+      <FoilColors settings={settings} onPosition={onPosition} />
+    </details>
+    <button className="studio-sticker-upload" type="button" onClick={onApply}>{layerCount > 0 ? 'Add Foil Layer' : 'Apply Foil to Nail'}</button>
+    {layerCount > 0 && <small role="status">{layerCount} foil {layerCount === 1 ? 'layer' : 'layers'} on this nail</small>}
     {notice && <span role="alert">{notice}</span>}
   </section>;
 }

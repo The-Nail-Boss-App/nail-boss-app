@@ -364,6 +364,8 @@ describe('DS-03 Polish Studio repair', () => {
     await click(button('Apply Foil to Nail'));
     expect(foilIsAboveGem()).toBe(false);
     await click(button('Manage Layers'));
+    expect(container.querySelector('[aria-label="Transfer Foils controls"]')).toBeNull();
+    expect(nail().querySelector('.studio-detail-brush-hit')).toBeNull();
     await click([...container.querySelectorAll('[aria-label="Nail Layers"] li button')]
       .find(item => item.textContent.startsWith('Transfer Foils')));
     await click(button('Move Up'));
@@ -383,6 +385,8 @@ describe('DS-03 Polish Studio repair', () => {
     await click(container.querySelector('#nail-tool-transfer-foils'));
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const realistic = container.querySelector('.studio-foil-grid[aria-label="Realistic Prints"]');
+    expect(realistic.closest('aside').id).toBe('creative-tools-panel');
+    expect(button('Apply Foil to Nail').closest('aside').id).toBe('design-properties-panel');
     expect(realistic.querySelectorAll('h4')).toHaveLength(0);
     expect(realistic.querySelectorAll('.studio-foil-collection')).toHaveLength(1);
     expect(realistic.querySelectorAll('button')).toHaveLength(65);
