@@ -161,6 +161,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   };
   const activeDrawer = Object.keys(drawers).find(key => drawers[key].some(sheet => sheet.value === foil));
   const [openedDrawer, setOpenedDrawer] = useState(null);
+  const [search, setSearch] = useState('');
   const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
   const id = useId();
   const groups = {
@@ -170,11 +171,20 @@ function FoilDrawers({ foil, onFoil, sheets }) {
     metallics: [{ cards: foils }, { name: 'Metallic Transfers', cards: metallicTransfers }],
     mine: [{ cards: drawers.mine }],
   }[drawer];
+  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const results = groups.map(group => ({
+    ...group,
+    cards: group.cards.filter(sheet => {
+      const searchable = [sheet.label, sheet.shopName, sheet.collection, group.name, sheet.value].join(' ').toLowerCase();
+      return terms.every(term => searchable.includes(term));
+    }),
+  })).filter(group => group.cards.length);
   return <>
-    <h3>Foil Drawers</h3>
     <CreativeModeSelector label="Foil Drawers" options={drawerOptions} value={drawer} onChange={setOpenedDrawer} />
+    <input className="studio-library-search" type="search" aria-label="Search foils"
+      placeholder="Search foils" value={search} onChange={event => setSearch(event.target.value)} />
     <div className="studio-foil-grid" role="group" aria-label={drawerOptions.find(option => option.value === drawer).label}>
-      {groups.map(({ name, cards }) => <div className="studio-foil-collection" key={name ?? drawer}
+      {results.map(({ name, cards }) => <div className="studio-foil-collection" key={name ?? drawer}
         role={name ? 'group' : undefined} aria-label={name}>
         {name && <h4>{name}</h4>}
         {cards.map(sheet => {
@@ -194,6 +204,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
       </div>)}
     </div>
     {!drawers[drawer].length && <p>Save a sheet in Sticker Studio to see it here.</p>}
+    {drawers[drawer].length > 0 && !results.length && <p role="status">No foils match your search in this category.</p>}
   </>;
 }
 
