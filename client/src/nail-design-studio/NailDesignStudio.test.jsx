@@ -2184,18 +2184,27 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('.nail-design-studio__panel')).toHaveLength(0);
   });
 
-  it('interleaves the two hands for XXL Stiletto and restores the preset after saving', async () => {
+  it('interleaves Extendo lengths and preserves shape, selection and length when saved', async () => {
     const fullSet = container.querySelector('input[name="composition"][value="full"]');
     await click(fullSet);
+    await click(button('Nail Shape'));
+    await click(button('Coffin'));
     await click(button('Nail Size'));
-    await click(button('XXL Stiletto · 3 in'));
+    await click(button('Medium'));
+    expect(container.querySelector('#desk-nail-size').getAttribute('aria-valuetext')).toBe('1 in');
+    await click(button('Extendo'));
+    const slider = container.querySelector('#desk-nail-size');
+    expect(slider.value).toBe('300');
+    await type(slider, '275');
+    expect(slider.getAttribute('aria-valuetext')).toBe('2.75 in');
+    await type(slider, '300');
     const stage = () => container.querySelector('.nail-design-studio__nail-stage--interleaved');
     expect([...stage().querySelectorAll('[data-testid="nail-slot"]')].map(slot => slot.getAttribute('aria-label'))).toEqual([
       'Select Left Thumb', 'Select Right Thumb', 'Select Left Index', 'Select Right Index',
       'Select Left Middle', 'Select Right Middle', 'Select Left Ring', 'Select Right Ring',
       'Select Left Pinky', 'Select Right Pinky',
     ]);
-    const nail = stage().querySelector('svg[data-nail-shape="stiletto"]');
+    const nail = stage().querySelector('svg[data-nail-shape="coffin"]');
     const [, , , height] = nail.getAttribute('viewBox').split(' ').map(Number);
     expect(height).toBeGreaterThan(720);
     expect([...stage().querySelectorAll('.nail-design-studio__hand-badge')].map(badge => badge.textContent))
@@ -2207,12 +2216,12 @@ describe('adaptive Nail Desk', () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     await act(async () => root.render(<NailDesignStudio />));
-    expect(container.querySelector('[data-xxl-stiletto]')).toBeTruthy();
+    expect(container.querySelector('[data-extended-length]')).toBeTruthy();
   });
 
   it('provides the full nail-length range and approved workspace surfaces', async () => {
     const length = container.querySelector('#nail-length');
-    expect([length.min, length.max, length.value]).toEqual(['50', '250', '100']);
+    expect([length.min, length.max, length.value]).toEqual(['50', '300', '100']);
     await type(length, '250');
     expect(container.querySelector('.nail-design-studio__nail-stage').style.getPropertyValue('--nail-length')).toBe('2.5');
     const longNailViewBox = container.querySelector('[data-testid="stage-nail"]').getAttribute('viewBox').split(' ').map(Number);

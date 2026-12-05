@@ -143,6 +143,17 @@ const COMPOSITIONS = [
 ];
 
 const WORKSPACE_VIEWS = COMPOSITIONS.map(({ id, label }) => ({ id, label }));
+const NAIL_LENGTH_PRESETS = [
+  { label: 'Shorties', value: 50 },
+  { label: 'Short', value: 75 },
+  { label: 'Medium', value: 100 },
+  { label: 'Long', value: 150 },
+  { label: 'XL', value: 200 },
+  { label: 'XXL', value: 250 },
+  { label: 'Extendo', value: 300 },
+];
+const MIN_NAIL_LENGTH = NAIL_LENGTH_PRESETS[0].value;
+const MAX_NAIL_LENGTH = NAIL_LENGTH_PRESETS[NAIL_LENGTH_PRESETS.length - 1].value;
 const FINGER_NAMES = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
 
 
@@ -601,9 +612,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const heroDocument = heroState.document;
   const nailShape = heroDocument.nail.shape.id;
   const nailLength = Math.round(heroDocument.nail.length * 100);
-  const xxlStiletto = nailShape === 'Stiletto' && nailLength === 300;
-  const interleaved = xxlStiletto && composition === 'full';
-  const lengthLabel = xxlStiletto ? '3 in' : `${nailLength}%`;
+  const extendedLength = nailLength > 250;
+  const interleaved = extendedLength && composition === 'full';
+  const lengthLabel = `${nailLength / 100} in`;
+  const lengthPreset = NAIL_LENGTH_PRESETS.find(preset => preset.value === nailLength);
   const visibleNails = Array.from({ length: activeComposition.nails }, (_, position) => {
     const index = interleaved ? Math.floor(position / 2) + (position % 2) * 5
       : composition === 'single' ? activeNailIndex : composition === 'right' ? position + 5 : position;
@@ -653,7 +665,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDirty(true);
     lastSavedDocument.current = null;
     heroRenderer.current.invalidate('shape', heroDocument.metadata.id);
-    setHeroState((current) => updateHeroShape(current, { shapeId, ...(xxlStiletto ? { length: 2.5 } : {}) }, heroEvents.current));
+    setHeroState((current) => updateHeroShape(current, { shapeId }, heroEvents.current));
   };
 
   const beginPaint = () => setUnpainted(ids => ids.includes(currentNail) ? ids.filter(id => id !== currentNail) : ids);
@@ -663,14 +675,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setHeroState((current) => updater(current));
     setDirty(true);
   };
-  const updateNailLength = (length, shapeId) => {
-    heroRenderer.current.invalidate(shapeId ? 'shape' : 'length', heroDocument.metadata.id);
-    changeHero(current => updateHeroShape(current, { length, ...(shapeId ? { shapeId } : {}) }, heroEvents.current));
-  };
-  const selectXxlStiletto = () => {
-    updateNailLength(3, 'Stiletto');
-    setNailSizeOpen(false);
-    fitToView();
+  const updateNailLength = (length) => {
+    heroRenderer.current.invalidate('length', heroDocument.metadata.id);
+    changeHero(current => updateHeroShape(current, { length }, heroEvents.current));
   };
   const rememberPolish = (polish, usedInProject = false) => {
     const snapshot = { ...polish, signature: polishSignature(polish) };
@@ -1544,11 +1551,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </div>}
             {nailSizeOpen && <div className="nail-design-studio__compact-panel nail-design-studio__size-panel" role="dialog" aria-label="Nail Size">
               <label htmlFor="desk-nail-size">Nail size <output>{lengthLabel}</output></label>
-              <input id="desk-nail-size" type="range" min="50" max="250" value={Math.min(nailLength, 250)} onChange={event => updateNailLength(event.target.valueAsNumber / 100)} />
-              <CreativeAction aria-pressed={xxlStiletto} onClick={selectXxlStiletto}>XXL Stiletto · 3 in</CreativeAction>
+              <input id="desk-nail-size" type="range" min={MIN_NAIL_LENGTH} max={MAX_NAIL_LENGTH} value={nailLength} aria-valuetext={lengthLabel} onChange={event => updateNailLength(event.target.valueAsNumber / 100)} />
+              <div className="nail-design-studio__length-presets">
+                {NAIL_LENGTH_PRESETS.map(({ label, value }) => <CreativeAction key={value}
+                  aria-pressed={value === nailLength} onClick={() => updateNailLength(value / 100)}>{label}</CreativeAction>)}
+              </div>
             </div>}
           </div>
-          <div data-xxl-stiletto={xxlStiletto || undefined} data-full-set-fit={composition === 'full' && zoom === 1.25 || undefined} className={`nail-design-studio__desk-surface${zoom > 1 ? ' is-pannable' : ''}`} style={{ backgroundImage: `url(${activeSurface.src})` }} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan} data-testid="nail-stage-container">
+          <div data-extended-length={extendedLength || undefined} data-full-set-fit={composition === 'full' && zoom === 1.25 || undefined} className={`nail-design-studio__desk-surface${zoom > 1 ? ' is-pannable' : ''}`} style={{ backgroundImage: `url(${activeSurface.src})` }} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan} data-testid="nail-stage-container">
             {saving && <div className="nail-design-studio__curing-light" data-testid="desk-curing-light" aria-hidden="true" />}
             <div className={`nail-design-studio__nail-stage nail-design-studio__nail-stage--${composition}${interleaved ? ' nail-design-studio__nail-stage--interleaved' : ''}`} style={{ '--stage-zoom': zoom, '--stage-x': `${pan.x}px`, '--stage-y': `${pan.y}px`, '--nail-length': nailLength / 100 }} aria-label={`${activeComposition.label} nail stage`}>
               {visibleNails.map(({ index, handClass, label }) => (
@@ -1648,7 +1658,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <h3>{activeNailIndex < 5 ? 'Left' : 'Right'} {FINGER_NAMES[activeNailIndex % 5]}</h3>
             <dl>
               <div><dt>Shape</dt><dd>{nailShape}</dd></div>
-              <div><dt>Length</dt><dd>{lengthLabel}</dd></div>
+              <div><dt>Length</dt><dd>{lengthPreset ? `${lengthPreset.label} · ${lengthLabel}` : lengthLabel}</dd></div>
               <div><dt>Polish</dt><dd>{nailPolishes[activeNailIndex]?.name || nailPolishes[activeNailIndex]?.colorHex || 'Bare'}</dd></div>
               <div><dt>French Tip</dt><dd>{frenchTips[activeNailIndex] ? 'Applied' : 'None'}</dd></div>
             </dl>
@@ -1660,7 +1670,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {managingLayers && nailLayersPanel}
           </>}
           <fieldset><legend>Composition</legend>{COMPOSITIONS.map((item) => <label key={item.id}><input type="radio" name="composition" value={item.id} checked={composition === item.id} onChange={() => changeComposition(item.id)} />{item.label}</label>)}</fieldset>
-          <label className="nail-design-studio__length-control" htmlFor="nail-length">Nail length <output>{lengthLabel}</output></label><input id="nail-length" type="range" min="50" max="250" value={Math.min(nailLength, 250)} onChange={event => updateNailLength(event.target.valueAsNumber / 100)} />
+          <label className="nail-design-studio__length-control" htmlFor="nail-length">Nail length <output>{lengthLabel}</output></label><input id="nail-length" type="range" min={MIN_NAIL_LENGTH} max={MAX_NAIL_LENGTH} value={nailLength} aria-valuetext={lengthLabel} onChange={event => updateNailLength(event.target.valueAsNumber / 100)} />
           <label className="nail-design-studio__surface-control" htmlFor="workspace-surface">Workspace surface</label><select id="workspace-surface" value={surface} onChange={(event) => setSurface(event.target.value)}>{WORKSPACE_SURFACES.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select>
         </aside>}
         {!focusMode && <button type="button" className="nail-design-studio__panel-toggle nail-design-studio__panel-toggle--right" onClick={() => setRightPanelOpen((open) => !open)} aria-expanded={rightPanelOpen} aria-controls="design-properties-panel" aria-label={`${rightPanelOpen ? 'Collapse' : 'Expand'} design properties panel`}>{rightPanelOpen ? '›' : '‹'}</button>}
