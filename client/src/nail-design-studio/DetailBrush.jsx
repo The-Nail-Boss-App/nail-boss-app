@@ -1,3 +1,4 @@
+import { embossApplication } from './Embossing';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
@@ -86,6 +87,19 @@ function BrushMark({ stroke, bounds }) {
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
+    if (track.emboss) {
+      const powder = `url(#${clipId}-emboss-powder)`;
+      return <g key={index} data-embossing-relief="" data-embossing-color={track.color}>
+        <g transform="translate(.65 1.35)">
+          <BrushMark stroke={{ ...track, color: '#241728', opacity: .46 }} bounds={bounds} />
+        </g>
+        <BrushMark stroke={track} bounds={bounds} />
+        <g transform="translate(-.4 -.6)">
+          <BrushMark stroke={{ ...track, width: track.width * .77, color: '#fff', opacity: .20 }} bounds={bounds} />
+        </g>
+        <BrushMark stroke={{ ...track, color: powder }} bounds={bounds} />
+      </g>;
+    }
     const print = printedFoil(track.settings);
     const printId = `${clipId}-print-${markId}-${index}`;
     const paint = print ? `url(#${printId})` : track.foil ? foilPaint(clipId, track.foil) :
@@ -198,6 +212,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       stroke.settings = foilSelection;
       stroke.target = target;
     }
+    if (mode === 'Pen' && profile === embossApplication) {
+      stroke.settings = { mode: 'freehand' };
+      stroke.target = target;
+    }
     if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };
     const application = mode === 'Pen' ? profile : detailApplication;
     const active = { id: event.pointerId, stroke, application, target: event.currentTarget,
@@ -262,6 +280,8 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const coating = mode === 'Pen' && enabled && profile === topCoatApplication;
   const chromeActive = mode === 'Pen' && enabled && profile === chromeApplication;
   const foiling = mode === 'Pen' && enabled && profile === transferFoilApplication;
+  const embossing = mode === 'Pen' && enabled && profile === embossApplication;
+  const hasEmbossing = embossing || strokes.some(record => record.stroke?.kind === embossApplication.kind);
   const hasFoil = foiling || strokes.some(record => record.stroke?.kind === transferFoilApplication.kind);
   const chromeId = clipId + '-silver-chrome';
   const chromePaint = `url(#${chromeId})`;
@@ -301,6 +321,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     {hasFoil && <TransferFoilPaints clipId={clipId} bounds={bounds} />}
     {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}
     <defs>
+      {hasEmbossing && <pattern id={`${clipId}-emboss-powder`} patternUnits="userSpaceOnUse" width="3.7" height="4.3">
+        <circle cx=".6" cy=".7" r=".32" fill="#fff" opacity=".32" />
+        <circle cx="2.5" cy="1.7" r=".23" fill="#27172a" opacity=".26" />
+        <circle cx="1.3" cy="3.1" r=".26" fill="#fff" opacity=".23" />
+      </pattern>}
       {hasTopCoat && <mask id={matteLightingMask(clipId)} maskUnits="userSpaceOnUse" {...bounds}>
         <rect {...bounds} fill="white" />
         {matteRecords.map(({ record, index }) =>
@@ -320,8 +345,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       if (i === undefined) return null;
       const record = strokes[i];
       const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = record.transform ?? {};
-      const cx = bounds.x + bounds.width / 2;
-      const cy = bounds.y + bounds.height / 2;
+      const anchor = record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset'
+        ? record.stroke.points[0] : { x: .5, y: .5 };
+      const cx = bounds.x + bounds.width * anchor.x;
+      const cy = bounds.y + bounds.height * anchor.y;
       const transform = x || y || scaleX !== 1 || scaleY !== 1
         ? `translate(${x * bounds.width} ${y * bounds.height}) translate(${cx} ${cy}) scale(${scaleX} ${scaleY}) translate(${-cx} ${-cy})` : undefined;
       const tipOnly = record.stroke?.target === FRENCH_TIP_TARGET;
@@ -338,7 +365,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}</g>
     <g clipPath={`url(#${clipId})`}>
-    <g clipPath={foiling && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
+    <g clipPath={(foiling || embossing) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
