@@ -460,6 +460,9 @@ describe('DS-03 Polish Studio repair', () => {
         Object.defineProperty(event, 'pointerId', { value: 1 });
         await act(async () => (eventType === 'pointerdown' ? presetTarget : hitGroup).dispatchEvent(event));
       }
+      // Pointer capture can dispatch the following click to the wrapper.
+      await click(hitGroup);
+      expect(container.querySelector('[aria-label="Layer embossing color"]')).toBeTruthy();
       expect(Number(preset().getAttribute('transform').match(/translate\(0 ([^)]+)\)/)[1])).toBeCloseTo(20);
       await click(button('Manage Layers'));
       await select('Artwork application target', 'french-tip');

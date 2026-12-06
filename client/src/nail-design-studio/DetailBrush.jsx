@@ -427,13 +427,16 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
           onPointerMove={draggable ? moveArtwork : undefined}
           onPointerUp={draggable ? event => moveArtwork(event, true) : undefined}
           onPointerCancel={draggable ? event => moveArtwork(event, true) : undefined}
-          onLostPointerCapture={draggable ? event => moveArtwork(event, true) : undefined}>
+          onLostPointerCapture={draggable ? event => moveArtwork(event, true) : undefined}
+          onClick={selecting ? event => {
+            event.stopPropagation();
+            onSelectArtwork(record.id);
+          } : undefined}>
         <g data-artwork-layer={record.id} transform={transform}
         filter={selecting && selectedArtwork === record.id ? 'drop-shadow(0 0 3px #ff43b6)' : undefined}
         mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}
         style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
-        pointerEvents={selecting ? 'visiblePainted' : undefined}
-        onClick={selecting ? event => { event.stopPropagation(); onSelectArtwork(record.id); } : undefined}>
+        pointerEvents={selecting ? 'visiblePainted' : undefined}>
         {draggable && <EmbossHitArea tracks={record.tracks} bounds={bounds} preset={preset} />}
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
         </g></g>
