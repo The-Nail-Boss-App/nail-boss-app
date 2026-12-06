@@ -437,8 +437,26 @@ describe('DS-03 Polish Studio repair', () => {
         await act(async () => hit.dispatchEvent(event));
       }
       expect(container.querySelectorAll('[data-embossing-relief]')).toHaveLength(1);
-      await select('Artwork application target', 'french-tip');
       await click(button('Presets'));
+      await click(button('Cable-knit braid'));
+      await click(button('Edit Selected Embossing'));
+      await click(button('Fit to Nail'));
+      const preset = () => [...container.querySelectorAll('[data-artwork-layer]')]
+        .find(layer => layer.querySelectorAll('[data-embossing-relief]').length > 1);
+      const ridge = preset().querySelector('[data-embossing-relief] polyline');
+      const heights = ridge.getAttribute('points').split(' ').map(point => Number(point.split(',')[1]));
+      expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(200);
+      const hitGroup = preset().parentElement;
+      hitGroup.getScreenCTM = () => ({ inverse: () => ({}) });
+      hitGroup.setPointerCapture = () => {};
+      for (const [eventType, y] of [['pointerdown', 120], ['pointermove', 130], ['pointerup', 140]]) {
+        const event = new MouseEvent(eventType, { bubbles: true, clientX: 112, clientY: y });
+        Object.defineProperty(event, 'pointerId', { value: 1 });
+        await act(async () => hitGroup.dispatchEvent(event));
+      }
+      expect(Number(preset().getAttribute('transform').match(/translate\(0 ([^)]+)\)/)[1])).toBeCloseTo(20);
+      await click(button('Manage Layers'));
+      await select('Artwork application target', 'french-tip');
       await click(button('Knit diamonds'));
       const presetMarks = () => container.querySelectorAll('[clip-path="url(#hero-artwork-tip-0)"] [data-embossing-relief]');
       expect(presetMarks()).toHaveLength(2);
@@ -1190,6 +1208,54 @@ describe('DS-03 Polish Studio repair', () => {
     }
     expect(samples).toEqual([...samples].sort((a, b) => a - b));
     expect(new Set(samples)).toHaveProperty('size', 5);
+  });
+
+  it('keeps the saved color on every nail when a legacy design has no polish metadata', async () => {
+    const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy polish', shapeId: 'Almond', maskId: 'almond-mask' });
+    saved.nail.effect = heroEffectForPolish(normalizePolishForFinish({ colorHex: '#123456' }, 'Cream'));
+    window.localStorage.setItem('anitaset.hero-design.v1:nail-desk-hero', JSON.stringify(saved));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    expect([...container.querySelectorAll('[data-testid="stage-nail"]')].map(nail => nail.dataset.renderColor))
+      .toEqual(Array(10).fill('#123456'));
+  });
+
+  it('preserves Ombré across all painted nails when opening Polish', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    await click([...container.querySelectorAll('input[name="polish-scope"]')]
+      .find(item => item.parentElement.textContent === 'Full Set'));
+    await click(button('Apply Polish'));
+    await click(container.querySelector('#nail-tool-effects'));
+    const effect = container.querySelector('select[aria-label="Effect"]');
+    await act(async () => {
+      effect.value = 'Gradient';
+      effect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(container.querySelector('#nail-tool-polish'));
+    expect(container.querySelectorAll('[data-design-layer="polish"][data-hero-effect="Gradient"]')).toHaveLength(10);
+  });
+
+  it('keeps the other thumb unchanged while previewing and applying scoped polish', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    const thumbs = () => [0, 5].map(index => container.querySelectorAll('[data-testid="stage-nail"]')[index]);
+    const rightColor = thumbs()[1].dataset.renderColor;
+    await editHex(container, '#336699');
+    await click(button('Apply Polish'));
+    expect(thumbs().map(nail => nail.dataset.renderColor)).toEqual(['#336699', rightColor]);
+    const rightThumb = container.querySelectorAll('[data-testid="nail-slot"]')[5];
+    await act(async () => rightThumb.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+    await click([...container.querySelectorAll('input[name="polish-scope"]')]
+      .find(item => item.parentElement.textContent === 'Selected Nails'));
+    await editHex(container, '#AA5577');
+    expect(thumbs().map(nail => nail.dataset.renderColor)).toEqual(['#336699', '#AA5577']);
+    await click(button('Apply Polish'));
+    expect(thumbs()[1].dataset.appliedPolishColor).toBe('#AA5577');
+    await click(rightThumb);
+    expect(thumbs().map(nail => nail.dataset.renderColor)).toEqual(['#336699', '#AA5577']);
   });
 
   it('keeps repeated colors and finish changes live while isolating stored colors across a full set', async () => {

@@ -1,4 +1,5 @@
-import { CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
+import { useEffect, useState } from 'react';
+import { CreativeColor, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 
 export const embossPatterns = {
   braid: { name: 'Cable-knit braid', lines: [
@@ -24,7 +25,8 @@ export const embossApplication = {
     settings.mode === 'preset' && Object.hasOwn(embossPatterns, settings.preset) &&
     settings.aspect >= .25 && settings.aspect <= 30 &&
     Number.isFinite(settings.rotation) && Math.abs(settings.rotation) <= 180 &&
-    settings.size > 0 && settings.size <= 1),
+    settings.size > 0 && settings.size <= 1 &&
+    (settings.fitLength === undefined || typeof settings.fitLength === 'boolean')),
   tracks: stroke => {
     const { mode, preset, aspect, rotation, size } = stroke.settings;
     if (mode === 'freehand') return [{ ...stroke, emboss: true }];
@@ -32,18 +34,35 @@ export const embossApplication = {
     const radians = rotation * Math.PI / 180;
     const cos = Math.cos(radians);
     const sin = Math.sin(radians);
-    return embossPatterns[preset].lines.map(line => ({
-      ...stroke, emboss: true, points: line.map(([x, y]) => ({
-        x: origin.x + size * (x * cos - y * sin),
-        y: origin.y + size * (x * sin + y * cos) / aspect,
-      })),
+    const lines = embossPatterns[preset].lines;
+    const heights = lines.flatMap(line => line.map(([, y]) => y));
+    const min = Math.min(...heights);
+    const max = Math.max(...heights);
+    return lines.map(line => ({
+      ...stroke, emboss: true, points: line.map(([x, y]) => {
+        const across = x * size;
+        const along = stroke.settings.fitLength ? (y - (min + max) / 2) * aspect * .88 / (max - min) : y * size;
+        return {
+          x: origin.x + across * cos - along * sin,
+          y: origin.y + (across * sin + along * cos) / aspect,
+        };
+      }),
     }));
   },
 };
 
 export function EmbossColor({ label, value, onChange }) {
-  return <label>{label} <input type="color" aria-label={label} value={value}
-    onChange={event => onChange(event.target.value.toUpperCase())} /></label>;
+  const [hex, setHex] = useState(value);
+  useEffect(() => setHex(value), [value]);
+  return <CreativeColor label={label} value={value} hexValue={hex} colorAriaLabel={label}
+    onChange={event => onChange(event.target.value.toUpperCase())}
+    onHexChange={event => {
+      const next = event.target.value.toUpperCase();
+      if (!/^#?[0-9A-F]{0,6}$/.test(next)) return;
+      setHex(next);
+      if (/^#[0-9A-F]{6}$/.test(next)) onChange(next);
+    }}
+    onHexBlur={() => setHex(value)} />;
 }
 
 export function EmbossingControls({ mode, onMode, color, onColor, width, onWidth, onPreset, notice, managing }) {

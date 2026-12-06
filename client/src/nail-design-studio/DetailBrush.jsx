@@ -90,12 +90,12 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
     if (track.emboss) {
       const powder = `url(#${clipId}-emboss-powder)`;
       return <g key={index} data-embossing-relief="" data-embossing-color={track.color}>
-        <g transform="translate(.65 1.35)">
-          <BrushMark stroke={{ ...track, color: '#241728', opacity: .46 }} bounds={bounds} />
+        <g transform="translate(.5 .9)" filter={`url(#${clipId}-emboss-shadow)`}>
+          <BrushMark stroke={{ ...track, width: track.width * .98, color: '#282027', opacity: .27 }} bounds={bounds} />
         </g>
         <BrushMark stroke={track} bounds={bounds} />
-        <g transform="translate(-.4 -.6)">
-          <BrushMark stroke={{ ...track, width: track.width * .77, color: '#fff', opacity: .20 }} bounds={bounds} />
+        <g transform="translate(-.28 -.45)">
+          <BrushMark stroke={{ ...track, width: track.width * .68, color: '#fff', opacity: .10 }} bounds={bounds} />
         </g>
         <BrushMark stroke={{ ...track, color: powder }} bounds={bounds} />
       </g>;
@@ -156,8 +156,43 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork }) {
   const gesture = useRef(null);
+  const artworkDrag = useRef(null);
+  const [movingArtwork, setMovingArtwork] = useState(null);
+  const startArtworkDrag = (event, record) => {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || owner?.current) return;
+    const start = sample(event, bounds);
+    if (!start) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const drag = {
+      id: event.pointerId, layerId: record.id, start, transform: record.transform,
+      target: event.currentTarget, matrix: event.currentTarget.getScreenCTM().toString(),
+    };
+    artworkDrag.current = drag;
+    if (owner) owner.current = drag;
+    onSelectArtwork(record.id);
+  };
+  const moveArtwork = (event, finish = false) => {
+    const drag = artworkDrag.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    event.stopPropagation();
+    const point = sample(event, bounds);
+    const position = point && {
+      x: Math.max(-1, Math.min(1, (drag.transform?.x ?? 0) + point.x - drag.start.x)),
+      y: Math.max(-1, Math.min(1, (drag.transform?.y ?? 0) + point.y - drag.start.y)),
+    };
+    if (!finish) {
+      if (position) setMovingArtwork({ id: drag.layerId, position });
+      return;
+    }
+    artworkDrag.current = null;
+    if (owner?.current === drag) owner.current = null;
+    setMovingArtwork(null);
+    if (position && event.type === 'pointerup' &&
+        (Math.abs(point.x - drag.start.x) > .002 || Math.abs(point.y - drag.start.y) > .002)) onMoveArtwork(drag.layerId, position);
+  };
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
   const [preview, setPreview] = useState(null);
@@ -165,6 +200,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   useEffect(() => {
     function discard() {
       const active = gesture.current;
+      const artwork = artworkDrag.current;
+      artworkDrag.current = null;
+      if (artwork && owner?.current === artwork) owner.current = null;
+      if (artwork?.target.hasPointerCapture?.(artwork.id)) artwork.target.releasePointerCapture(artwork.id);
+      setMovingArtwork(null);
       gesture.current = null;
       if (active && owner?.current === active) owner.current = null;
       if (active?.target.hasPointerCapture?.(active.id)) active.target.releasePointerCapture(active.id);
@@ -174,7 +214,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       setHover(null);
     }
     function checkFrame() {
-      const active = gesture.current;
+      const active = gesture.current ?? artworkDrag.current;
       if (active && active.target.getScreenCTM()?.toString() !== active.matrix) discard();
     }
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(checkFrame) : null;
@@ -321,11 +361,18 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     {hasFoil && <TransferFoilPaints clipId={clipId} bounds={bounds} />}
     {hasTopCoat && <TopCoatPaints clipId={clipId} bounds={bounds} />}
     <defs>
-      {hasEmbossing && <pattern id={`${clipId}-emboss-powder`} patternUnits="userSpaceOnUse" width="3.7" height="4.3">
-        <circle cx=".6" cy=".7" r=".32" fill="#fff" opacity=".32" />
-        <circle cx="2.5" cy="1.7" r=".23" fill="#27172a" opacity=".26" />
-        <circle cx="1.3" cy="3.1" r=".26" fill="#fff" opacity=".23" />
-      </pattern>}
+      {hasEmbossing && <>
+        <filter id={`${clipId}-emboss-shadow`} filterUnits="userSpaceOnUse"
+          x={bounds.x - 10} y={bounds.y - 10} width={bounds.width + 20} height={bounds.height + 20}>
+          <feGaussianBlur stdDeviation=".85" />
+        </filter>
+        <pattern id={`${clipId}-emboss-powder`} patternUnits="userSpaceOnUse" width="3.1" height="3.7">
+          <circle cx=".53" cy=".61" r=".23" fill="#fff" opacity=".24" />
+          <circle cx="2.17" cy="1.19" r=".19" fill="#543a40" opacity=".18" />
+          <circle cx="1.23" cy="2.79" r=".25" fill="#fff" opacity=".19" />
+          <circle cx="2.64" cy="3.22" r=".15" fill="#fff" opacity=".17" />
+        </pattern>
+      </>}
       {hasTopCoat && <mask id={matteLightingMask(clipId)} maskUnits="userSpaceOnUse" {...bounds}>
         <rect {...bounds} fill="white" />
         {matteRecords.map(({ record, index }) =>
@@ -344,7 +391,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const i = strokeIndexes ? strokeIndexes.get(layer.id) : index;
       if (i === undefined) return null;
       const record = strokes[i];
-      const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = record.transform ?? {};
+      const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = {
+        ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
+      };
+      const draggable = selecting && onMoveArtwork && record.stroke?.kind === embossApplication.kind;
       const anchor = record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset'
         ? record.stroke.points[0] : { x: .5, y: .5 };
       const cx = bounds.x + bounds.width * anchor.x;
@@ -354,10 +404,16 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const tipOnly = record.stroke?.target === FRENCH_TIP_TARGET;
       if (tipOnly && !tipClipId) return null;
       return <g key={record.id || i} clipPath={`url(#${clipId})`}>
-        <g clipPath={tipOnly ? `url(#${tipClipId})` : undefined}>
+        <g clipPath={tipOnly ? `url(#${tipClipId})` : undefined}
+          onPointerDown={draggable ? event => startArtworkDrag(event, record) : undefined}
+          onPointerMove={draggable ? moveArtwork : undefined}
+          onPointerUp={draggable ? event => moveArtwork(event, true) : undefined}
+          onPointerCancel={draggable ? event => moveArtwork(event, true) : undefined}
+          onLostPointerCapture={draggable ? event => moveArtwork(event, true) : undefined}>
         <g data-artwork-layer={record.id} transform={transform}
         filter={selecting && selectedArtwork === record.id ? 'drop-shadow(0 0 3px #ff43b6)' : undefined}
         mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}
+        style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}
         onClick={selecting ? event => { event.stopPropagation(); onSelectArtwork(record.id); } : undefined}>
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
