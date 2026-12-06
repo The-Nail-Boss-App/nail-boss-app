@@ -422,6 +422,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [applicationScope, setApplicationScope] = useState('current');
   const [selectedNails, setSelectedNails] = useState([]);
   const [nailPolishes, setNailPolishes] = useState(() => Array.from({ length: 10 }, (_, i) => metadata.polishFormulations?.[i] ?? null));
+  const [defaultNailPolish] = useState(() => normalizePolishForFinish(
+    metadata.defaultNailPolish ?? initialPolish ?? {}, metadata.defaultNailPolish?.finish ?? initialPolish?.finish ?? 'Cream'));
+  const [polishPreviews, setPolishPreviews] = useState(() => metadata.polishPreviews ?? {});
   const [polishPast, setPolishPast] = useState([]);
   const [polishFuture, setPolishFuture] = useState([]);
   const [polishNotice, setPolishNotice] = useState('');
@@ -517,7 +520,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [embossSelected, setEmbossSelected] = useState(false);
   const [embossMode, setEmbossMode] = useState('freehand');
   const [embossColor, setEmbossColor] = useState('#E8A7B9');
-  const [embossWidth, setEmbossWidth] = useState(8);
+  const [embossWidth, setEmbossWidth] = useState(6);
   const [embossNotice, setEmbossNotice] = useState('');
   const embossActive = activeToolId === 'effects' && embossSelected;
   const embossDrawing = embossActive && embossMode === 'freehand' && !managingLayers;
@@ -737,30 +740,39 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const heroEffectEngine = heroEffectRegistry.current.resolve('Hero Effect Engine');
   const appliedEffect = useMemo(() => applyHeroEffectToSurface(heroDocument, renderedSurface, heroEffectEngine), [heroDocument.nail.effect, renderedSurface, heroEffectEngine]);
   const heroLightingEngine = heroEffectRegistry.current.resolve('Hero Lighting Engine');
+  const showActivePolishPreview = activeToolId !== 'polish' || applicationScope !== 'selected' ||
+    selectedNails.includes(activeNailIndex);
   const nailRenderStyles = useMemo(() => {
     const styles = new Map();
     return nailDocuments.map((document, index) => {
       const surface = nailSurfaces[index];
-      if (styles.has(surface)) return styles.get(surface);
-      const effect = surface === renderedSurface ? appliedEffect : applyHeroEffectToSurface(document, surface, heroEffectEngine);
-      const marble = document.nail.effect.id === 'Marble';
-      const lightingDocument = marble ? { ...document, nail: { ...document.nail, effect: {
-        id: 'Solid', version: '1', parameters: { baseColor: document.nail.effect.parameters.baseColor, shine: document.nail.effect.parameters.shine },
-      } } } : document;
+      const usesOwnPolish = activeToolId === 'polish' && (index !== activeNailIndex || !showActivePolishPreview);
+      if (!usesOwnPolish && styles.has(surface)) return styles.get(surface);
+      const styledDocument = usesOwnPolish ? { ...document, nail: { ...document.nail, effect: heroEffectForPolish(
+        nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish) } } : document;
+      const effect = !usesOwnPolish && surface === renderedSurface ? appliedEffect
+        : applyHeroEffectToSurface(styledDocument, surface, heroEffectEngine);
+      const marble = styledDocument.nail.effect.id === 'Marble';
+      const lightingDocument = marble ? { ...styledDocument, nail: { ...styledDocument.nail, effect: {
+        id: 'Solid', version: '1', parameters: { baseColor: styledDocument.nail.effect.parameters.baseColor, shine: styledDocument.nail.effect.parameters.shine },
+      } } } : styledDocument;
       const lightingEffect = marble ? applyHeroEffectToSurface(lightingDocument, surface, heroEffectEngine) : effect;
       const result = { effect, lighting: applyHeroLightingToEffect(lightingDocument, lightingEffect, heroLightingEngine) };
-      styles.set(surface, result);
+      if (!usesOwnPolish) styles.set(surface, result);
       return result;
     });
-  }, [nailDocuments, nailSurfaces, renderedSurface, appliedEffect, heroEffectEngine, heroLightingEngine]);
+  }, [nailDocuments, nailSurfaces, renderedSurface, appliedEffect, heroEffectEngine, heroLightingEngine, activeToolId, activeNailIndex, nailPolishes, polishPreviews, defaultNailPolish, showActivePolishPreview]);
   const activePolishColor = heroDocument.nail.effect.id === 'Solid' && unpainted.includes(currentNail)
     ? nailPolishes[activeNailIndex]?.colorHex || finishFormulation.colorHex
     : heroDocument.nail.effect.id === 'NegativeSpace' ? finishFormulation.colorHex : heroDocument.nail.effect.parameters[baseColorKey(heroDocument.nail.effect.id)];
   const activeFinish = selectedFinish;
   const activeFormulation = ['ColorBlock', 'NegativeSpace'].includes(activeFinish) ? finishFormulation : normalizePolishForFinish({ ...finishFormulation, ...heroDocument.nail.effect.parameters, name: polishName, colorHex: activePolishColor }, activeFinish);
   const activePolishSaved = savedPolishes.some((item) => (item.signature || polishSignature(item)) === polishSignature(activeFormulation));
-  const nailStageFinish = (index) => surfaceMaterialFinish(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish));
-  const nailStageShine = (index) => activeNailIndex === index ? appliedEffect.shine : (nailPolishes[index]?.shine ?? appliedEffect.shine);
+  const polishForNail = index => index === activeNailIndex && showActivePolishPreview ? activeFormulation
+    : nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish;
+  const nailStageFinish = index => surfaceMaterialFinish(index === activeNailIndex && showActivePolishPreview && activeFinish !== 'NegativeSpace'
+    ? activeFinish : polishForNail(index).finish);
+  const nailStageShine = index => index === activeNailIndex && showActivePolishPreview ? appliedEffect.shine : polishForNail(index).shine;
   const nailStageLightingOpacity = (index, role, opacity) => stageLightingOpacity(nailStageFinish(index), nailStageShine(index), role, opacity);
   const marbleEffectForNail = (index) => heroDocument.nail.effect.id !== 'Marble' ? heroDocument.nail.effect : { ...heroDocument.nail.effect, parameters: { ...(index === activeNailIndex ? heroDocument.nail.effect.parameters : marbleNailStates[`nail-${index}`] || heroDocument.nail.effect.parameters), marbleSetCoordination } };
   const marbleStreams = heroDocument.nail.effect.id === 'Marble' ? createMarbleVeinModel(marbleEffectForNail(activeNailIndex), `${legacyDesignId}:nail-${activeNailIndex}`) : [];
@@ -802,7 +814,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
 
   const beginPaint = () => setUnpainted(ids => ids.includes(currentNail) ? ids.filter(id => id !== currentNail) : ids);
-  const changePaint = updater => { beginPaint(); changeHero(updater); };
+  const changePaint = updater => { if (showActivePolishPreview) beginPaint(); changeHero(updater); };
   const changeHero = (updater) => {
     heroEffectEngine.invalidate();
     setHeroState((current) => updater(current));
@@ -1068,9 +1080,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
 
   const selectActiveNail = (index) => {
+    if (index === activeNailIndex) return;
     if (heroDocument.nail.effect.id === 'Marble') setMarbleNailStates((states) => ({ ...states, [`nail-${activeNailIndex}`]: { ...heroDocument.nail.effect.parameters, marbleSetCoordination: undefined } }));
     setActiveNailIndex(index);
-    const storedFormulation = nailPolishes[index];
+    if (index !== activeNailIndex && activeToolId === 'polish' && showActivePolishPreview && !isBare(activeNailIndex) && !nailPolishes[activeNailIndex]) {
+      setPolishPreviews(current => ({ ...current, [activeNailIndex]: activeFormulation }));
+    }
+    const storedFormulation = nailPolishes[index] ?? (activeToolId === 'polish'
+      ? polishPreviews[index] ?? defaultNailPolish : undefined);
     const storedMarble = marbleNailStates[`nail-${index}`];
     if (!storedFormulation && !storedMarble) return;
     const source = storedMarble ? { ...(storedFormulation || activeFormulation), ...storedMarble, finish: 'Marble', marbleSetCoordination } : storedFormulation;
@@ -1086,7 +1103,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (index !== activeNailIndex) selectActiveNail(index);
     setSelectedArtworkId(id);
     setSelectedStickerId(id);
-    if (foilActive) {
+    if (foilActive || embossActive) {
       setManagingLayers(true);
       setRightPanelOpen(true);
     }
@@ -1298,15 +1315,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setSaveError('');
     const version = editVersion.current;
     const savedMarbleStates = heroDocument.nail.effect.id === 'Marble' ? { ...marbleNailStates, [`nail-${activeNailIndex}`]: { ...heroDocument.nail.effect.parameters, marbleSetCoordination: undefined } } : marbleNailStates;
-    const documentEffect = heroDocument.nail.effect.id === 'Marble' ? { ...heroDocument.nail.effect, parameters: { ...heroDocument.nail.effect.parameters, marbleSetCoordination } } : heroDocument.nail.effect;
+    const documentEffect = !showActivePolishPreview ? heroEffectForPolish(polishForNail(activeNailIndex)) : heroDocument.nail.effect.id === 'Marble' ? { ...heroDocument.nail.effect, parameters: { ...heroDocument.nail.effect.parameters, marbleSetCoordination } } : heroDocument.nail.effect;
     try {
       // A Brush-only save replaces the layer list in the existing draft verbatim.
       // Keep compatibility data outside the mounted tools' normalized view.
       const previous = lastSavedDocument.current;
       const document = !otherDirty && previous ? { ...previous, layers } : {
         ...defaultDocument, layers, nail: { ...defaultDocument.nail, effect: documentEffect },
-        metadata: { ...heroDocument.metadata, ...(metadata.unpaintedNails ? { unpaintedNails: unpainted } : {}), ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes,
-          activePolishFormulation: isBare(activeNailIndex) ? null : activeFormulation, frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates, chromeTints, inspirationPins, nailGeometry },
+        metadata: { ...heroDocument.metadata, ...(metadata.unpaintedNails ? { unpaintedNails: unpainted } : {}), ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes, defaultNailPolish, polishPreviews,
+          activePolishFormulation: isBare(activeNailIndex) ? null : polishForNail(activeNailIndex), frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates, chromeTints, inspirationPins, nailGeometry },
       };
       const storage = window.localStorage;
       const now = new Date().toISOString();
@@ -1434,11 +1451,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         {selectedArtwork.payload.kind === embossApplication.kind && <>
           <EmbossColor label="Layer embossing color" value={selectedArtwork.payload.color}
             onChange={color => editArtwork('edit-artwork', { stroke: { color } })} />
-          {selectedArtwork.payload.settings.mode === 'preset' && <CreativeSlider label="Layer Rotation"
+          {selectedArtwork.payload.settings.mode === 'preset' && <>
+            {selectedArtwork.payload.target !== FRENCH_TIP_TARGET && <button type="button"
+              aria-pressed={Boolean(selectedArtwork.payload.settings.fitLength)}
+              onClick={() => editArtwork('edit-artwork', { stroke: {
+                settings: { ...selectedArtwork.payload.settings, fitLength: !selectedArtwork.payload.settings.fitLength },
+              }, transform: { x: 0, y: 0, scaleX: 1, scaleY: 1 } })}>Fit to Nail</button>}
+            <CreativeSlider label="Layer Rotation"
             aria-label="Layer Rotation" min={-180} max={180} step={1} value={selectedArtwork.payload.settings.rotation}
             onChange={event => editArtwork('edit-artwork', {
               stroke: { settings: { ...selectedArtwork.payload.settings, rotation: event.target.valueAsNumber } },
-            })} />}
+            })} />
+          </>}
         </>}
         <button type="button" disabled={peerIndex < 1} onClick={() => editArtwork('reorder-artwork', { neighborId: nailLayers[peerIndex - 1].id })}>Move Up</button>
         <button type="button" disabled={peerIndex >= nailLayers.length - 1} onClick={() => editArtwork('reorder-artwork', { neighborId: nailLayers[peerIndex + 1].id })}>Move Down</button>
@@ -1602,6 +1626,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {embossActive && <EmbossingControls mode={embossMode} onMode={setEmbossMode}
               color={embossColor} onColor={setEmbossColor} width={embossWidth} onWidth={setEmbossWidth}
               onPreset={addEmbossPreset} managing={managingLayers} notice={embossNotice || brush.notice} />}
+            {embossActive && !managingLayers && selectedArtwork?.payload.kind === embossApplication.kind &&
+              <CreativeAction onClick={() => { setRightPanelOpen(true); setManagingLayers(true); }}>
+                Edit Selected Embossing
+              </CreativeAction>}
             {chromeActive && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--chrome" aria-label="Chrome controls">
               <h3>Mirror Chrome</h3>
               <ChromeSample path={renderedSurface.path} bounds={renderedSurface.bounds} color={chromeTint} />
@@ -1752,14 +1780,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <span>{FINGER_NAMES[index % FINGER_NAMES.length]}</span>
                   </> : label}</span>
                   <svg className="nail-design-studio__hero-nail" data-testid="stage-nail" data-nail-shape={shape.id.toLowerCase()} data-nail-length={length}
-                    data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={isBare(index) ? renderedSurface.materialStyle.baseTint : activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)}
-                    data-lighting-color-model={surfaceMaterialFinish(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish)) === 'Cream' ? 'neutral-achromatic' : 'hero-environment'} data-effect-overlay-count={appliedEffect.id === 'Solid' ? '0' : Math.max(0, appliedEffect.layers.length - 1)}
+                    data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={isBare(index) ? renderedSurface.materialStyle.baseTint : polishForNail(index).colorHex}
+                    data-lighting-color-model={nailStageFinish(index) === 'Cream' ? 'neutral-achromatic' : 'hero-environment'} data-effect-overlay-count={appliedEffect.id === 'Solid' ? '0' : Math.max(0, appliedEffect.layers.length - 1)}
                     data-hero-renderer="Hero Surface Rendering Engine" data-hero-mask={renderedSurface.maskId} data-design-layer-parent="true"
                     aria-label={`Hero Nail ${index + 1}`} viewBox={renderedSurface.viewBox} preserveAspectRatio="xMidYMid meet" role="img">
                     <defs><clipPath id={`hero-effect-mask-${index}`}><path d={renderedSurface.path}/></clipPath>{tipRegion && <clipPath id={tipClipId}><path d={tipRegion.path} /></clipPath>}{appliedEffect.id === 'NegativeSpace' && <mask id={`hero-negative-space-${index}`} maskUnits="userSpaceOnUse" x={renderedSurface.bounds.x} y={renderedSurface.bounds.y} width={renderedSurface.bounds.width} height={renderedSurface.bounds.height}><path d={renderedSurface.path} fill="white" /> <NegativeSpaceReveal layer={appliedEffect.layers[0]} bounds={renderedSurface.bounds} /></mask>}{appliedEffect.layers.map((layer, layerIndex) => layer.kind === 'linear-gradient' ? <linearGradient key={layerIndex} id={`hero-finish-${index}-${layerIndex}`} x1="0" y1="0" x2="1" y2="0" gradientTransform={`rotate(${layer.angle ?? 90} .5 .5)`}>{layer.colors.map((color, stop) => <stop key={stop} offset={`${stop / Math.max(1, layer.colors.length - 1) * 100}%`} stopColor={color} />)}</linearGradient> : layer.kind === 'radial-gradient' ? <radialGradient key={layerIndex} id={`hero-finish-${index}-${layerIndex}`} cx={`${layer.centerX * 100}%`} cy={`${layer.centerY * 100}%`} r={`${layer.radius * 100}%`} data-gradient-mode="center-glow-aura-blend">{layer.colors.map((color, stop) => <stop key={stop} offset={`${stop / Math.max(1, layer.colors.length - 1) * 100}%`} stopColor={color} stopOpacity={stop === 1 ? .82 : undefined}/>)}</radialGradient> : null)}<filter id={`hero-aura-softness-${index}`} x="-18%" y="-18%" width="136%" height="136%"><feGaussianBlur stdDeviation={(.6 + Number(appliedEffect.parameters.softness || 0) * 3.8).toFixed(2)}/></filter><radialGradient id={`hero-light-apex-${index}`} cx="50%" cy="28%" r="58%"><stop offset="0%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[3].color)} stopOpacity={nailStageLightingOpacity(index, 'apex', appliedLighting.reflections[3].opacity)} /><stop offset="56%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[3].color)} stopOpacity={nailStageLightingOpacity(index, 'apex', appliedLighting.reflections[3].opacity * .22)} /><stop offset="100%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[3].color)} stopOpacity="0" /></radialGradient><linearGradient id={`hero-light-primary-${index}`} x1="0" y1="0" x2="1" y2="0" gradientTransform={`rotate(${appliedLighting.reflections[0].angle} .5 .5)`}><stop offset="0%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity="0" /><stop offset="42%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity={nailStageLightingOpacity(index, 'primary', appliedLighting.reflections[0].opacity)} /><stop offset="62%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity={nailStageLightingOpacity(index, 'primary', appliedLighting.reflections[0].opacity * .36)} /><stop offset="100%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[0].color)} stopOpacity="0" /></linearGradient><linearGradient id={`hero-light-edge-${index}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity={nailStageLightingOpacity(index, 'edge', appliedLighting.reflections[2].opacity)} /><stop offset="22%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity="0" /><stop offset="78%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity="0" /><stop offset="100%" stopColor={stageLightingColor(activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish), appliedLighting.reflections[2].color)} stopOpacity={nailStageLightingOpacity(index, 'edge', appliedLighting.reflections[2].opacity * .72)} /></linearGradient><linearGradient id={`hero-light-depth-${index}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#000000" stopOpacity="0" /><stop offset="100%" stopColor="#000000" stopOpacity={appliedLighting.reflections[4].opacity} /></linearGradient></defs>
                     {(isBare(index) || appliedEffect.id === 'NegativeSpace') && <path data-hero-base-surface="true" data-material-id={renderedSurface.material.id} d={renderedSurface.path} fill={renderedSurface.materialStyle.baseTint} opacity={renderedSurface.materialStyle.opacity} />}
                     {!isBare(index) && <DesignCoverage active={appliedEffect.id === 'NegativeSpace'} maskId={`hero-negative-space-${index}`}>
-                    <MaterialLayers path={renderedSurface.path} surfaceBounds={renderedSurface.bounds} finish={surfaceMaterialFinish(activeFinish === 'NegativeSpace' ? activeFormulation.finish : (activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish)))} color={activeNailIndex === index ? activePolishColor : (nailPolishes[index]?.colorHex || activePolishColor)} fleckColor={activeNailIndex === index ? activeFormulation.fleckColor : (nailPolishes[index]?.fleckColor || activeFormulation.fleckColor)} glitterDensity={activeNailIndex === index ? activeFormulation.glitterDensity : (nailPolishes[index]?.glitterDensity ?? activeFormulation.glitterDensity)} opacity={activeNailIndex === index ? (appliedEffect.id === 'NegativeSpace' ? activeFormulation.opacity : appliedEffect.id === 'Marble' ? appliedEffect.opacity : appliedEffect.layers[0].opacity) : (nailPolishes[index]?.opacity ?? (appliedEffect.id === 'Marble' ? appliedEffect.opacity : appliedEffect.layers[0].opacity))} shine={activeNailIndex === index ? appliedEffect.shine : (nailPolishes[index]?.shine ?? appliedEffect.shine)} uid={`hero-material-${index}`} baseProps={{ className: 'nail-design-studio__nail-polish', 'data-design-layer': 'polish', 'data-hero-material-layer': 'true', 'data-polish-finish': surfaceMaterialFinish(activeFinish === 'NegativeSpace' ? activeFormulation.finish : (activeNailIndex === index ? activeFinish : (nailPolishes[index]?.finish || activeFinish))), 'data-hero-effect': appliedEffect.id, 'data-hero-lighting': 'Hero Lighting Engine', 'data-hero-reflection': appliedLighting.profile.reflection, 'data-material-id': renderedSurface.material.id }}/>
+                    <MaterialLayers path={renderedSurface.path} surfaceBounds={renderedSurface.bounds} finish={nailStageFinish(index)} color={polishForNail(index).colorHex} fleckColor={polishForNail(index).fleckColor} glitterDensity={polishForNail(index).glitterDensity} opacity={activeNailIndex === index && showActivePolishPreview ? (appliedEffect.id === 'NegativeSpace' ? activeFormulation.opacity : appliedEffect.id === 'Marble' ? appliedEffect.opacity : appliedEffect.layers[0].opacity) : polishForNail(index).opacity} shine={nailStageShine(index)} uid={`hero-material-${index}`} baseProps={{ className: 'nail-design-studio__nail-polish', 'data-design-layer': 'polish', 'data-hero-material-layer': 'true', 'data-polish-finish': nailStageFinish(index), 'data-hero-effect': appliedEffect.id, 'data-hero-lighting': 'Hero Lighting Engine', 'data-hero-reflection': appliedLighting.profile.reflection, 'data-material-id': renderedSurface.material.id }}/>
                     {(appliedEffect.id === 'Marble' ? [] : appliedEffect.layers.slice(1)).map((layer, layerIndex) => layer.kind === 'color-block' ? <ColorBlockRegions key={layerIndex} layer={layer} bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`} /> : ['linear-gradient', 'radial-gradient'].includes(layer.kind) ? <path key={layerIndex} data-effect-layer={layer.kind === 'radial-gradient' ? 'aura' : undefined} d={renderedSurface.path} fill={`url(#hero-finish-${index}-${layerIndex + 1})`} opacity={layer.opacity} clipPath={layer.kind === 'radial-gradient' ? `url(#hero-effect-mask-${index})` : undefined} filter={layer.kind === 'radial-gradient' ? `url(#hero-aura-softness-${index})` : undefined} /> : layer.kind === 'veins' ? <MarbleVeins key={layerIndex} effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} /> : layer.paths?.map((path, pathIndex) => <path key={`${layerIndex}-${pathIndex}`} d={path} stroke={layer.color} opacity={layer.opacity} fill="none" vectorEffect="non-scaling-stroke" />))}
                     </DesignCoverage>}
                     {!isBare(index) && appliedEffect.id === 'Marble' && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} />}
@@ -1778,7 +1806,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                         layers={[layer]} bounds={renderedSurface.bounds} tipClipId={tipClipId} clipId={`hero-effect-mask-${index}`}
                         editable={!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan'} selectedArtwork={selectedArtworkId}
                         constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
-                      strokes={brushStrokes[brushNailId(index)]} selecting={managingLayers && !paintingActive} selectedArtwork={selectedArtworkId}
+                      strokes={brushStrokes[brushNailId(index)]} selecting={(managingLayers || embossActive) && !paintingActive} selectedArtwork={selectedArtworkId}
+                      onMoveArtwork={(id, transform) => dispatchBrush({
+                        type: 'edit-artwork', nailId: brushNailId(index), id, transform,
+                      })}
                       onSelectArtwork={id => selectArtwork(index, id)} color={embossDrawing ? embossColor : polishBrushActive ? polishBrushColor : chromeActive ? chromeColor : brushColor} width={embossDrawing ? embossWidth : polishBrushActive ? polishBrushWidth : foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength,applicationTarget].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => {
