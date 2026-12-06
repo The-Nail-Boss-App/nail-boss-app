@@ -1,4 +1,4 @@
-import { EmbossColor, EmbossingControls, embossApplication } from './Embossing';
+import { DEFAULT_EMBOSS_RELIEF, EmbossColor, EmbossRelief, EmbossingControls, embossApplication } from './Embossing';
 import { DesignInspiration, readInspirationPins } from './DesignInspiration';
 import { floralFoilId, foilSettings, loadFoilSheets, saveFoilSheet, transferFoilApplication, TransferFoilControls, TransferFoilLibrary } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, TopCoatControls } from './TopCoat';
@@ -528,6 +528,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [embossMode, setEmbossMode] = useState('freehand');
   const [embossColor, setEmbossColor] = useState('#E8A7B9');
   const [embossWidth, setEmbossWidth] = useState(6);
+  const [embossRelief, setEmbossRelief] = useState(DEFAULT_EMBOSS_RELIEF);
   const [embossNotice, setEmbossNotice] = useState('');
   const embossActive = activeToolId === 'effects' && embossSelected;
   const embossDrawing = embossActive && embossMode === 'freehand' && !managingLayers;
@@ -615,7 +616,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const layer = createStroke(currentNail, {
       color: embossColor, width: tipOnly ? Math.max(2, Math.round(embossWidth * .6)) : embossWidth,
       points: [point], target: applicationTarget,
-      settings: { mode: 'preset', preset, aspect: surface.bounds.height / surface.bounds.width, size: tipOnly ? .38 : .8, rotation: 0 },
+      settings: { mode: 'preset', preset, relief: embossRelief, aspect: surface.bounds.height / surface.bounds.width, size: tipOnly ? .38 : .8, rotation: 0 },
     }, uid('embossing'), embossApplication);
     setEmbossNotice('');
     dispatchBrush({ type: 'commit', nailId: currentNail, layer });
@@ -1460,6 +1461,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         {selectedArtwork.payload.kind === embossApplication.kind && <>
           <EmbossColor label="Layer embossing color" value={selectedArtwork.payload.color}
             onChange={color => editArtwork('edit-artwork', { stroke: { color } })} />
+          <EmbossRelief label="Layer relief" value={selectedArtwork.payload.settings.relief ?? DEFAULT_EMBOSS_RELIEF}
+            onChange={relief => editArtwork('edit-artwork', {
+              stroke: { settings: { ...selectedArtwork.payload.settings, relief } },
+            })} />
           {selectedArtwork.payload.settings.mode === 'preset' && <>
             {selectedArtwork.payload.target !== FRENCH_TIP_TARGET && <button type="button"
               aria-pressed={Boolean(selectedArtwork.payload.settings.fitLength)}
@@ -1637,7 +1642,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               if (mode === 'freehand') setManagingLayers(false);
             }}
               color={embossColor} onColor={setEmbossColor} width={embossWidth} onWidth={setEmbossWidth}
-              onPreset={addEmbossPreset} managing={managingLayers} notice={embossNotice || brush.notice} />}
+              relief={embossRelief} onRelief={setEmbossRelief} onPreset={addEmbossPreset} managing={managingLayers} notice={embossNotice || brush.notice} />}
             {embossActive && !managingLayers && selectedArtwork?.payload.kind === embossApplication.kind &&
               <CreativeAction onClick={() => { setRightPanelOpen(true); setManagingLayers(true); }}>
                 Edit Selected Embossing
@@ -1811,7 +1816,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}

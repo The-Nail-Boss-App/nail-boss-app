@@ -467,10 +467,17 @@ describe('DS-03 Polish Studio repair', () => {
       await click(button('Manage Layers'));
       await select('Artwork application target', 'french-tip');
       await click(button('Presets'));
+      await type(container.querySelector('[aria-label="Relief"]'), '80');
       await click(button('Knit diamonds'));
       const presetMarks = () => container.querySelectorAll('[clip-path="url(#hero-artwork-tip-0)"] [data-embossing-relief]');
       expect(presetMarks()).toHaveLength(2);
       await click(button('Manage Layers'));
+      expect(presetMarks()[0].dataset.embossingRelief).toBe('80');
+      const ridgeWidth = () => presetMarks()[0].querySelectorAll('polyline')[1].getAttribute('stroke-width');
+      const widthBefore = ridgeWidth();
+      await type(container.querySelector('[aria-label="Layer relief"]'), '94');
+      expect(presetMarks()[0].dataset.embossingRelief).toBe('94');
+      expect(ridgeWidth()).toBe(widthBefore);
       await type(container.querySelector('[aria-label="Layer embossing color"]'), '#193b59');
       expect(presetMarks()[0].dataset.embossingColor).toBe('#193B59');
       expect(container.querySelector('[data-embossing-relief]').dataset.embossingColor).toBe('#E8A7B9');
@@ -479,6 +486,7 @@ describe('DS-03 Polish Studio repair', () => {
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
       expect(presetMarks()).toHaveLength(2);
+      expect(presetMarks()[0].dataset.embossingRelief).toBe('94');
       expect(presetMarks()[0].dataset.embossingColor).toBe('#193B59');
     } finally {
       window.DOMPoint = previousPoint;
