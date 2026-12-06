@@ -493,6 +493,62 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('paints a tip-only Flock layer with visible fiber controls and restores edits', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const control = label => container.querySelector(`[aria-label="${label}"]`);
+    const select = async (label, value) => act(async () => {
+      const input = control(label);
+      input.value = value;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const marks = () => container.querySelectorAll('[clip-path="url(#hero-artwork-tip-0)"] [data-flock-texture]');
+    try {
+      await click(container.querySelector('#nail-tool-technique'));
+      await click(button('+ Add French Tip'));
+      await click(container.querySelector('#nail-tool-effects'));
+      await select('Effect', 'Flock');
+      await select('Artwork application target', 'french-tip');
+      expect(control('Fiber Length')).toBeTruthy();
+      expect(control('Density')).toBeTruthy();
+      await click(button('Wispy'));
+      await type(control('Brush Width'), '25');
+      await type(control('Fiber Length'), '80');
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      for (const [type, x] of [['pointerdown', 108], ['pointerup', 128]]) {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 230 });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      }
+      expect(marks()).toHaveLength(1);
+      expect(marks()[0].dataset.flockTexture).toBe('wispy');
+      await click(button('Manage Layers'));
+      await click(marks()[0].closest('[data-artwork-layer]'));
+      expect(control('Layer Fiber Length').value).toBe('80');
+      expect(control('Layer Brush Width').value).toBe('25');
+      await type(control('Layer Flock color HEX'), '#193b59');
+      const layerVelvet = control('Layer Texture').querySelector('button');
+      await click(layerVelvet);
+      expect(marks()[0].dataset.flockColor).toBe('#193B59');
+      expect(marks()[0].dataset.flockTexture).toBe('velvet');
+      await click(control('Save Design'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(marks()).toHaveLength(1);
+      expect(marks()[0].dataset.flockColor).toBe('#193B59');
+      expect(marks()[0].dataset.flockTexture).toBe('velvet');
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('moves French Tip above and below foil and saves the rendered layer order', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     const tip = () => container.querySelector('[data-design-layer="french-tip"]');
@@ -1985,7 +2041,7 @@ describe('adaptive Nail Desk', () => {
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing']);
+    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
