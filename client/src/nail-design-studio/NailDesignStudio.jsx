@@ -746,7 +746,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const styles = new Map();
     return nailDocuments.map((document, index) => {
       const surface = nailSurfaces[index];
-      const usesOwnPolish = activeToolId === 'polish' && (index !== activeNailIndex || !showActivePolishPreview);
+      const hasEffectTreatment = EFFECT_OPTIONS.some(({ value }) => value === document.nail.effect.id);
+      const usesOwnPolish = activeToolId === 'polish' && !hasEffectTreatment &&
+        (index !== activeNailIndex || !showActivePolishPreview);
       if (!usesOwnPolish && styles.has(surface)) return styles.get(surface);
       const styledDocument = usesOwnPolish ? { ...document, nail: { ...document.nail, effect: heroEffectForPolish(
         nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish) } } : document;
