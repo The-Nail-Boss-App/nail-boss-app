@@ -409,6 +409,54 @@ describe('DS-03 Polish Studio repair', () => {
     expect(tip()).toBeNull();
   });
 
+  it('draws freehand embossing and saves a recolored preset on the French tip', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const select = async (label, value) => {
+      const control = container.querySelector(`select[aria-label="${label}"]`);
+      await act(async () => {
+        control.value = value;
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+    try {
+      await click(container.querySelector('#nail-tool-technique'));
+      await click(button('+ Add French Tip'));
+      await click(container.querySelector('#nail-tool-effects'));
+      await select('Effect', 'Embossing');
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      for (const [type, x] of [['pointerdown', 108], ['pointermove', 118], ['pointerup', 128]]) {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 150 });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      }
+      expect(container.querySelectorAll('[data-embossing-relief]')).toHaveLength(1);
+      await select('Artwork application target', 'french-tip');
+      await click(button('Presets'));
+      await click(button('Knit diamonds'));
+      const presetMarks = () => container.querySelectorAll('[clip-path="url(#hero-artwork-tip-0)"] [data-embossing-relief]');
+      expect(presetMarks()).toHaveLength(2);
+      await click(button('Manage Layers'));
+      await type(container.querySelector('[aria-label="Layer embossing color"]'), '#193b59');
+      expect(presetMarks()[0].dataset.embossingColor).toBe('#193B59');
+      expect(container.querySelector('[data-embossing-relief]').dataset.embossingColor).toBe('#E8A7B9');
+      await click(container.querySelector('[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(presetMarks()).toHaveLength(2);
+      expect(presetMarks()[0].dataset.embossingColor).toBe('#193B59');
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('moves French Tip above and below foil and saves the rendered layer order', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     const tip = () => container.querySelector('[data-design-layer="french-tip"]');
@@ -1853,7 +1901,7 @@ describe('adaptive Nail Desk', () => {
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space']);
+    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);

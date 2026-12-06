@@ -149,7 +149,7 @@ export function brushReducer(state, action) {
   };
 }
 
-function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor, visible }) {
+function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor, visible, stroke }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
@@ -180,8 +180,12 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         : item) };
     }
     case 'edit-artwork':
-      return { ...state, layers: state.layers.map(item => item.id === id && item.payload?.nailId === nailId && !item.locked
-        ? { ...item, visible: visible ?? item.visible, transform: { ...item.transform, ...transform } } : item) };
+      return { ...state, layers: state.layers.map(item => {
+        if (item.id !== id || item.payload?.nailId !== nailId || item.locked) return item;
+        const payload = stroke ? { ...item.payload, ...stroke } : item.payload;
+        const updated = { ...item, payload, visible: visible ?? item.visible, transform: { ...item.transform, ...transform } };
+        return stroke && !readStroke(updated) ? item : updated;
+      }) };
     case 'remove-artwork':
       return { ...state, layers: state.layers.filter(item => item.id !== id || item.payload?.nailId !== nailId || item.locked) };
     case 'reorder-artwork': {
