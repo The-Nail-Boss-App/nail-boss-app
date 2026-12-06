@@ -1,4 +1,4 @@
-import { FlockFibers, flockApplication } from './FlockBrush';
+import { FlockFibers, flockApplication, flockShade } from './FlockBrush';
 import { DEFAULT_EMBOSS_RELIEF, embossApplication } from './Embossing';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
@@ -110,10 +110,31 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
       const id = `${clipId}-flock-${markId}-${index}`;
       const { texture, density } = track.settings;
       const wispy = texture === 'wispy';
+      const spread = paintWidth(track.width, bounds);
+      const coverage = density / 100;
+      const pileWidth = track.width * (wispy ? .62 : .93);
+      const shadow = flockShade(track.color, -.51);
+      const softId = id + '-soft';
       return <g key={index} data-flock-texture={texture} data-flock-color={track.color}>
-        <defs><FlockFibers id={id} bounds={bounds} color={track.color} settings={track.settings} /></defs>
-        <BrushMark stroke={{ ...track, width: track.width * (wispy ? .52 : .93),
-          opacity: wispy ? .12 + density / 340 : .45 + density / 200 }} bounds={bounds} />
+        <defs>
+          <FlockFibers id={id} bounds={bounds} color={track.color} settings={track.settings} />
+          <filter id={softId} filterUnits="userSpaceOnUse"
+            x={bounds.x - spread} y={bounds.y - spread}
+            width={bounds.width + 2 * spread} height={bounds.height + 2 * spread}>
+            <feGaussianBlur stdDeviation={spread * .047} />
+          </filter>
+        </defs>
+        <g filter={`url(#${softId})`}>
+          <g transform={`translate(${spread * .028} ${spread * .065})`}>
+            <BrushMark stroke={{ ...track, color: shadow, width: pileWidth,
+              opacity: (wispy ? .14 : .25) + coverage * .26 }} bounds={bounds} />
+          </g>
+          <BrushMark stroke={{ ...track, color: flockShade(track.color, -.22), width: pileWidth,
+            opacity: (wispy ? .22 : .57) + coverage * .31 }} bounds={bounds} />
+          <g transform={`translate(${-spread * .035} ${-spread * .055})`}>
+            <BrushMark stroke={{ ...track, width: pileWidth * .72, opacity: (wispy ? .32 : .54) + coverage * .28 }} bounds={bounds} />
+          </g>
+        </g>
         <BrushMark stroke={{ ...track, color: `url(#${id})` }} bounds={bounds} />
       </g>;
     }
