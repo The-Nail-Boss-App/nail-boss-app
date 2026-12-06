@@ -1223,7 +1223,7 @@ describe('DS-03 Polish Studio repair', () => {
     await click([...container.querySelectorAll('input[name="polish-scope"]')]
       .find(item => item.parentElement.textContent === 'Selected Nails'));
     await editHex(container, '#AA5577');
-    expect(thumbs().map(nail => nail.dataset.renderColor)).toEqual(['#336699', rightColor]);
+    expect(thumbs().map(nail => nail.dataset.renderColor)).toEqual(['#336699', '#AA5577']);
     await click(button('Apply Polish'));
     expect(thumbs()[1].dataset.appliedPolishColor).toBe('#AA5577');
     await click(rightThumb);
