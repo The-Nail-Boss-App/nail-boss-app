@@ -1210,6 +1210,18 @@ describe('DS-03 Polish Studio repair', () => {
     expect(new Set(samples)).toHaveProperty('size', 5);
   });
 
+  it('keeps the saved color on every nail when a legacy design has no polish metadata', async () => {
+    const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy polish' });
+    saved.nail.effect = { id: 'Solid', version: '1', parameters: { baseColor: '#123456' } };
+    window.localStorage.setItem('anitaset.hero-design.v1:nail-desk-hero', JSON.stringify(saved));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    expect([...container.querySelectorAll('[data-testid="stage-nail"]')].map(nail => nail.dataset.renderColor))
+      .toEqual(Array(10).fill('#123456'));
+  });
+
   it('preserves Ombré across all painted nails when opening Polish', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     await click(container.querySelector('input[name="composition"][value="full"]'));
