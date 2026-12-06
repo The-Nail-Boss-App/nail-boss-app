@@ -1210,6 +1210,22 @@ describe('DS-03 Polish Studio repair', () => {
     expect(new Set(samples)).toHaveProperty('size', 5);
   });
 
+  it('preserves Ombré across all painted nails when opening Polish', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    await click([...container.querySelectorAll('input[name="polish-scope"]')]
+      .find(item => item.parentElement.textContent === 'Full Set'));
+    await click(button('Apply Polish'));
+    await click(container.querySelector('#nail-tool-effects'));
+    const effect = container.querySelector('select[aria-label="Effect"]');
+    await act(async () => {
+      effect.value = 'Gradient';
+      effect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(container.querySelector('#nail-tool-polish'));
+    expect(container.querySelectorAll('[data-design-layer="polish"][data-hero-effect="Gradient"]')).toHaveLength(10);
+  });
+
   it('keeps the other thumb unchanged while previewing and applying scoped polish', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     await click(container.querySelector('input[name="composition"][value="full"]'));
