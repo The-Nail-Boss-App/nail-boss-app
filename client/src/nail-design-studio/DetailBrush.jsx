@@ -1,4 +1,4 @@
-import { embossApplication } from './Embossing';
+import { DEFAULT_EMBOSS_RELIEF, embossApplication } from './Embossing';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
@@ -107,13 +107,19 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
   return tracks.map((track, index) => {
     if (track.emboss) {
       const powder = `url(#${clipId}-emboss-powder)`;
-      return <g key={index} data-embossing-relief="" data-embossing-color={track.color}>
-        <g transform="translate(.5 .9)" filter={`url(#${clipId}-emboss-shadow)`}>
-          <BrushMark stroke={{ ...track, width: track.width * .98, color: '#282027', opacity: .27 }} bounds={bounds} />
+      const relief = track.settings.relief ?? DEFAULT_EMBOSS_RELIEF;
+      const depth = relief / 100;
+      const height = paintWidth(track.width, bounds) * depth;
+      return <g key={index} data-embossing-relief={relief} data-embossing-color={track.color}>
+        <g transform={`translate(${height * .10} ${height * .18})`} filter={`url(#${clipId}-emboss-shadow)`}>
+          <BrushMark stroke={{ ...track, color: '#241725', opacity: .08 + depth * .38 }} bounds={bounds} />
         </g>
         <BrushMark stroke={track} bounds={bounds} />
-        <g transform="translate(-.28 -.45)">
-          <BrushMark stroke={{ ...track, width: track.width * .68, color: '#fff', opacity: .10 }} bounds={bounds} />
+        <BrushMark stroke={{ ...track, color: '#291d29', opacity: depth * .25 }} bounds={bounds} />
+        <g transform={`translate(${-height * .035} ${-height * .065})`}>
+          <BrushMark stroke={{ ...track, width: track.width * .83 }} bounds={bounds} />
+          <BrushMark stroke={{ ...track, width: track.width * .54, color: '#fff', opacity: depth * .20 }} bounds={bounds} />
+          <BrushMark stroke={{ ...track, width: track.width * .24, color: '#fff', opacity: depth * .09 }} bounds={bounds} />
         </g>
         <BrushMark stroke={{ ...track, color: powder }} bounds={bounds} />
       </g>;
@@ -174,7 +180,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -271,7 +277,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === embossApplication) {
-      stroke.settings = { mode: 'freehand' };
+      stroke.settings = { mode: 'freehand', relief: embossRelief };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };

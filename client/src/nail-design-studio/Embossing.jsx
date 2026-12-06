@@ -19,14 +19,17 @@ export const embossPatterns = {
   ] },
 };
 
+export const DEFAULT_EMBOSS_RELIEF = 55;
+
 export const embossApplication = {
   kind: 'anitaset.embossing', version: 1, name: 'Embossing', maxWidth: 16, maxTrackWidth: 16,
-  validSettings: settings => settings.mode === 'freehand' || (
+  validSettings: settings => (settings.relief === undefined ||
+    (Number.isInteger(settings.relief) && settings.relief >= 0 && settings.relief <= 100)) && (settings.mode === 'freehand' || (
     settings.mode === 'preset' && Object.hasOwn(embossPatterns, settings.preset) &&
     settings.aspect >= .25 && settings.aspect <= 30 &&
     Number.isFinite(settings.rotation) && Math.abs(settings.rotation) <= 180 &&
     settings.size > 0 && settings.size <= 1 &&
-    (settings.fitLength === undefined || typeof settings.fitLength === 'boolean')),
+    (settings.fitLength === undefined || typeof settings.fitLength === 'boolean'))),
   tracks: stroke => {
     const { mode, preset, aspect, rotation, size } = stroke.settings;
     if (mode === 'freehand') return [{ ...stroke, emboss: true }];
@@ -65,7 +68,12 @@ export function EmbossColor({ label, value, onChange }) {
     onHexBlur={() => setHex(value)} />;
 }
 
-export function EmbossingControls({ mode, onMode, color, onColor, width, onWidth, onPreset, notice, managing }) {
+export function EmbossRelief({ label = 'Relief', value, onChange }) {
+  return <CreativeSlider label={label} aria-label={label} min={0} max={100} step={1}
+    value={value} valueLabel={`${value}%`} onChange={event => onChange(Number(event.target.value))} />;
+}
+
+export function EmbossingControls({ mode, onMode, color, onColor, width, onWidth, relief, onRelief, onPreset, notice, managing }) {
   return <section className="nail-design-studio__effect-creative" aria-label="Embossing controls">
     <CreativeModeSelector label="Embossing mode" value={mode} onChange={onMode}
       options={[{ value: 'freehand', label: 'Freehand' }, { value: 'preset', label: 'Presets' },
@@ -74,6 +82,7 @@ export function EmbossingControls({ mode, onMode, color, onColor, width, onWidth
       <EmbossColor label="Embossing color" value={color} onChange={onColor} />
       <CreativeSlider label="Embossing thickness" aria-label="Embossing thickness" min={2} max={16} step={1}
         value={width} valueLabel={`${width}%`} onChange={event => onWidth(event.target.valueAsNumber)} />
+      <EmbossRelief value={relief} onChange={onRelief} />
     </>}
     {mode === 'freehand' && <p>{managing ? 'Close Manage Layers to draw.' : 'Draw on the nail to add raised gel.'}</p>}
     {mode === 'select' && <p>Click an embossed design to edit it, or drag it to move it.</p>}
