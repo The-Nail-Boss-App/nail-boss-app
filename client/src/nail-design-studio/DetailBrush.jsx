@@ -1,3 +1,4 @@
+import { FlockFibers, flockApplication } from './FlockBrush';
 import { DEFAULT_EMBOSS_RELIEF, embossApplication } from './Embossing';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
@@ -105,6 +106,17 @@ function EmbossHitArea({ tracks, bounds, preset }) {
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
+    if (track.flock) {
+      const id = `${clipId}-flock-${markId}-${index}`;
+      const { texture, density } = track.settings;
+      const wispy = texture === 'wispy';
+      return <g key={index} data-flock-texture={texture} data-flock-color={track.color}>
+        <defs><FlockFibers id={id} bounds={bounds} color={track.color} settings={track.settings} /></defs>
+        <BrushMark stroke={{ ...track, width: track.width * (wispy ? .52 : .93),
+          opacity: wispy ? .12 + density / 340 : .45 + density / 200 }} bounds={bounds} />
+        <BrushMark stroke={{ ...track, color: `url(#${id})` }} bounds={bounds} />
+      </g>;
+    }
     if (track.emboss) {
       const powder = `url(#${clipId}-emboss-powder)`;
       const relief = track.settings.relief ?? DEFAULT_EMBOSS_RELIEF;
@@ -180,7 +192,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, flockSettings, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -278,6 +290,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     }
     if (mode === 'Pen' && profile === embossApplication) {
       stroke.settings = { mode: 'freehand', relief: embossRelief };
+      stroke.target = target;
+    }
+    if (mode === 'Pen' && profile === flockApplication) {
+      const { texture, length, density } = flockSettings;
+      stroke.settings = { texture, length, density };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === detailApplication) stroke.settings = { bristleTexture: true };
@@ -418,7 +435,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = {
         ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
       };
-      const draggable = selecting && onMoveArtwork && record.stroke?.kind === embossApplication.kind;
+      const draggable = selecting && onMoveArtwork && [embossApplication.kind, flockApplication.kind].includes(record.stroke?.kind);
       const preset = record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset';
       const anchor = preset ? record.stroke.points[0] : { x: .5, y: .5 };
       const cx = bounds.x + bounds.width * anchor.x;
@@ -449,7 +466,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}</g>
     <g clipPath={`url(#${clipId})`}>
-    <g clipPath={(foiling || embossing) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
+    <g clipPath={(foiling || embossing || (enabled && profile === flockApplication)) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
