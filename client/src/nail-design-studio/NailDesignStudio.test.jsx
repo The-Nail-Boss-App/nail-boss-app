@@ -1211,8 +1211,8 @@ describe('DS-03 Polish Studio repair', () => {
   });
 
   it('keeps the saved color on every nail when a legacy design has no polish metadata', async () => {
-    const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy polish' });
-    saved.nail.effect = { id: 'Solid', version: '1', parameters: { baseColor: '#123456' } };
+    const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy polish', shapeId: 'Almond', maskId: 'almond-mask' });
+    saved.nail.effect = heroEffectForPolish(normalizePolishForFinish({ colorHex: '#123456' }, 'Cream'));
     window.localStorage.setItem('anitaset.hero-design.v1:nail-desk-hero', JSON.stringify(saved));
     await act(async () => root.unmount());
     root = createRoot(container);
