@@ -85,6 +85,24 @@ function BrushMark({ stroke, bounds }) {
   </>;
 }
 
+function EmbossHitArea({ tracks, bounds, preset }) {
+  const padding = Math.max(8, bounds.width * .07);
+  if (!preset) {
+    return tracks.map((track, index) => <g key={index} pointerEvents="all" data-emboss-hit="">
+      <BrushMark stroke={{ ...track, color: 'transparent', width: track.width + 200 * padding / bounds.width }}
+        bounds={bounds} />
+    </g>);
+  }
+  const points = tracks.flatMap(track => track.points);
+  const xs = points.map(point => bounds.x + point.x * bounds.width);
+  const ys = points.map(point => bounds.y + point.y * bounds.height);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return <rect data-emboss-hit="" fill="transparent" pointerEvents="all"
+    x={left - padding} y={top - padding} width={Math.max(...xs) - left + padding * 2}
+    height={Math.max(...ys) - top + padding * 2} />;
+}
+
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
     if (track.emboss) {
@@ -395,8 +413,8 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
       };
       const draggable = selecting && onMoveArtwork && record.stroke?.kind === embossApplication.kind;
-      const anchor = record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset'
-        ? record.stroke.points[0] : { x: .5, y: .5 };
+      const preset = record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset';
+      const anchor = preset ? record.stroke.points[0] : { x: .5, y: .5 };
       const cx = bounds.x + bounds.width * anchor.x;
       const cy = bounds.y + bounds.height * anchor.y;
       const transform = x || y || scaleX !== 1 || scaleY !== 1
@@ -416,6 +434,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}
         onClick={selecting ? event => { event.stopPropagation(); onSelectArtwork(record.id); } : undefined}>
+        {draggable && <EmbossHitArea tracks={record.tracks} bounds={bounds} preset={preset} />}
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
         </g></g>
       </g>;

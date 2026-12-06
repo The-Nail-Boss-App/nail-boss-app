@@ -1632,7 +1632,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <CreativeSlider label="Blend direction" valueLabel={`${heroDocument.nail.effect.parameters.direction}°`} aria-label="Direction" min="0" max="360" value={heroDocument.nail.effect.parameters.direction} onChange={(event) => changeFinishParameter('direction', Number(event.target.value))} />
             </section>}
             </>}
-            {embossActive && <EmbossingControls mode={embossMode} onMode={setEmbossMode}
+            {embossActive && <EmbossingControls mode={embossMode} onMode={mode => {
+              setEmbossMode(mode);
+              if (mode === 'freehand') setManagingLayers(false);
+            }}
               color={embossColor} onColor={setEmbossColor} width={embossWidth} onWidth={setEmbossWidth}
               onPreset={addEmbossPreset} managing={managingLayers} notice={embossNotice || brush.notice} />}
             {embossActive && !managingLayers && selectedArtwork?.payload.kind === embossApplication.kind &&
