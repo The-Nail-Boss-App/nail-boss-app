@@ -422,8 +422,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [applicationScope, setApplicationScope] = useState('current');
   const [selectedNails, setSelectedNails] = useState([]);
   const [nailPolishes, setNailPolishes] = useState(() => Array.from({ length: 10 }, (_, i) => metadata.polishFormulations?.[i] ?? null));
-  const [defaultNailPolish] = useState(() => normalizePolishForFinish(
-    metadata.defaultNailPolish ?? initialPolish ?? {}, metadata.defaultNailPolish?.finish ?? initialPolish?.finish ?? 'Cream'));
+  const [defaultNailPolish] = useState(() => {
+    const persisted = metadata.defaultNailPolish ?? initialPolish;
+    if (persisted) return normalizePolishForFinish(persisted, persisted.finish);
+    const effect = draft.document?.nail.effect;
+    if (!effect) return normalizePolishForFinish({}, 'Cream');
+    return normalizePolishForFinish({
+      ...effect.parameters, colorHex: effect.parameters[baseColorKey(effect.id)],
+    }, interfaceFinish(effect.id));
+  });
   const [polishPreviews, setPolishPreviews] = useState(() => metadata.polishPreviews ?? {});
   const [polishPast, setPolishPast] = useState([]);
   const [polishFuture, setPolishFuture] = useState([]);
