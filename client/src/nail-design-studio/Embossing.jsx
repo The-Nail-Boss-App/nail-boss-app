@@ -68,13 +68,17 @@ export function EmbossColor({ label, value, onChange }) {
 export function EmbossingControls({ mode, onMode, color, onColor, width, onWidth, onPreset, notice, managing }) {
   return <section className="nail-design-studio__effect-creative" aria-label="Embossing controls">
     <CreativeModeSelector label="Embossing mode" value={mode} onChange={onMode}
-      options={[{ value: 'freehand', label: 'Freehand' }, { value: 'preset', label: 'Presets' }]} />
-    <EmbossColor label="Embossing color" value={color} onChange={onColor} />
-    <CreativeSlider label="Embossing thickness" aria-label="Embossing thickness" min={2} max={16} step={1}
-      value={width} valueLabel={`${width}%`} onChange={event => onWidth(event.target.valueAsNumber)} />
-    {mode === 'freehand' ? <p>{managing ? 'Close Manage Layers to draw.' : 'Draw on the nail to add raised gel.'}</p> :
-      <div className="studio-foil-inspector">{Object.entries(embossPatterns).map(([id, pattern]) =>
-        <button key={id} type="button" onClick={() => onPreset(id)}>{pattern.name}</button>)}</div>}
+      options={[{ value: 'freehand', label: 'Freehand' }, { value: 'preset', label: 'Presets' },
+        { value: 'select', label: 'Select & Move' }]} />
+    {mode !== 'select' && <>
+      <EmbossColor label="Embossing color" value={color} onChange={onColor} />
+      <CreativeSlider label="Embossing thickness" aria-label="Embossing thickness" min={2} max={16} step={1}
+        value={width} valueLabel={`${width}%`} onChange={event => onWidth(event.target.valueAsNumber)} />
+    </>}
+    {mode === 'freehand' && <p>{managing ? 'Close Manage Layers to draw.' : 'Draw on the nail to add raised gel.'}</p>}
+    {mode === 'select' && <p>Click an embossed design to edit it, or drag it to move it.</p>}
+    {mode === 'preset' && <div className="studio-foil-inspector">{Object.entries(embossPatterns).map(([id, pattern]) =>
+      <button key={id} type="button" onClick={() => onPreset(id)}>{pattern.name}</button>)}</div>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }

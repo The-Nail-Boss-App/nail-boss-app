@@ -439,10 +439,16 @@ describe('DS-03 Polish Studio repair', () => {
       expect(container.querySelectorAll('[data-embossing-relief]')).toHaveLength(1);
       await click(button('Presets'));
       await click(button('Cable-knit braid'));
-      await click(button('Edit Selected Embossing'));
-      await click(button('Fit to Nail'));
       const preset = () => [...container.querySelectorAll('[data-artwork-layer]')]
         .find(layer => layer.querySelectorAll('[data-embossing-relief]').length > 1);
+      await click(button('Select & Move'));
+      const freehandTarget = container.querySelector('g[data-emboss-hit]');
+      await click(freehandTarget);
+      expect(button('Fit to Nail')).toBeUndefined();
+      const presetTarget = preset().querySelector('rect[data-emboss-hit]');
+      expect(presetTarget.getAttribute('pointer-events')).toBe('all');
+      await click(presetTarget);
+      await click(button('Fit to Nail'));
       const ridge = preset().querySelector('[data-embossing-relief] polyline');
       const heights = ridge.getAttribute('points').split(' ').map(point => Number(point.split(',')[1]));
       expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(200);
@@ -452,11 +458,12 @@ describe('DS-03 Polish Studio repair', () => {
       for (const [eventType, y] of [['pointerdown', 120], ['pointermove', 130], ['pointerup', 140]]) {
         const event = new MouseEvent(eventType, { bubbles: true, clientX: 112, clientY: y });
         Object.defineProperty(event, 'pointerId', { value: 1 });
-        await act(async () => hitGroup.dispatchEvent(event));
+        await act(async () => (eventType === 'pointerdown' ? presetTarget : hitGroup).dispatchEvent(event));
       }
       expect(Number(preset().getAttribute('transform').match(/translate\(0 ([^)]+)\)/)[1])).toBeCloseTo(20);
       await click(button('Manage Layers'));
       await select('Artwork application target', 'french-tip');
+      await click(button('Presets'));
       await click(button('Knit diamonds'));
       const presetMarks = () => container.querySelectorAll('[clip-path="url(#hero-artwork-tip-0)"] [data-embossing-relief]');
       expect(presetMarks()).toHaveLength(2);
