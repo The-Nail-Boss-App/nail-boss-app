@@ -37,41 +37,56 @@ export function FlockControls({ value, onChange, editing = false }) {
   </div>;
 }
 
+// Keep highlights and shadows in the selected color family, even for white flock.
+export function flockShade(color, lightness) {
+  const channel = offset => {
+    const value = Number.parseInt(color.slice(offset, offset + 2), 16);
+    return Math.round(value + ((lightness < 0 ? 0 : 255) - value) * Math.abs(lightness));
+  };
+  return `rgb(${channel(1)}, ${channel(3)}, ${channel(5)})`;
+}
+
+const TILE = 16;
+
 // A repeatable fiber field keeps the same appearance in preview, saved art, and undo.
 export function FlockFibers({ id, bounds, color, settings }) {
   const wispy = settings.texture === 'wispy';
   const unit = bounds.width / 100;
-  const count = Math.round((wispy ? 30 : 68) * (.25 + .75 * settings.density / 100));
-  const length = (wispy ? 3.1 : .8) * (.45 + settings.length / 90);
-  const paths = ['', '', ''];
+  const count = Math.round((wispy ? 146 : 265) * (.2 + .8 * settings.density / 100));
+  const length = (wispy ? 4.8 : .83) * (.45 + settings.length / 90);
+  const paths = ['', '', '', ''];
   let seed = 83171;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
   for (let index = 0; index < count; index++) {
-    const x = random() * 9;
-    const y = random() * 9;
-    const angle = wispy ? -1 + random() * 2.6 : random() * Math.PI * 2;
-    const reach = length * (.38 + random() * .84);
+    const x = random() * TILE;
+    const y = random() * TILE;
+    const angle = wispy ? -.85 + random() * 1.95 + .37 * Math.sin(y / 2) : random() * Math.PI * 2;
+    const reach = length * (.28 + random() * .96);
     const dx = Math.cos(angle) * reach;
     const dy = Math.sin(angle) * reach;
-    // Repeat across tile boundaries so individual strands remain continuous.
-    for (const offsetX of [-9, 0, 9]) {
-      for (const offsetY of [-9, 0, 9]) {
-        const sx = x + offsetX;
-        const sy = y + offsetY;
-        paths[index % 3] += `M${sx.toFixed(2)},${sy.toFixed(2)}q${(dx * .58 - dy * .16).toFixed(2)},${(dy * .58 + dx * .16).toFixed(2)} ${dx.toFixed(2)},${dy.toFixed(2)}`;
+    const cx = dx * .44 - dy * .22;
+    const cy = dy * .44 + dx * .22;
+    // Wrap strands that cross a tile boundary without duplicating interior paths.
+    const offsets = (start, end, control) => [
+      0,
+      ...(start + Math.min(0, end, control) < 0 ? [TILE] : []),
+      ...(start + Math.max(0, end, control) > TILE ? [-TILE] : []),
+    ];
+    for (const offsetX of offsets(x, dx, cx)) {
+      for (const offsetY of offsets(y, dy, cy)) {
+        paths[index % 4] += `M${(x + offsetX).toFixed(2)},${(y + offsetY).toFixed(2)}q${cx.toFixed(2)},${cy.toFixed(2)} ${dx.toFixed(2)},${dy.toFixed(2)}`;
       }
     }
   }
-  return <pattern id={id} width={9 * unit} height={9 * unit} patternUnits="userSpaceOnUse">
+  return <pattern id={id} width={TILE * unit} height={TILE * unit} patternUnits="userSpaceOnUse">
     <g transform={`scale(${unit})`} fill="none" strokeLinecap="round">
-      <path d={paths[0]} stroke={color} strokeWidth={wispy ? .25 : .46} />
-      <path d={paths[1]} stroke={color} strokeWidth={wispy ? .19 : .38} />
-      <path d={paths[2]} stroke={color} strokeWidth={wispy ? .12 : .27} />
-      <path d={paths[1]} stroke="#200f21" strokeWidth={wispy ? .12 : .22} opacity=".3" />
-      <path d={paths[2]} stroke="#fff" strokeWidth={wispy ? .08 : .16} opacity=".43" />
+      <path d={paths[0]} stroke={flockShade(color, -.34)} strokeWidth={wispy ? .34 : .38} opacity=".62" />
+      <path d={paths[1]} stroke={flockShade(color, -.15)} strokeWidth={wispy ? .29 : .33} opacity=".8" />
+      <path d={paths[2]} stroke={color} strokeWidth={wispy ? .36 : .32} />
+      <path d={paths[3]} stroke={flockShade(color, .39)} strokeWidth={wispy ? .22 : .23} opacity=".86" />
     </g>
   </pattern>;
 }
