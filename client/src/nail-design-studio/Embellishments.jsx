@@ -1,14 +1,17 @@
 import { useId } from 'react';
+import { charmCatalog, CharmArtwork } from './CharmCatalog';
 import { isArtworkColor, tintReflection } from './artworkColor';
 
 export const embellishments = [
   { id: 'rhinestone-clear-round', name: 'Clear Round Rhinestone', tool: 'gems', size: .23, colors: { center: '#DCEAFF', facets: '#EDF8FF' } },
   { id: 'gem-emerald-cut', name: 'Emerald-Cut Gem', tool: 'gems', size: .35, colors: { center: '#16AA80', facets: '#7FFFD2' } },
-  { id: 'charm-gold-crescent', name: 'Gold Crescent Charm', tool: 'charm-studio', size: .36 },
+  { id: 'charm-gold-crescent', name: 'Gold Crescent Charm', tool: 'charm-studio', collection: 'Celestial Metalwork', size: .36 },
+  ...charmCatalog,
 ];
 
 export function EmbellishmentArtwork({ asset, colors }) {
   const finish = useId();
+  if (asset.image || asset.zodiac) return <CharmArtwork asset={asset} metal={colors?.center} />;
   const center = isArtworkColor(colors?.center) ? colors.center : null;
   const facets = isArtworkColor(colors?.facets) ? colors.facets : null;
   const core = (color, amount) => tintReflection(color, center, amount);

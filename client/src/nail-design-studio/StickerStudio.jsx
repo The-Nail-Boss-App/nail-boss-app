@@ -7,6 +7,7 @@ import { loveNotes, LoveNotesArtwork, DecalPreview } from './LoveNotes';
 import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
 import { artistHearts, ArtistHeartArtwork } from './ArtistHearts';
 import { embellishments, EmbellishmentArtwork } from './Embellishments';
+import { charmCollections, charmMetals } from './CharmCatalog';
 import { CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
@@ -117,6 +118,7 @@ export function stickerArtwork(layers) {
 
 export function StickerControls({ tool = 'sticker-studio', layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove, onSaveFoil }) {
   const isEmbellishment = tool !== 'sticker-studio';
+  const isCharm = tool === 'charm-studio';
   const item = isEmbellishment ? 'piece' : 'sticker';
   const itemLabel = isEmbellishment ? 'Piece' : 'Sticker';
   const panelName = tool === 'gems' ? 'Gems & Rhinestones' : tool === 'charm-studio' ? 'Charm Studio' : 'Sticker Studio';
@@ -124,6 +126,8 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const gem = stickerCatalog.get(selected?.payload.assetId);
   const [category, setCategory] = useState('hearts');
   const [search, setSearch] = useState('');
+  const [charmCollection, setCharmCollection] = useState('');
+  const [charmSearch, setCharmSearch] = useState('');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
   const categoryDecals = category === 'hearts' ? artistHearts : category === 'florals' ? artistFlorals : allDecals;
   const decals = (terms.length ? allDecals : categoryDecals).filter(asset => {
@@ -131,7 +135,15 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       asset.id.startsWith('florals-') ? 'florals flower petals' : asset.id.startsWith('hearts-') ? 'hearts romance love' : undefined].filter(Boolean).join(' ').toLowerCase().replace(/['’]/g, '');
     return terms.every(term => searchable.includes(term));
   });
-  const results = isEmbellishment ? embellishments.filter(asset => asset.tool === tool) : decals;
+  const charmTerms = charmSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const results = isEmbellishment ? embellishments.filter(asset => {
+    if (asset.tool !== tool) return false;
+    if (!isCharm) return true;
+    const keywords = [asset.name, asset.collection, asset.zodiac && 'astrology zodiac sign horoscope']
+      .filter(Boolean).join(' ').toLowerCase();
+    return (!charmCollection || asset.collection === charmCollection) &&
+      charmTerms.every(term => keywords.includes(term));
+  }) : decals;
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
@@ -244,6 +256,23 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       {uploadError && <p className="studio-sticker-error" role="alert">{uploadError}</p>}
       {!results.length && <p role="status">No decals match your search.</p>}
     </>}
+    {isCharm && <>
+      <label className="studio-sticker-selection">Collection
+        <select value={charmCollection} onChange={event => setCharmCollection(event.target.value)}>
+          <option value="">All collections</option>
+          {charmCollections.map(([name]) => <option key={name}>{name}</option>)}
+        </select>
+      </label>
+      <input className="studio-library-search" type="search" aria-label="Search charms"
+        value={charmSearch} onChange={event => setCharmSearch(event.target.value)} placeholder="Search charms" />
+      {!results.length && <p role="status">No charms match your search.</p>}
+      {gem?.zodiac && <label className="studio-sticker-selection">Metal Finish
+        <select value={selected.payload.gemColors?.center ?? charmMetals.Gold}
+          onChange={event => onEdit(selected.id, { gemColor: { region: 'center', value: event.target.value } })}>
+          {Object.entries(charmMetals).map(([name, color]) => <option key={name} value={color}>{name}</option>)}
+        </select>
+      </label>}
+    </>}
     {tool === 'gems' && !layers.length && <p className="studio-gem-prompt">Add a gem or rhinestone to choose its colors.</p>}
     {tool === 'gems' && selectPlacedPiece}
     {gem?.colors && <fieldset className="studio-gem-colors" aria-label="Gem Colors">
@@ -263,6 +292,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
           !asset.defaultColor ? <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview> :
           <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>}
         <span>{asset.name}</span>
+        {isCharm && <small className="studio-decal-credit">{asset.collection}</small>}
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
     </div>
@@ -397,9 +427,11 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
     {asset?.tool ? <>
-      <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
-        fill="#160e20" opacity=".27" pointerEvents="none" />
-      <g transform={artworkTransform}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
+      {!asset.image && !asset.zodiac && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
+        fill="#160e20" opacity=".27" pointerEvents="none" />}
+      <g transform={artworkTransform} filter={asset.image || asset.zodiac
+        ? `drop-shadow(${scale * 1.5}px ${scale * 3}px ${scale * 2}px #150e1bb0)`
+        : undefined}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
     </> : <>
       <defs><g id={artworkId} transform={artworkTransform}>
         {asset ? <CatalogArtwork asset={asset} /> :
