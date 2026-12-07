@@ -1,3 +1,23 @@
+import { marbleRibbonOutline } from './marbleBrushGeometry';
+
+function ribbonSections(track, bounds, { rows, top, height }) {
+  const vertices = marbleRibbonOutline(track, bounds);
+  return Array.from({ length: rows }, (_, row) => {
+    const y = top + (row + .5) * height / rows;
+    const crossings = [];
+    vertices.forEach((point, index) => {
+      const next = vertices[(index + 1) % vertices.length];
+      if ((point.y > y) !== (next.y > y)) crossings.push(point.x + (next.x - point.x) * (y - point.y) / (next.y - point.y));
+    });
+    crossings.sort((a, b) => a - b);
+    const intervals = [];
+    for (let index = 0; index + 1 < crossings.length; index += 2) {
+      intervals.push([crossings[index], crossings[index + 1]]);
+    }
+    return intervals;
+  });
+}
+
 // A round-ended segment is the union of its oriented rectangle and two disks.
 // Intersect each swept segment with a horizontal line in actual Hero SVG units.
 function sections({ points, width }, bounds, scan) {
@@ -109,11 +129,11 @@ export function eraseTargets(records, eraser, bounds, inside) {
     // cannot touch this sweep. Keep the established Detail path unchanged.
     if (stroke.opacity !== undefined) masks = masks.filter(overlapsSweep);
     const rows = Math.max(8,Math.ceil(resolution*height/bounds.height));
-    if (!masks.length && stroke.points.length*eraser.points.length <= 4096 &&
+    if (!stroke.widths && !masks.length && stroke.points.length*eraser.points.length <= 4096 &&
         contactWitness(stroke,eraser,bounds,inside)) return true;
     const scan = { top, height, rows };
     const sweep = sections(eraser,bounds,scan);
-    const inkSections = sections(stroke,bounds,scan);
+    const inkSections = stroke.widths ? ribbonSections(stroke, bounds, scan) : sections(stroke, bounds, scan);
     const cache = new Map();
     const section = mask => {
       if (!cache.has(mask)) cache.set(mask,sections(mask,bounds,scan));

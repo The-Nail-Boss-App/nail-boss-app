@@ -629,6 +629,51 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('paints five localized Marble Brush streaks and restores the metallic vein and palette', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const control = name => container.querySelector(`[aria-label="${name}"]`);
+    const marks = () => [...container.querySelectorAll('[data-marble-brush-streak]')];
+    try {
+      await click(container.querySelector('#nail-tool-effects'));
+      await act(async () => {
+        const effect = control('Effect');
+        effect.value = 'MarbleBrush';
+        effect.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await type(control('Streak 3 HEX'), '#1645AA');
+      await type(control('Metallic Vein HEX'), '#B89556');
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      for (const [kind, x, y] of [['pointerdown', 90, 200], ['pointermove', 106, 220], ['pointerup', 91, 246]]) {
+        const event = new MouseEvent(kind, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      }
+      expect(marks()).toHaveLength(5);
+      expect(marks()[2].dataset.marbleBrushColor).toBe('#1645AA');
+      expect(marks()[4].dataset.marbleBrushStreak).toBe('metallic');
+      expect(marks()[4].dataset.marbleBrushColor).toBe('#B89556');
+      const outlines = marks().map(mark => mark.querySelector('polygon').getAttribute('points'));
+      expect(new Set(outlines).size).toBe(5);
+      await click(control('Undo'));
+      expect(marks()).toHaveLength(0);
+      await click(control('Redo'));
+      await click(control('Save Design'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(marks().map(mark => mark.querySelector('polygon').getAttribute('points'))).toEqual(outlines);
+      expect(marks()[4].dataset.marbleBrushColor).toBe('#B89556');
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('moves French Tip above and below foil and saves the rendered layer order', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     const tip = () => container.querySelector('[data-design-layer="french-tip"]');
@@ -2121,7 +2166,7 @@ describe('adaptive Nail Desk', () => {
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush']);
+    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Marble Brush', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
