@@ -574,6 +574,59 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('applies Blooming Gel as nail artwork and preserves its color and spread on reopen', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const control = name => container.querySelector(`[aria-label="${name}"]`);
+    const marks = () => container.querySelectorAll('[data-blooming-gel]');
+    try {
+      await click(container.querySelector('#nail-tool-effects'));
+      await act(async () => {
+        control('Effect').value = 'BloomingGel';
+        control('Effect').dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await type(control('Bloom Color HEX'), '#C52768');
+      await type(control('Bloom Spread'), '82');
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      const paint = async positions => {
+        for (const [kind, x, y] of positions) {
+          const event = new MouseEvent(kind, { bubbles: true, clientX: x, clientY: y });
+          Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+          await act(async () => hit.dispatchEvent(event));
+        }
+      };
+      await paint([['pointerdown', 100, 225], ['pointerup', 100, 225]]);
+      await paint([['pointerdown', 107, 228], ['pointermove', 120, 241], ['pointerup', 125, 250]]);
+      expect(marks()).toHaveLength(2);
+      expect(marks()[0].querySelector('circle')).not.toBeNull();
+      expect(marks()[1].querySelector('polyline')).not.toBeNull();
+      expect(marks()[1].dataset.bloomSpread).toBe('82');
+      await click(control('Undo'));
+      expect(marks()).toHaveLength(1);
+      await click(control('Redo'));
+      expect(control('Blooming presets').querySelectorAll('button')).toHaveLength(6);
+      await click(control('Apply Tropical Hibiscus'));
+      expect(marks()).toHaveLength(3);
+      expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
+      expect(marks()[2].dataset.bloomColor).toBe('#C52768');
+      await click(control('Save Design'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(marks()).toHaveLength(3);
+      expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
+      expect(marks()[0].dataset.bloomColor).toBe('#C52768');
+      expect(marks()[1].dataset.bloomSpread).toBe('82');
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('paints a tip-only Flock layer with visible fiber controls and restores edits', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
@@ -2267,7 +2320,7 @@ describe('adaptive Nail Desk', () => {
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Marble Brush', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush']);
+    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Marble Brush', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush', 'Blooming Gel']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
