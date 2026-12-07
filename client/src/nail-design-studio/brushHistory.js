@@ -181,7 +181,10 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
       if (layers.filter(item => item.type === 'brush' && item.payload?.kind === layer.payload.kind && item.payload.nailId === nailId).length >= MAX_STROKES_PER_NAIL)
         return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
       return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
-        future: { ...state.future, [nailId]: [] }, notice: '' };
+        future: { ...state.future, [nailId]: [] },
+        placementFuture: state.placementFuture[nailId]?.some(edit => edit.nailCopy)
+          ? { ...state.placementFuture, [nailId]: [] } : state.placementFuture,
+        notice: '' };
     }
     case 'undo':
       if (!past.length) return state;

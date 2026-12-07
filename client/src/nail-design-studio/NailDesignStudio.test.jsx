@@ -172,6 +172,10 @@ describe('DS-03 Polish Studio repair', () => {
         active.dispatchEvent(new Event('change', { bubbles: true }));
       });
       expect(colors()).toEqual(original);
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(stroke()).toBeNull();
+      await click(container.querySelector('[aria-label="Redo"]'));
+      expect(colors()).toEqual(original);
     } finally {
       window.DOMPoint = previousPoint;
     }
