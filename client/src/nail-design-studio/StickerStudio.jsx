@@ -1,3 +1,4 @@
+import { gelAsset, GelSurface, validGel } from './MoldingGel';
 import { createPortal } from 'react-dom';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { floralFoilId, SheetArtwork } from './TransferFoil';
@@ -13,7 +14,7 @@ import { CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const allDecals = [...artistHearts, ...loveNotes, ...artistFlorals, ...stickers];
-const stickerCatalog = new Map([...allDecals, ...embellishments].map(asset => [asset.id, asset]));
+const stickerCatalog = new Map([...allDecals, ...embellishments, gelAsset].map(asset => [asset.id, asset]));
 export const stickerTool = layer => stickerCatalog.get(layer.payload.assetId)?.tool ?? 'sticker-studio';
 const kind = 'anitaset.sticker';
 const uploadedAssetId = 'uploaded-image';
@@ -102,6 +103,7 @@ export function duplicateSticker(layer, id) {
 }
 
 function validStickerAsset(payload) {
+  if (payload.assetId === gelAsset.id) return validGel(payload.gel);
   return payload.assetId === uploadedAssetId ? isStickerImage(payload.src) : stickerCatalog.has(payload.assetId);
 }
 
@@ -391,7 +393,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
   const flipX = layer.payload.flipHorizontal === true ? -1 : 1;
   const flipY = layer.payload.flipVertical === true ? -1 : 1;
   const centerY = bounds.y + y * bounds.height;
-  const anchor = asset?.tool
+  const anchor = asset?.tool && asset.id !== gelAsset.id
     ? `translate(${bounds.x + crownX(x) * bounds.width} ${centerY + crownY(x) * bounds.width})`
     : `translate(${centerX} ${centerY})`;
   const artworkTransform = `${anchor} rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
@@ -448,7 +450,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     } : undefined}
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
-    {asset?.tool ? <>
+    {asset?.id === gelAsset.id ? <g transform={artworkTransform}><GelSurface gel={layer.payload.gel}/></g> : asset?.tool ? <>
       {!asset.image && !asset.zodiac && asset.tool !== 'gems' && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
         fill="#160e20" opacity=".27" pointerEvents="none" />}
       <g transform={artworkTransform} filter={asset.image || asset.zodiac || asset.tool === 'gems' && !asset.stones
