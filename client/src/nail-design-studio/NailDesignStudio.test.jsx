@@ -156,7 +156,10 @@ describe('DS-03 Polish Studio repair', () => {
     await type(search, 'zodiac scorpio');
     expect(tiles()).toHaveLength(1);
     await add('Scorpio');
-    const metal = [...panel.querySelectorAll('select')].find(select => select.value === '#d6a14c');
+    const properties = container.querySelector('#design-properties-panel');
+    const metal = [...properties.querySelectorAll('select')].find(select => select.value === '#d6a14c');
+    expect(panel.querySelector('[aria-label="Piece size"]')).toBeNull();
+    expect(properties.querySelector('[aria-label="Piece size"]')).not.toBeNull();
     await change(metal, '#bbc5d2');
 
     const placed = () => [...container.querySelectorAll('[data-sticker-id]')];
@@ -169,6 +172,22 @@ describe('DS-03 Polish Studio repair', () => {
     expect(placed()).toHaveLength(2);
     expect(placed()[0].querySelector('image').getAttribute('href')).toBe('/charms/axolotl.webp');
     expect(placed()[1].querySelector('stop[offset=".47"]').getAttribute('stop-color')).toBe('#bbc5d2');
+  });
+
+  it('deletes selected artwork using either key, preserves text editing and supports undo', async () => {
+    await click(container.querySelector('#nail-tool-charm-studio'));
+    await click(container.querySelector('[aria-label="Add Gold Crescent Charm"]'));
+    const pieces = () => container.querySelectorAll('[data-sticker-id]');
+    const search = container.querySelector('[aria-label="Search charms"]');
+    await keyDown(search, 'Backspace');
+    expect(pieces()).toHaveLength(1);
+    await keyDown(document.body, 'Delete');
+    expect(pieces()).toHaveLength(0);
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(pieces()).toHaveLength(1);
+    await click(pieces()[0]);
+    await keyDown(document.activeElement, 'Backspace');
+    expect(pieces()).toHaveLength(0);
   });
 
   it('places and edits raised embellishments with independent flips and per-nail history', async () => {

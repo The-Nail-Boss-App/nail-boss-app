@@ -1,11 +1,12 @@
+import { createPortal } from 'react-dom';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { floralFoilId, SheetArtwork } from './TransferFoil';
 import { artworkImageFormats, isStickerImage, loadArtworkImage } from './artworkImage';
-import { useRef, useState } from 'react';
-import { STARTER_ASSETS, renderAssetShapes } from '../design-studio/assets';
-import { loveNotes, LoveNotesArtwork, DecalPreview } from './LoveNotes';
-import { artistFlorals, ArtistFloralArtwork } from './ArtistFlorals';
-import { artistHearts, ArtistHeartArtwork } from './ArtistHearts';
+import { useEffect, useRef, useState } from 'react';
+import { STARTER_ASSETS } from '../design-studio/assets';
+import { loveNotes, DecalPreview } from './LoveNotes';
+import { artistFlorals } from './ArtistFlorals';
+import { artistHearts } from './ArtistHearts';
 import { embellishments, EmbellishmentArtwork } from './Embellishments';
 import { charmCollections, charmMetals } from './CharmCatalog';
 import { CreativeSlider } from './StudioPrimitives';
@@ -116,9 +117,15 @@ export function stickerArtwork(layers) {
   return byNail;
 }
 
-export function StickerControls({ tool = 'sticker-studio', layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove, onSaveFoil }) {
+export function StickerControls({ tool = 'sticker-studio', layers, selected, onAdd, onSelect, onChange, onEdit, onDuplicate, onReorder, onRemove, onSaveFoil, charmProperties }) {
   const isEmbellishment = tool !== 'sticker-studio';
   const isCharm = tool === 'charm-studio';
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (isCharm && selectedId && charmProperties) {
+      charmProperties.closest('aside')?.scrollTo?.({ top: 0 });
+    }
+  }, [charmProperties, isCharm, selectedId]);
   const item = isEmbellishment ? 'piece' : 'sticker';
   const itemLabel = isEmbellishment ? 'Piece' : 'Sticker';
   const panelName = tool === 'gems' ? 'Gems & Rhinestones' : tool === 'charm-studio' ? 'Charm Studio' : 'Sticker Studio';
@@ -192,6 +199,34 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       </select>
     </label>
   );
+  const adjustment = <>
+    {gem?.zodiac && <label className="studio-sticker-selection">Metal Finish
+      <select value={selected.payload.gemColors?.center ?? charmMetals.Gold}
+        onChange={event => onEdit(selected.id, { gemColor: { region: 'center', value: event.target.value } })}>
+        {Object.entries(charmMetals).map(([name, color]) => <option key={name} value={color}>{name}</option>)}
+      </select>
+    </label>}
+    {tool !== 'gems' && selectPlacedPiece}
+    {selected && <section className="studio-sticker-adjust" aria-label={`Adjust ${item}`}>
+      <div className="studio-sticker-position">
+        <CreativeSlider label="Horizontal" aria-label={`${itemLabel} horizontal position`} min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
+        <CreativeSlider label="Vertical" aria-label={`${itemLabel} vertical position`} min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
+      </div>
+      <div className="studio-sticker-position">
+        <CreativeSlider label="Size" aria-label={`${itemLabel} size`} min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
+        <CreativeSlider label="Rotation" aria-label={`${itemLabel} rotation`} min={-180} max={180} step={1} value={selected.transform.rotation} onChange={event => onChange(selected.id, { rotation: event.target.valueAsNumber })} />
+      </div>
+      <CreativeSlider label="Opacity" aria-label={`${itemLabel} opacity`} min={0} max={100} step={1} value={Math.round(selected.opacity * 100)} onChange={event => onEdit(selected.id, { opacity: event.target.valueAsNumber / 100 })} />
+      <div className="studio-sticker-browse" role="group" aria-label={isEmbellishment ? 'Embellishment actions' : 'Decal actions'}>
+        <button type="button" aria-pressed={selected.payload.flipHorizontal === true} onClick={() => onEdit(selected.id, { flip: 'flipHorizontal' })}>Flip Horizontal</button>
+        <button type="button" aria-pressed={selected.payload.flipVertical === true} onClick={() => onEdit(selected.id, { flip: 'flipVertical' })}>Flip Vertical</button>
+        <button type="button" onClick={() => onDuplicate(selected)}>Duplicate</button>
+        <button type="button" disabled={selectedIndex === layers.length - 1} onClick={() => onReorder(selected.id, layers[selectedIndex + 1].id)}>Bring Forward</button>
+        <button type="button" disabled={selectedIndex === 0} onClick={() => onReorder(selected.id, layers[selectedIndex - 1].id)}>Send Backward</button>
+      </div>
+      <button className="studio-sticker-remove" type="button" onClick={() => onRemove(selected.id)}>Remove {item}</button>
+    </section>}
+  </>;
   return <section className="studio-stickers" aria-label={panelName}>
     {!isEmbellishment && <>
       <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
@@ -266,12 +301,6 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       <input className="studio-library-search" type="search" aria-label="Search charms"
         value={charmSearch} onChange={event => setCharmSearch(event.target.value)} placeholder="Search charms" />
       {!results.length && <p role="status">No charms match your search.</p>}
-      {gem?.zodiac && <label className="studio-sticker-selection">Metal Finish
-        <select value={selected.payload.gemColors?.center ?? charmMetals.Gold}
-          onChange={event => onEdit(selected.id, { gemColor: { region: 'center', value: event.target.value } })}>
-          {Object.entries(charmMetals).map(([name, color]) => <option key={name} value={color}>{name}</option>)}
-        </select>
-      </label>}
     </>}
     {tool === 'gems' && !layers.length && <p className="studio-gem-prompt">Add a gem or rhinestone to choose its colors.</p>}
     {tool === 'gems' && selectPlacedPiece}
@@ -289,29 +318,18 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
     <div className="studio-sticker-tray">
       {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
         {asset.tool ? <svg viewBox="-42 -42 84 84" aria-hidden="true"><CatalogArtwork asset={asset} /></svg> :
-          !asset.defaultColor ? <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview> :
-          <svg viewBox="-42 -42 84 84" aria-hidden="true">{renderAssetShapes(asset.id, asset.defaultColor)}</svg>}
+          <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview>}
         <span>{asset.name}</span>
         {isCharm && <small className="studio-decal-credit">{asset.collection}</small>}
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
     </div>
-    {tool !== 'gems' && selectPlacedPiece}
-    {selected && <section className="studio-sticker-adjust" aria-label={`Adjust ${item}`}>
-      <CreativeSlider label="Horizontal" aria-label={`${itemLabel} horizontal position`} min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
-      <CreativeSlider label="Vertical" aria-label={`${itemLabel} vertical position`} min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
-      <CreativeSlider label="Size" aria-label={`${itemLabel} size`} min={10} max={120} step={1} value={Math.round(selected.transform.scaleX * 100)} onChange={event => onChange(selected.id, { scaleX: event.target.valueAsNumber / 100, scaleY: event.target.valueAsNumber / 100 })} />
-      <CreativeSlider label="Rotation" aria-label={`${itemLabel} rotation`} min={-180} max={180} step={1} value={selected.transform.rotation} onChange={event => onChange(selected.id, { rotation: event.target.valueAsNumber })} />
-      <CreativeSlider label="Opacity" aria-label={`${itemLabel} opacity`} min={0} max={100} step={1} value={Math.round(selected.opacity * 100)} onChange={event => onEdit(selected.id, { opacity: event.target.valueAsNumber / 100 })} />
-      <div className="studio-sticker-browse" role="group" aria-label={isEmbellishment ? 'Embellishment actions' : 'Decal actions'}>
-        <button type="button" aria-pressed={selected.payload.flipHorizontal === true} onClick={() => onEdit(selected.id, { flip: 'flipHorizontal' })}>Flip Horizontal</button>
-        <button type="button" aria-pressed={selected.payload.flipVertical === true} onClick={() => onEdit(selected.id, { flip: 'flipVertical' })}>Flip Vertical</button>
-        <button type="button" onClick={() => onDuplicate(selected)}>Duplicate</button>
-        <button type="button" disabled={selectedIndex === layers.length - 1} onClick={() => onReorder(selected.id, layers[selectedIndex + 1].id)}>Bring Forward</button>
-        <button type="button" disabled={selectedIndex === 0} onClick={() => onReorder(selected.id, layers[selectedIndex - 1].id)}>Send Backward</button>
-      </div>
-      <button className="studio-sticker-remove" type="button" onClick={() => onRemove(selected.id)}>Remove {item}</button>
-    </section>}
+    {isCharm ? charmProperties && layers.length > 0 && createPortal(
+      <section className="studio-stickers studio-charm-properties" aria-label="Charm Properties">
+        <h3>{selected?.name ?? 'Charm Properties'}</h3>
+        {adjustment}
+      </section>, charmProperties
+    ) : adjustment}
   </section>;
 }
 
@@ -353,10 +371,7 @@ function surfaceStrips(bounds, clipId) {
 
 function CatalogArtwork({ asset, colors }) {
   if (asset.tool) return <EmbellishmentArtwork asset={asset} colors={colors} />;
-  if (asset.id.startsWith('hearts-')) return <ArtistHeartArtwork asset={asset} />;
-  if (asset.artist) return <ArtistFloralArtwork asset={asset} />;
-  if (asset.defaultColor) return renderAssetShapes(asset.id, asset.defaultColor);
-  return <LoveNotesArtwork asset={asset} />;
+  return <image href={`/decals/${asset.id}.webp`} x="-42" y="-42" width="84" height="84" />;
 }
 
 function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, selected, constrainPosition }) {
@@ -384,6 +399,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     const origin = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse), bounds);
     event.stopPropagation();
     event.preventDefault();
+    node.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
     node.setPointerCapture(event.pointerId);
     drag.current = { pointer: event.pointerId, inverse, origin, x, y };
     onSelect(layer.id);
@@ -421,15 +437,16 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     onClick={editable ? event => {
       if (!event.shiftKey && !event.ctrlKey && !event.metaKey) {
         event.stopPropagation();
+        event.currentTarget.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
         onSelect(layer.id);
       }
     } : undefined}
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
     {asset?.tool ? <>
-      {!asset.image && !asset.zodiac && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
+      {!asset.image && !asset.zodiac && asset.tool !== 'gems' && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
         fill="#160e20" opacity=".27" pointerEvents="none" />}
-      <g transform={artworkTransform} filter={asset.image || asset.zodiac
+      <g transform={artworkTransform} filter={asset.image || asset.zodiac || asset.tool === 'gems'
         ? `drop-shadow(${scale * 1.5}px ${scale * 3}px ${scale * 2}px #150e1bb0)`
         : undefined}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
     </> : <>

@@ -604,6 +604,25 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     stack.some(layer => Number.isSafeInteger(layer.payload.stackOrder)))), [artworkByNail]);
   const nailLayers = (artworkByNail[currentNail] ?? []).slice().reverse();
   const selectedArtwork = nailLayers.find(layer => layer.id === selectedArtworkId);
+  const studioRoot = useRef(null);
+  const [charmProperties, setCharmProperties] = useState(null);
+  const removableArtworkId = selectedArtwork && !selectedArtwork.locked ? selectedArtwork.id : null;
+  useEffect(() => {
+    if (!removableArtworkId) return;
+    const removeSelectedArtwork = event => {
+      if ((event.key !== 'Delete' && event.key !== 'Backspace') || event.defaultPrevented ||
+          event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (target instanceof Element && (
+        target.closest('input, textarea, select, [role="textbox"], [contenteditable]:not([contenteditable="false"]), dialog, [role="dialog"]') ||
+        target !== document.body && !studioRoot.current?.contains(target)
+      )) return;
+      event.preventDefault();
+      dispatchBrush({ type: 'remove-artwork', nailId: currentNail, id: removableArtworkId });
+    };
+    window.addEventListener('keydown', removeSelectedArtwork);
+    return () => window.removeEventListener('keydown', removeSelectedArtwork);
+  }, [currentNail, removableArtworkId]);
   const usePlacementHistory = placementTool || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
   const artworkHistory = paintingActive || embossActive || flockActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
@@ -643,6 +662,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const placeSticker = layer => {
     dispatchBrush({ type: 'add-sticker', layer });
     setSelectedStickerId(layer.id);
+    setSelectedArtworkId(layer.id);
+    if (stickerTool(layer) === 'charm-studio') setRightPanelOpen(true);
   };
   const duplicateCurrentSticker = layer => {
     const duplicate = duplicateSticker(layer, uid('sticker'));
@@ -1119,6 +1140,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (index !== activeNailIndex) selectActiveNail(index);
     setSelectedArtworkId(id);
     setSelectedStickerId(id);
+    if (activeToolId === 'charm-studio') setRightPanelOpen(true);
     if (foilActive || embossActive || flockActive) {
       setManagingLayers(true);
       setRightPanelOpen(true);
@@ -1501,7 +1523,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   );
 
   return (
-    <section className="nail-design-studio" data-testid="new-nail-design-studio" aria-label="Nail Design Studio">
+    <section ref={studioRoot} className="nail-design-studio" data-testid="new-nail-design-studio" aria-label="Nail Design Studio">
       <header className="nail-design-studio__command-bar" data-testid="nail-design-studio-command-bar">
         <div className="nail-design-studio__brand" aria-label="Nail Design Studio">
           <h1><span>Nail</span><span>Design Studio<sup>™</sup></span></h1>
@@ -1615,8 +1637,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <p>Drag on the nail to paint a polish layer.</p>
             {brush.notice && <p role="status">{brush.notice}</p>}
           </section> : foilActive ? <TransferFoilLibrary foil={foilPattern} onFoil={selectFoil} sheets={foilSheets} settings={foilSelection} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
-            onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker}
-            onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={setSelectedStickerId} onChange={changeSticker}
+            onWidth={setCoatWidth} notice={brush.notice} /> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker} charmProperties={charmProperties}
+            onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={id => selectArtwork(activeNailIndex, id)} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
             onDuplicate={duplicateCurrentSticker}
             onReorder={(id, neighborId) => dispatchBrush({ type: 'reorder-artwork', nailId: currentNail, id, neighborId })}
@@ -1880,6 +1902,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </div></details>
           </section>}
           <h2>Design Properties</h2>
+          {activeToolId === 'charm-studio' && <div ref={setCharmProperties} />}
           {foilActive && <div className="studio-foil-inspector" role="group" aria-label="Foil inspector">
             <button type="button" aria-pressed={!managingLayers} onClick={() => setManagingLayers(false)}>Foil Settings</button>
             <button type="button" aria-pressed={managingLayers} onClick={() => setManagingLayers(true)}>Manage Layers</button>
