@@ -1,0 +1,18 @@
+import { bead, sculpt, validGel } from './MoldingGel';
+import { createSticker, stickerArtwork } from './StickerStudio';
+import { gelAsset } from './MoldingGel';
+
+it('keeps successive edge edits and round-trips one cured layer', () => {
+  const radius = bead();
+  const pulled = sculpt(radius,{x:21,y:0},{x:38,y:0},'Push / Pull');
+  const pinched = sculpt(pulled,{x:0,y:21},{x:2,y:15},'Pinch edge');
+  const smooth = sculpt(pinched,{x:36,y:0},{x:40,y:0},'Smooth');
+  expect(radius[0]).toBe(21);
+  expect(pulled[0]).toBeGreaterThan(30);
+  expect(pinched[12]).toBeLessThan(pulled[12]);
+  expect(smooth[0]).toBeLessThan(pinched[0]);
+  const layer = createSticker(gelAsset,'left-thumb','petal');
+  layer.payload.gel={color:'#C779A2',radii:smooth};
+  expect(stickerArtwork(JSON.parse(JSON.stringify([layer])))['left-thumb']).toEqual([layer]);
+  expect(validGel({...layer.payload.gel,radii:[Infinity]})).toBe(false);
+});
