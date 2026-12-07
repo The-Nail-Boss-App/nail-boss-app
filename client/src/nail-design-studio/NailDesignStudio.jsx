@@ -1,3 +1,4 @@
+import { chainApplication, ChainControls } from './ChainPen';
 import { gelAsset, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
 import { airbrushApplication } from './Airbrush';
@@ -608,11 +609,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const polishBrushActive = activeToolId === 'polish' && polishMode === 'brush';
   const brushActive = activeToolId === 'brush';
   const airbrushActive = brushActive && airbrushSelected && brushMode === 'Pen';
-  const paintingActive = bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || brushActive || chromeActive || topCoatActive || (foilActive && !managingLayers);
-  const drawingMode = bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
+  const [chainMode,setChainMode]=useState(false);
+  const [chain,setChain]=useState({style:'Fine cable',width:6,color:'#D6A14C'});
+  const chainActive=chainMode && activeToolId==='charm-studio';
+  const chainDrawing=chainActive && !managingLayers;
+  const paintingActive = chainDrawing || bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || brushActive || chromeActive || topCoatActive || (foilActive && !managingLayers);
+  const drawingMode = chainDrawing || bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
-  const paintingProfile = bloomingGelDrawing ? bloomingGelApplication : marbleBrushDrawing ? marbleBrushApplication : flockDrawing ? flockApplication : embossDrawing ? embossApplication : polishBrushActive ? polishBrushApplication : foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
-  const paintingIdPrefix = bloomingGelDrawing ? 'blooming-gel' : marbleBrushDrawing ? 'marble-brush' : flockDrawing ? 'flock' : embossDrawing ? 'embossing' : polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : airbrushActive ? 'airbrush' : 'detail-brush';
+  const paintingProfile = chainDrawing ? chainApplication : bloomingGelDrawing ? bloomingGelApplication : marbleBrushDrawing ? marbleBrushApplication : flockDrawing ? flockApplication : embossDrawing ? embossApplication : polishBrushActive ? polishBrushApplication : foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
+  const paintingIdPrefix = chainDrawing ? 'chain' : bloomingGelDrawing ? 'blooming-gel' : marbleBrushDrawing ? 'marble-brush' : flockDrawing ? 'flock' : embossDrawing ? 'embossing' : polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : airbrushActive ? 'airbrush' : 'detail-brush';
   const topCoatLightingMask = index => {
     const coating = topCoatActive && activeNailIndex === index;
     const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
@@ -649,7 +654,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     window.addEventListener('keydown', removeSelectedArtwork);
     return () => window.removeEventListener('keydown', removeSelectedArtwork);
   }, [currentNail, removableArtworkId]);
-  const usePlacementHistory = molding || placementTool || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
+  const usePlacementHistory = molding || (placementTool && !chainActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
   const artworkHistory = paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
@@ -1517,6 +1522,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 editArtwork('edit-artwork', { transform: sizing ? { scaleX: value, scaleY: value } : { [key]: value } });
               }} />;
           })}
+        {selectedArtwork.payload.kind === chainApplication.kind && <ChainControls value={{style:selectedArtwork.payload.settings.style,color:selectedArtwork.payload.color,width:selectedArtwork.payload.width}} onChange={next=>editArtwork('edit-artwork',{stroke:{color:next.color,width:next.width,settings:{style:next.style}}})}/>}
         {selectedArtwork.payload.kind === flockApplication.kind &&
           <FlockControls key={selectedArtwork.id} editing
             value={{ ...selectedArtwork.payload.settings, color: selectedArtwork.payload.color, width: selectedArtwork.payload.width }}
@@ -1659,7 +1665,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               setSelectedArtworkId('');
               setPolishMode(mode);
             }} />}
-          {polishBrushActive ? <section className="nail-design-studio__effect-creative" aria-label="Polish Brush controls">
+          {activeToolId==='charm-studio' && <button type="button" aria-pressed={chainMode} onClick={()=>{setChainMode(!chainMode);setManagingLayers(false);}}>Chain Pen</button>}
+          {chainActive ? <ChainControls value={chain} onChange={setChain}/> : polishBrushActive ? <section className="nail-design-studio__effect-creative" aria-label="Polish Brush controls">
             <label>Brush color <input type="color" value={polishBrushColor}
               onChange={event => setPolishBrushColor(event.target.value.toUpperCase())} /></label>
             <CreativeSlider label="Brush Width" min={1} max={polishBrushApplication.maxWidth} step={1}
@@ -1915,18 +1922,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer chainStyle={chain.style} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
                         layers={[layer]} bounds={renderedSurface.bounds} tipClipId={tipClipId} clipId={`hero-effect-mask-${index}`}
-                        editable={!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan'} selectedArtwork={selectedArtworkId}
+                        editable={!chainDrawing && (!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan')} selectedArtwork={selectedArtworkId}
                         constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                       strokes={brushStrokes[brushNailId(index)]} selecting={(managingLayers || embossActive) && !paintingActive} selectedArtwork={selectedArtworkId}
                       onMoveArtwork={(id, transform) => dispatchBrush({
                         type: 'edit-artwork', nailId: brushNailId(index), id, transform,
                       })}
-                      onSelectArtwork={id => selectArtwork(index, id)} color={bloomingGelDrawing ? bloomingGel.color : marbleBrushDrawing ? marbleBrush.color : flockDrawing ? flock.color : embossDrawing ? embossColor : polishBrushActive ? polishBrushColor : chromeActive ? chromeColor : brushColor} width={bloomingGelDrawing ? bloomingGel.width : marbleBrushDrawing ? marbleBrush.width : flockDrawing ? flock.width : embossDrawing ? embossWidth : polishBrushActive ? polishBrushWidth : foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength,applicationTarget].join('/')} path={renderedSurface.path}
+                      onSelectArtwork={id => selectArtwork(index, id)} color={chainDrawing ? chain.color : bloomingGelDrawing ? bloomingGel.color : marbleBrushDrawing ? marbleBrush.color : flockDrawing ? flock.color : embossDrawing ? embossColor : polishBrushActive ? polishBrushColor : chromeActive ? chromeColor : brushColor} width={chainDrawing ? chain.width : bloomingGelDrawing ? bloomingGel.width : marbleBrushDrawing ? marbleBrush.width : flockDrawing ? flock.width : embossDrawing ? embossWidth : polishBrushActive ? polishBrushWidth : foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength,applicationTarget].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => {
                         if (stroke) setSelectedArtworkId('');
@@ -1935,7 +1942,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                           layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) });
                       }}/>
                     {!customStacks[brushNailId(index)] && <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
-                      clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!paintingActive || drawingMode !== 'Pan'}
+                      clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                     {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor}/></g>}
