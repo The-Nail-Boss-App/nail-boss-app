@@ -1,4 +1,4 @@
-import { AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
+import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
 import { marbleBrushApplication } from './marbleBrushGeometry';
 import { FlockFibers, flockApplication, flockShade } from './FlockBrush';
@@ -272,6 +272,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       if (artwork && owner?.current === artwork) owner.current = null;
       if (artwork?.target.hasPointerCapture?.(artwork.id)) artwork.target.releasePointerCapture(artwork.id);
       setMovingArtwork(null);
+      clearInterval(active?.dwellTimer);
       gesture.current = null;
       if (active && owner?.current === active) owner.current = null;
       if (active?.target.hasPointerCapture?.(active.id)) active.target.releasePointerCapture(active.id);
@@ -307,7 +308,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const stroke = { color, width, points: [point] };
     const fan = mode === 'Pen' && profile === fanApplication;
     const angled = mode === 'Pen' && profile === angledApplication;
-  const airbrushing = mode === 'Pen' && profile === airbrushApplication;
+    const airbrushing = mode === 'Pen' && profile === airbrushApplication;
     if (fan) stroke.settings = {
       aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true, frayed: true, bristleTexture: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
@@ -324,8 +325,8 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       stroke.settings = { mode: 'freehand', relief: embossRelief };
       stroke.target = target;
     }
-    if (mode === 'Pen' && profile === airbrushApplication) {
-      stroke.settings = { flow: opacity };
+    if (airbrushing) {
+      stroke.settings = { flow: opacity, timed: true };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === marbleBrushApplication) {
@@ -344,10 +345,29 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       matrix: event.currentTarget.getScreenCTM().toString() };
     gesture.current = active;
     owner.current = active;
+    if (airbrushing) {
+      active.holdPoint = point;
+      active.lastMoved = active.lastSampled = active.lastTravel = performance.now();
+      active.dwellTimer = setInterval(() => {
+        if (gesture.current !== active) return;
+        const now = performance.now();
+        const elapsed = Math.min(100, now - active.lastSampled);
+        active.lastSampled = now;
+        if (now - active.lastMoved < 75) return;
+        active.lastTravel = now;
+        const points = active.stroke.points;
+        const current = points.at(-1);
+        const dwell = Math.min(AIRBRUSH_DWELL_LIMIT, (current.dwell ?? 0) + elapsed);
+        if (dwell === current.dwell) return;
+        active.stroke = { ...active.stroke, points: [...points.slice(0, -1), { ...current, dwell }] };
+        setPreview(active.stroke);
+      }, 40);
+    }
     setPreview(stroke);
   }
   function discard(event) {
     if (!gesture.current || gesture.current.id !== event.pointerId) return;
+    clearInterval(gesture.current.dwellTimer);
     gesture.current = null;
     owner.current = null;
     if (previewFrame.current !== null) cancelAnimationFrame(previewFrame.current);
@@ -361,7 +381,23 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const point = sample(event, bounds);
     if (!point || event.currentTarget.getScreenCTM().toString() !== active.matrix) { discard(event); return; }
     if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.application !== detailApplication ? 'Try a shorter brush stroke.' : 'A gesture can contain at most 4,096 samples.'); return; }
-    const stroke = { ...active.stroke, points: [...active.stroke.points, point] };
+    const last = active.stroke.points.at(-1);
+    const airbrushing = active.application === airbrushApplication;
+    if (airbrushing && Math.hypot(point.x - active.holdPoint.x,
+        (point.y - active.holdPoint.y) * bounds.height / bounds.width) > active.stroke.width * .0007) {
+      active.holdPoint = point;
+      active.lastMoved = performance.now();
+    }
+    let points = active.stroke.points;
+    if (!airbrushing || point.x !== last.x || point.y !== last.y) {
+      if (airbrushing) {
+        const now = performance.now();
+        point.travel = Math.min(AIRBRUSH_TRAVEL_LIMIT, now - active.lastTravel);
+        active.lastTravel = now;
+      }
+      points = [...points, point];
+    }
+    const stroke = { ...active.stroke, points };
     if (active.application === fanApplication || active.application === angledApplication || active.application === marbleBrushApplication) {
       active.stroke = stroke;
       function prepare() {

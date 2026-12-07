@@ -1,14 +1,64 @@
 import { useId } from 'react';
 
+export const AIRBRUSH_DWELL_LIMIT = 2400;
+export const AIRBRUSH_TRAVEL_LIMIT = 120;
+
 export const airbrushApplication = {
   kind: 'anitaset.airbrush',
   version: 1,
   name: 'Airbrush',
   maxWidth: 60,
   maxTrackWidth: 60,
-  validSettings: ({ flow }) => Number.isInteger(flow) && flow >= 1 && flow <= 100,
-  tracks: stroke => [{ ...stroke, airbrush: true, opacity: stroke.settings.flow / 100 }],
+  validSettings: ({ flow, timed }) => Number.isInteger(flow) && flow >= 1 && flow <= 100 &&
+    (timed === undefined || timed === true),
+  tracks: stroke => stroke.points.every(({ dwell, travel }) => (dwell === undefined ||
+    (Number.isFinite(dwell) && dwell >= 0 && dwell <= AIRBRUSH_DWELL_LIMIT)) &&
+    (travel === undefined || (Number.isFinite(travel) && travel >= 0 && travel <= AIRBRUSH_TRAVEL_LIMIT)))
+    ? [{ ...stroke, airbrush: true, opacity: stroke.settings.flow / 100 }] : [],
 };
+
+// Distribute each segment's elapsed spray time over equal distances. Splitting
+// a constant-speed drag into more pointer events deposits the same amount.
+export function airbrushTravelDabs(points, bounds, width) {
+  const segments = points.slice(1).map((point, index) => {
+    const previous = points[index];
+    const dx = (point.x - previous.x) * bounds.width;
+    const dy = (point.y - previous.y) * bounds.height;
+    return {
+      x: bounds.x + previous.x * bounds.width,
+      y: bounds.y + previous.y * bounds.height,
+      dx, dy, length: Math.hypot(dx, dy), dose: point.travel ?? 0,
+    };
+  });
+  const distance = segments.reduce((sum, segment) => sum + segment.length, 0);
+  const spacing = Math.max(width * .19, distance / 512);
+  const dabs = [];
+  let remaining = spacing;
+  let dose = 0;
+  let weightedX = 0;
+  let weightedY = 0;
+  function flush() {
+    if (dose > 0) dabs.push({ x: weightedX / dose, y: weightedY / dose, dose });
+    remaining = spacing;
+    dose = weightedX = weightedY = 0;
+  }
+  for (const segment of segments) {
+    let length = 0;
+    while (length < segment.length) {
+      const step = Math.min(remaining, segment.length - length);
+      const midpoint = (length + step / 2) / segment.length;
+      const load = segment.dose * step / segment.length;
+      dose += load;
+      weightedX += (segment.x + segment.dx * midpoint) * load;
+      weightedY += (segment.y + segment.dy * midpoint) * load;
+      length += step;
+      remaining -= step;
+      if (remaining <= 1e-8) flush();
+    }
+  }
+  flush();
+  return dabs;
+}
 
 export function AirbrushMist({ track, bounds, id }) {
   const width = bounds.width * track.width / 100;
@@ -20,18 +70,38 @@ export function AirbrushMist({ track, bounds, id }) {
     <circle cx={bounds.x + first.x * bounds.width} cy={bounds.y + first.y * bounds.height}
       r={diameter / 2} fill={color} /> :
     <path d={path} stroke={color} strokeWidth={diameter} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
+  const holds = track.points.filter(point => point.dwell > 0);
+  const dabs = track.settings.timed && !tap ? airbrushTravelDabs(track.points, bounds, width) : [];
   const padding = width / 2;
+  const region = {
+    x: bounds.x - padding,
+    y: bounds.y - padding,
+    width: bounds.width + width,
+    height: bounds.height + width,
+  };
   return <g data-airbrush-mist="" data-airbrush-flow={track.settings.flow}>
     <defs>
-      <filter id={id + '-soft'} filterUnits="userSpaceOnUse" x={bounds.x - padding} y={bounds.y - padding}
-        width={bounds.width + width} height={bounds.height + width} colorInterpolationFilters="sRGB">
+      <filter id={id + '-soft'} filterUnits="userSpaceOnUse" {...region} colorInterpolationFilters="sRGB">
         <feGaussianBlur stdDeviation={width * .105} />
       </filter>
-      <clipPath id={id + '-spray'}>{mark(width, '#fff')}</clipPath>
+      {(holds.length > 0 || dabs.length > 0) && <radialGradient id={id + '-hold'}>
+        <stop stopColor={track.color} />
+        <stop offset=".31" stopColor={track.color} stopOpacity=".83" />
+        <stop offset=".63" stopColor={track.color} stopOpacity=".30" />
+        <stop offset="1" stopColor={track.color} stopOpacity="0" />
+      </radialGradient>}
+      {/* A mask uses the painted stroke. An SVG clip path uses the closed path silhouette. */}
+      <mask id={id + '-spray'} maskUnits="userSpaceOnUse" {...region}>{mark(width, '#fff')}</mask>
     </defs>
-    <g clipPath={`url(#${id}-spray)`} opacity={track.opacity * .76} filter={`url(#${id}-soft)`}>
-      {mark(width * .51, track.color)}
+    <g mask={`url(#${id}-spray)`} opacity={track.opacity * (track.settings.timed && !tap ? .12 : .76)}>
+      <g filter={`url(#${id}-soft)`}>{mark(width * .51, track.color)}</g>
     </g>
+    {dabs.map(({ x, y, dose }, index) => <circle key={index} data-airbrush-travel=""
+      cx={x} cy={y} r={padding} fill={`url(#${id}-hold)`}
+      opacity={1 - Math.exp(-dose * track.opacity / 540)} />)}
+    {holds.map(({ x, y, dwell }, index) => <circle key={index} data-airbrush-dwell=""
+      cx={bounds.x + x * bounds.width} cy={bounds.y + y * bounds.height} r={padding}
+      fill={`url(#${id}-hold)`} opacity={1 - Math.exp(-dwell * track.opacity / 540)} />)}
   </g>;
 }
 
