@@ -1,3 +1,4 @@
+import { hardwareCollection } from './MetalHardware';
 import { createPortal } from 'react-dom';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { floralFoilId, SheetArtwork } from './TransferFoil';
@@ -149,7 +150,8 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
     if (tool === 'gems') return Boolean(asset.stones) === (gemCategory === 'clusters');
     const keywords = [asset.name, asset.collection, asset.zodiac && 'astrology zodiac sign horoscope']
       .filter(Boolean).join(' ').toLowerCase();
-    return (!charmCollection || asset.collection === charmCollection) &&
+    const reusedHardware = ['charm-gold-hoop','charm-silver-chrome-studs'].includes(asset.id);
+    return (!charmCollection || asset.collection === charmCollection || charmCollection === hardwareCollection && reusedHardware) &&
       charmTerms.every(term => keywords.includes(term));
   }) : decals;
   const [uploading, setUploading] = useState(false);
@@ -293,9 +295,11 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       {!results.length && <p role="status">No decals match your search.</p>}
     </>}
     {isCharm && <>
+      <button type="button" aria-pressed={charmCollection === hardwareCollection}
+        onClick={() => {setCharmSearch('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</button>
       <label className="studio-sticker-selection">Collection
         <select value={charmCollection} onChange={event => setCharmCollection(event.target.value)}>
-          <option value="">All collections</option>
+          <option value="">All collections</option><option>{hardwareCollection}</option>
           {charmCollections.map(([name]) => <option key={name}>{name}</option>)}
         </select>
       </label>
@@ -449,9 +453,9 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     onPointerUp={event => finish(event, true)} onPointerCancel={event => finish(event, false)}
     onLostPointerCapture={event => finish(event, false)}>
     {asset?.tool ? <>
-      {!asset.image && !asset.zodiac && asset.tool !== 'gems' && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
+      {!asset.hardware && !asset.image && !asset.zodiac && asset.tool !== 'gems' && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
         fill="#160e20" opacity=".27" pointerEvents="none" />}
-      <g transform={artworkTransform} filter={asset.image || asset.zodiac || asset.tool === 'gems' && !asset.stones
+      <g transform={artworkTransform} filter={asset.hardware || asset.image || asset.zodiac || asset.tool === 'gems' && !asset.stones
         ? `drop-shadow(${scale * 1.5}px ${scale * 3}px ${scale * 2}px #150e1bb0)`
         : undefined}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
     </> : <>

@@ -1,9 +1,11 @@
+import { hardwareAssets, MetalHardware } from './MetalHardware';
 import { useId } from 'react';
 import { charmCatalog, CharmArtwork } from './CharmCatalog';
 import { GemArtwork } from './GemArtwork';
 import { gemCatalog } from './GemCatalog';
 
 export const embellishments = [
+  ...hardwareAssets,
   ...gemCatalog,
   { id: 'charm-gold-crescent', name: 'Gold Crescent Charm', tool: 'charm-studio', collection: 'Celestial Metalwork', size: .36 },
   ...charmCatalog,
@@ -11,6 +13,7 @@ export const embellishments = [
 
 export function EmbellishmentArtwork({ asset, colors }) {
   const finish = useId();
+  if (asset.hardware) return <MetalHardware name={asset.name}/>;
   if (asset.image || asset.zodiac) return <CharmArtwork asset={asset} metal={colors?.center} />;
   if (asset.tool === 'gems') return <GemArtwork asset={asset} colors={colors} />;
   return <>
