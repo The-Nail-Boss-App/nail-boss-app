@@ -2341,7 +2341,7 @@ describe('adaptive Nail Desk', () => {
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Marble Brush', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush', 'Encapsulation', 'Blooming Gel']);
+    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Marble Brush', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);

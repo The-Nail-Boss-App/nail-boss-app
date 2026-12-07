@@ -1,3 +1,4 @@
+import { AquariumArtwork } from './LiquidAquarium';
 import { EncapsulatedArtwork } from './Encapsulation';
 import { chainApplication, ChainMarks } from './ChainPen';
 import { BloomingGelMark, bloomingGelApplication } from './BloomingGel';
@@ -113,7 +114,7 @@ function EmbossHitArea({ tracks, bounds, preset }) {
     height={Math.max(...ys) - top + padding * 2} />;
 }
 
-export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId, markId }) {
+export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, layerId, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
     if (track.airbrush) return <AirbrushMist key={index} track={track} bounds={bounds}
       id={`${clipId}-airbrush-${markId}-${index}`} />;
@@ -121,6 +122,7 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
       id={`${clipId}-marble-brush-${markId}-${index}`} />;
     if (track.bloomingGel) return <BloomingGelMark key={index} track={track} bounds={bounds}
       id={`${clipId}-blooming-gel-${markId}-${index}`} />;
+    if (track.aquarium) return <AquariumArtwork key={index} track={track} bounds={bounds} layerId={layerId}/>;
     if (track.shell) return <EncapsulatedArtwork key={index} track={track} bounds={bounds}/>;
     if (track.chain) return <ChainMarks key={index} track={track} bounds={bounds}/>;
     if (track.flock) {
@@ -552,7 +554,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}>
         {draggable && <EmbossHitArea tracks={record.tracks} bounds={bounds} preset={preset} />}
-        <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
+        <ApplicationMarks layerId={record.id} tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
         </g></g>
       </g>;
     })}</g>
