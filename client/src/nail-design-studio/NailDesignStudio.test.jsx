@@ -620,7 +620,7 @@ describe('DS-03 Polish Studio repair', () => {
       const cure = [...container.querySelectorAll('button')].find(button => button.textContent === 'Cure Gel');
       await click(cure);
       expect(container.querySelectorAll('[data-molded-gel]')).toHaveLength(2);
-      await keyDown(container, 'Delete');
+      await keyDown(container.querySelector('[data-testid="nail-slot"]'), 'Delete');
       expect(container.querySelectorAll('[data-molded-gel]')).toHaveLength(1);
     } finally {
       window.DOMPoint = previousPoint;
