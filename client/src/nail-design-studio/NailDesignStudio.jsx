@@ -1,3 +1,4 @@
+import { airbrushApplication } from './Airbrush';
 import { MarbleBrushControls } from './MarbleBrush';
 import { defaultMarbleBrush, marbleBrushApplication } from './marbleBrushGeometry';
 import { defaultFlock, flockApplication, FlockControls } from './FlockBrush';
@@ -444,6 +445,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [brushSecondColor, setBrushSecondColor] = useState('#F59BC4');
   const [brushWidth, setBrushWidth] = useState(3);
   const [angledBrushWidth, setAngledBrushWidth] = useState(3);
+  const [airbrushWidth, setAirbrushWidth] = useState(26);
+  const [airbrushFlow, setAirbrushFlow] = useState(55);
   const [brushKind, setBrushKind] = useState(detailApplication.kind);
   const [bristleSpread, setBristleSpread] = useState(65);
   const [brushOpacity, setBrushOpacity] = useState(100);
@@ -521,8 +524,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [brushMode, setBrushMode] = useState('Pen');
   const [eraseWidth, setEraseWidth] = useState(8);
   const angledBrushSelected = brushProfile === angledApplication;
-  const currentBrushWidth = brushMode === 'Eraser' ? eraseWidth : angledBrushSelected ? angledBrushWidth : brushWidth;
-  const setCurrentBrushWidth = brushMode === 'Eraser' ? setEraseWidth : angledBrushSelected ? setAngledBrushWidth : setBrushWidth;
+  const airbrushSelected = brushProfile === airbrushApplication;
+  const currentBrushWidth = brushMode === 'Eraser' ? eraseWidth :
+    airbrushSelected ? airbrushWidth : angledBrushSelected ? angledBrushWidth : brushWidth;
+  const setCurrentBrushWidth = brushMode === 'Eraser' ? setEraseWidth :
+    airbrushSelected ? setAirbrushWidth : angledBrushSelected ? setAngledBrushWidth : setBrushWidth;
   const deskOwner = useRef(null);
   const blockedClicks = useRef(new Set());
   const dirty = otherDirty || layers.length !== brush.baseline.length || layers.some((layer, i) => layer !== brush.baseline[i]);
@@ -594,11 +600,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [polishBrushOpacity, setPolishBrushOpacity] = useState(100);
   const polishBrushActive = activeToolId === 'polish' && polishMode === 'brush';
   const brushActive = activeToolId === 'brush';
+  const airbrushActive = brushActive && airbrushSelected && brushMode === 'Pen';
   const paintingActive = marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || brushActive || chromeActive || topCoatActive || (foilActive && !managingLayers);
   const drawingMode = marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
   const paintingProfile = marbleBrushDrawing ? marbleBrushApplication : flockDrawing ? flockApplication : embossDrawing ? embossApplication : polishBrushActive ? polishBrushApplication : foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
-  const paintingIdPrefix = marbleBrushDrawing ? 'marble-brush' : flockDrawing ? 'flock' : embossDrawing ? 'embossing' : polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : 'detail-brush';
+  const paintingIdPrefix = marbleBrushDrawing ? 'marble-brush' : flockDrawing ? 'flock' : embossDrawing ? 'embossing' : polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : airbrushActive ? 'airbrush' : 'detail-brush';
   const topCoatLightingMask = index => {
     const coating = topCoatActive && activeNailIndex === index;
     const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
@@ -1649,7 +1656,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
             onDuplicate={duplicateCurrentSticker}
             onReorder={(id, neighborId) => dispatchBrush({ type: 'reorder-artwork', nailId: currentNail, id, neighborId })}
-            onRemove={id => dispatchBrush({ type: 'remove-sticker', id })} /> : activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} onProfile={setBrushKind} spread={bristleSpread} onSpread={setBristleSpread} opacity={brushOpacity} onOpacity={setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={currentBrushWidth} onColor={setBrushColor} onWidth={setCurrentBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
+            onRemove={id => dispatchBrush({ type: 'remove-sticker', id })} /> : activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} onProfile={setBrushKind} spread={bristleSpread} onSpread={setBristleSpread} opacity={airbrushSelected ? airbrushFlow : brushOpacity} onOpacity={airbrushSelected ? setAirbrushFlow : setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={currentBrushWidth} onColor={setBrushColor} onWidth={setCurrentBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
             <div className="nail-design-studio__active-polish" data-testid="active-polish-card" data-marble-simplified={activeTool.id === 'effects' && activeFinish === 'Marble' || undefined}>
               <div className="nail-design-studio__active-polish-heading"><span>{activeTool.id === 'effects' ? 'Active Effect' : 'Active Polish'}</span>{activeTool.id === 'polish' && <button type="button" className="nail-design-studio__polish-star" aria-label={activePolishSaved ? "Remove polish from Polish Rack" : "Save polish to Polish Rack"} aria-pressed={activePolishSaved} onClick={togglePolishSaved}>{activePolishSaved ? "★" : "☆"}</button>}</div>
               {!chromeActive && !embossActive && !flockActive && !marbleBrushActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
@@ -1797,7 +1804,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             }} onLostPointerCapture={stopPan}>
           <div className="nail-design-studio__desk-toolbar">
             <h2>Nail Desk</h2>
-            {(foilActive || placementTool || embossActive || flockActive || marbleBrushActive) && <ArtworkTargetControl
+            {(foilActive || placementTool || embossActive || flockActive || marbleBrushActive || airbrushActive) && <ArtworkTargetControl
               target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
                 setArtworkTargetNotice('');
                 setArtworkTarget(target);
@@ -1872,7 +1879,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}

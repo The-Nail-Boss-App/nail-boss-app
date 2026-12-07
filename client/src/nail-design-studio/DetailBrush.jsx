@@ -1,3 +1,4 @@
+import { AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
 import { marbleBrushApplication } from './marbleBrushGeometry';
 import { FlockFibers, flockApplication, flockShade } from './FlockBrush';
@@ -21,6 +22,7 @@ export function DetailBrushControls({ color, width, onColor, onWidth, notice, mo
   const [draft, setDraft] = useState(color);
   const [secondDraft, setSecondDraft] = useState(secondColor);
   const angled = mode === 'Pen' && profile === angledApplication;
+  const airbrushing = mode === 'Pen' && profile === airbrushApplication;
   function changeColor(value) {
     setDraft(value);
     if (/^#[0-9a-f]{6}$/i.test(value)) onColor(value.toUpperCase());
@@ -44,8 +46,10 @@ export function DetailBrushControls({ color, width, onColor, onWidth, notice, mo
     {angled && <CreativeColor label="Second color" value={secondColor} hexValue={secondDraft}
       onChange={event => changeSecondColor(event.target.value)} onHexChange={event => changeSecondColor(event.target.value)}
       onHexBlur={() => setSecondDraft(secondColor)} />}
-    {mode !== 'Pan' && <CreativeSlider label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} aria-label={mode === 'Eraser' ? 'Eraser width' : 'Brush width'} min={1} max={angled ? angledApplication.maxWidth : 12} value={width}
+    {mode !== 'Pan' && <CreativeSlider label={mode === 'Eraser' ? 'Eraser width' : airbrushing ? 'Spray width' : 'Brush width'} aria-label={mode === 'Eraser' ? 'Eraser width' : airbrushing ? 'Spray width' : 'Brush width'} min={1} max={airbrushing ? airbrushApplication.maxWidth : angled ? angledApplication.maxWidth : 12} value={width}
       valueLabel={width + '%'} onChange={event => onWidth(Number(event.target.value))} />}
+    {airbrushing && <CreativeSlider label="Paint Flow" aria-label="Airbrush Paint Flow" min={1} max={100}
+      value={opacity} valueLabel={opacity + '%'} onChange={event => onOpacity(event.target.valueAsNumber)} />}
     {mode === 'Pen' && profile === fanApplication && <>
       <CreativeSlider label="Bristle Spread" aria-label="Bristle Spread" min={0} max={100} value={spread} valueLabel={spread + '%'}
         onChange={event => onSpread(Number(event.target.value))} />
@@ -108,6 +112,8 @@ function EmbossHitArea({ tracks, bounds, preset }) {
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
+    if (track.airbrush) return <AirbrushMist key={index} track={track} bounds={bounds}
+      id={`${clipId}-airbrush-${markId}-${index}`} />;
     if (track.marble) return <MarbleBrushMark key={index} track={track} bounds={bounds}
       id={`${clipId}-marble-brush-${markId}-${index}`} />;
     if (track.flock) {
@@ -301,6 +307,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const stroke = { color, width, points: [point] };
     const fan = mode === 'Pen' && profile === fanApplication;
     const angled = mode === 'Pen' && profile === angledApplication;
+  const airbrushing = mode === 'Pen' && profile === airbrushApplication;
     if (fan) stroke.settings = {
       aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true, frayed: true, bristleTexture: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
@@ -315,6 +322,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     }
     if (mode === 'Pen' && profile === embossApplication) {
       stroke.settings = { mode: 'freehand', relief: embossRelief };
+      stroke.target = target;
+    }
+    if (mode === 'Pen' && profile === airbrushApplication) {
+      stroke.settings = { flow: opacity };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === marbleBrushApplication) {
@@ -400,6 +411,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
   const showBrushCursor = enabled && mode !== 'Pan';
   const angling = mode === 'Pen' && enabled && profile === angledApplication;
   const fanning = mode === 'Pen' && enabled && profile === fanApplication;
+  const airbrushing = mode === 'Pen' && enabled && profile === airbrushApplication;
   const trackHover = event => {
     if (showBrushCursor && event.pointerType !== 'touch') setHover(sample(event, bounds));
   };
@@ -496,7 +508,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}</g>
     <g clipPath={`url(#${clipId})`}>
-    <g clipPath={(foiling || embossing || (enabled && [flockApplication, marbleBrushApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
+    <g clipPath={(foiling || embossing || airbrushing || (enabled && [flockApplication, marbleBrushApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
@@ -508,7 +520,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     {!artworkStack && brushHit}
     </g>
   </g>
-  {showBrushCursor && ring && !fanning && <g aria-hidden="true" pointerEvents="none"
+  {showBrushCursor && ring && !fanning && !airbrushing && <g aria-hidden="true" pointerEvents="none"
     data-brush-cursor="" data-polish-brush-cursor={profile === polishBrushApplication ? '' : undefined}>
     {cursorTracks.map((track, index) => {
       const point = track.points.at(-1);
@@ -519,6 +531,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}
   </g>}
+  {airbrushing && ring && <AirbrushCursor point={ring} bounds={bounds} width={preview?.width ?? width} color={preview?.color ?? color} />}
   {fanning && ring && <FanCursor point={ring} bounds={bounds} width={preview?.width ?? width} spread={spread}/>}
   </>;
 }, (before, after) => {

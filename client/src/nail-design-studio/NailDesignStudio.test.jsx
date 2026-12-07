@@ -629,6 +629,61 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('aims the Airbrush nozzle at the pointer and saves a soft spray stroke', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const control = name => container.querySelector(`[aria-label="${name}"]`);
+    const nozzle = () => container.querySelector('[data-airbrush-cursor]');
+    const mist = () => container.querySelector('[data-airbrush-mist]');
+    try {
+      await click(container.querySelector('#nail-tool-brush'));
+      await act(async () => {
+        const brush = [...container.querySelectorAll('select')].find(select =>
+          [...select.options].some(option => option.value === 'anitaset.airbrush'));
+        brush.value = 'anitaset.airbrush';
+        brush.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      const pointer = (kind, x) => {
+        const event = new MouseEvent(kind, { bubbles: true, clientX: x, clientY: 240 });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+        return act(async () => hit.dispatchEvent(event));
+      };
+      await pointer('pointermove', 100);
+      expect(nozzle().querySelector('[data-airbrush-nozzle]')).not.toBeNull();
+      expect(container.querySelector('[data-brush-cursor]')).toBeNull();
+      const radius = Number(nozzle().querySelector('circle').getAttribute('r'));
+      await type(control('Spray width'), '45');
+      expect(Number(nozzle().querySelector('circle').getAttribute('r'))).toBeGreaterThan(radius);
+      await type(control('Airbrush Paint Flow'), '38');
+      await pointer('pointerdown', 100);
+      await pointer('pointerup', 135);
+      expect(mist().dataset.airbrushFlow).toBe('38');
+      expect(mist().querySelector('feGaussianBlur')).not.toBeNull();
+      await click(control('Undo'));
+      expect(mist()).toBeNull();
+      await click(control('Redo'));
+      const eraser = [...container.querySelectorAll('input[name="detail-brush-mode"]')]
+        .find(input => input.closest('label').textContent === 'Eraser');
+      await click(eraser);
+      await pointer('pointermove', 100);
+      expect(nozzle()).toBeNull();
+      expect(container.querySelector('[data-brush-cursor]')).not.toBeNull();
+      await click(control('Save Design'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(mist().dataset.airbrushFlow).toBe('38');
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('paints five localized Marble Brush streaks and restores the metallic vein and palette', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {

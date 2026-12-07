@@ -1,3 +1,4 @@
+import { airbrushApplication } from './Airbrush';
 import { marbleBrushApplication } from './marbleBrushGeometry';
 import { flockApplication } from './FlockBrush';
 import { embossApplication } from './Embossing';
@@ -42,7 +43,7 @@ export const polishBrushApplication = {
   tracks: stroke => [{ ...stroke, opacity: stroke.settings.opacity / 100 }],
 };
 
-export const brushApplications = [detailApplication, fanApplication, angledApplication];
+export const brushApplications = [detailApplication, fanApplication, angledApplication, airbrushApplication];
 export const artworkApplications = [...brushApplications, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, embossApplication, flockApplication, marbleBrushApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
