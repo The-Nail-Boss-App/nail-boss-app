@@ -135,6 +135,42 @@ describe('DS-03 Polish Studio repair', () => {
     expect(layers().querySelectorAll('li')).toHaveLength(1);
   });
 
+  it('browses 66 charms and restores a zodiac finish and sculpted charm after saving', async () => {
+    await click(container.querySelector('#nail-tool-charm-studio'));
+    const panel = container.querySelector('[aria-label="Charm Studio"]');
+    const tiles = () => panel.querySelectorAll('.studio-sticker-tray button');
+    const add = name => click(panel.querySelector(`[aria-label="Add ${name}"]`));
+    const change = (select, value) => act(async () => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(tiles()).toHaveLength(66);
+    const collection = panel.querySelector('select');
+    await change(collection, 'Antique Gothic');
+    expect(tiles()).toHaveLength(15);
+    await change(collection, 'Soft Sculpture');
+    expect(tiles()).toHaveLength(10);
+    await add('Axolotl');
+    await change(collection, '');
+    const search = panel.querySelector('input[type="search"]');
+    await type(search, 'zodiac scorpio');
+    expect(tiles()).toHaveLength(1);
+    await add('Scorpio');
+    const metal = [...panel.querySelectorAll('select')].find(select => select.value === '#d6a14c');
+    await change(metal, '#bbc5d2');
+
+    const placed = () => [...container.querySelectorAll('[data-sticker-id]')];
+    expect(placed()[0].querySelector('image').getAttribute('href')).toBe('/charms/axolotl.webp');
+    expect(placed()[1].querySelector('stop[offset=".47"]').getAttribute('stop-color')).toBe('#bbc5d2');
+    await click([...container.querySelectorAll('button')].find(item => item.textContent === 'Save Design'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(placed()).toHaveLength(2);
+    expect(placed()[0].querySelector('image').getAttribute('href')).toBe('/charms/axolotl.webp');
+    expect(placed()[1].querySelector('stop[offset=".47"]').getAttribute('stop-color')).toBe('#bbc5d2');
+  });
+
   it('places and edits raised embellishments with independent flips and per-nail history', async () => {
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const add = name => click(container.querySelector(`[aria-label="Add ${name}"]`));
