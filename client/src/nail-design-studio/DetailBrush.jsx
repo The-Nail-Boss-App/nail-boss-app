@@ -319,7 +319,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     }
     if (mode === 'Pen' && profile === marbleBrushApplication) {
       const { streak2, streak3, streak4, metal } = marbleBrushSettings;
-      stroke.settings = { aspect: bounds.height / bounds.width, streak2, streak3, streak4, metal };
+      stroke.settings = { aspect: bounds.height / bounds.width, streak2, streak3, streak4, metal, wetBlend: true };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === flockApplication) {

@@ -657,6 +657,8 @@ describe('DS-03 Polish Studio repair', () => {
       expect(marks()).toHaveLength(5);
       expect(marks()[2].dataset.marbleBrushColor).toBe('#1645AA');
       expect(marks()[4].dataset.marbleBrushStreak).toBe('metallic');
+      expect(marks()[0].dataset.marbleBrushFinish).toBe('wet-pigment');
+      expect(marks()[4].dataset.marbleBrushFinish).toBe('foil-leaf');
       expect(marks()[4].dataset.marbleBrushColor).toBe('#B89556');
       const outlines = marks().map(mark => mark.querySelector('polygon').getAttribute('points'));
       expect(new Set(outlines).size).toBe(5);
