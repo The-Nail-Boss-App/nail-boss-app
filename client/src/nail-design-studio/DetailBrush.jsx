@@ -1,3 +1,4 @@
+import { BloomingGelMark, bloomingGelApplication } from './BloomingGel';
 import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
 import { marbleBrushApplication } from './marbleBrushGeometry';
@@ -116,6 +117,8 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
       id={`${clipId}-airbrush-${markId}-${index}`} />;
     if (track.marble) return <MarbleBrushMark key={index} track={track} bounds={bounds}
       id={`${clipId}-marble-brush-${markId}-${index}`} />;
+    if (track.bloomingGel) return <BloomingGelMark key={index} track={track} bounds={bounds}
+      id={`${clipId}-blooming-gel-${markId}-${index}`} />;
     if (track.flock) {
       const id = `${clipId}-flock-${markId}-${index}`;
       const { texture, density } = track.settings;
@@ -223,7 +226,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, flockSettings, marbleBrushSettings, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -332,6 +335,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     if (mode === 'Pen' && profile === marbleBrushApplication) {
       const { streak2, streak3, streak4, metal } = marbleBrushSettings;
       stroke.settings = { aspect: bounds.height / bounds.width, streak2, streak3, streak4, metal, wetBlend: true };
+      stroke.target = target;
+    }
+    if (mode === 'Pen' && profile === bloomingGelApplication) {
+      stroke.settings = { spread: bloomingGelSpread };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === flockApplication) {
@@ -544,7 +551,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}</g>
     <g clipPath={`url(#${clipId})`}>
-    <g clipPath={(foiling || embossing || airbrushing || (enabled && [flockApplication, marbleBrushApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
+    <g clipPath={(foiling || embossing || airbrushing || (enabled && [flockApplication, marbleBrushApplication, bloomingGelApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
