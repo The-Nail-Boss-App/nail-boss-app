@@ -152,7 +152,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(piece().getAttribute('pointer-events')).toBe('visiblePainted');
   });
 
-  it('browses 66 charms and restores a zodiac finish and sculpted charm after saving', async () => {
+  it('browses 71 charms and restores a zodiac finish and sculpted charm after saving', async () => {
     await click(container.querySelector('#nail-tool-charm-studio'));
     const panel = container.querySelector('[aria-label="Charm Studio"]');
     const tiles = () => panel.querySelectorAll('.studio-sticker-tray button');
@@ -161,7 +161,9 @@ describe('DS-03 Polish Studio repair', () => {
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(tiles()).toHaveLength(66);
+    expect(tiles()).toHaveLength(71);
+    await click([...panel.querySelectorAll('button')].find(b => b.textContent === 'Studs, Rivets & Hoops'));
+    expect(tiles()).toHaveLength(7);
     const collection = panel.querySelector('select');
     await change(collection, 'Antique Gothic');
     expect(tiles()).toHaveLength(15);
