@@ -53,13 +53,3 @@ export function BloomingPresetArt({ preset, color }) {
     </g>}
   </g>;
 }
-
-export function BloomingPresetPicker({ color, onPlace }) {
-  return <div className="studio-sticker-tray" role="group" aria-label="Blooming presets">
-    {bloomingPresets.map(({ id, name }) => <button type="button" key={id} onClick={() => onPlace(id)}
-      aria-label={`Apply ${name}`}>
-      <svg viewBox="-48 -48 96 96" aria-hidden="true"><BloomingPresetArt preset={id} color={color} /></svg>
-      <span>{name}</span>
-    </button>)}
-  </div>;
-}

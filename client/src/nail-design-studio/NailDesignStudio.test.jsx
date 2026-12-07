@@ -1,3 +1,5 @@
+import { bloomingGelApplication } from './BloomingGel';
+import { createStroke } from './brushHistory';
 import { airbrushTravelDabs } from './Airbrush';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -609,12 +611,15 @@ describe('DS-03 Polish Studio repair', () => {
       await click(control('Undo'));
       expect(marks()).toHaveLength(1);
       await click(control('Redo'));
-      expect(control('Blooming presets').querySelectorAll('button')).toHaveLength(6);
-      await click(control('Apply Tropical Hibiscus'));
-      expect(marks()).toHaveLength(3);
-      expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
-      expect(marks()[2].dataset.bloomColor).toBe('#C52768');
+      expect(control('Blooming presets')).toBeNull();
       await click(control('Save Design'));
+      const storageKey = 'anitaset.hero-design.v1:nail-desk-hero';
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      saved.layers.push(createStroke('left-thumb', {
+        color: '#C52768', width: 30, points: [{ x: .5, y: .46 }],
+        settings: { spread: 58, preset: 'hibiscus' },
+      }, 'legacy-hibiscus', bloomingGelApplication));
+      localStorage.setItem(storageKey, JSON.stringify(saved));
       await act(async () => root.unmount());
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
