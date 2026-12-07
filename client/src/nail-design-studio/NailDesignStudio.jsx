@@ -1,5 +1,5 @@
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
-import { defaultInclusions, encapsulationMaterials, holidayInclusions, maxShellFills, readInclusions, shellApplication } from './Encapsulation';
+import { defaultInclusions, decodeInserts, encodeInserts, encapsulationMaterials, featuredInserts, holidayInclusions, maxShellFills, readInclusions, shellApplication, ShellViewAngle } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
 import { gelAsset, gelTools, GelToolTip, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
@@ -562,6 +562,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [anglePreview, setAnglePreview] = useState(false);
   const [previewAngle, setPreviewAngle] = useState(26);
   const [chainSnap, setChainSnap] = useState(false);
+  const [shellInserts, setShellInserts] = useState(featuredInserts);
   const [shellMaterials, setShellMaterials] = useState(defaultInclusions);
   const shellActive=activeToolId==='effects' && shellSelected;
   const [embossSelected, setEmbossSelected] = useState(false);
@@ -676,6 +677,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (!shellActive || !activeShell) return;
     setShellTint(activeShell.payload.settings.tint);
     setShellMaterials(readInclusions(activeShell.payload.settings.materials));
+    setShellInserts(decodeInserts(activeShell.payload.settings.inserts));
   }, [shellActive, activeShell]);
   const studioRoot = useRef(null);
   const [charmProperties, setCharmProperties] = useState(null);
@@ -1575,7 +1577,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setTilt(angle);setPlayingId(aquariumLayer.id);
   };
   const applyEncapsulation = addFill => {
-    const settings = { tint: shellTint, materials: shellMaterials.join('|'),
+    const settings = { tint: shellTint, materials: shellMaterials.join('|'), inserts: encodeInserts(shellInserts),
       fills: activeShell ? (activeShell.payload.settings.fills ?? 1) + Number(addFill) : 1,
       seed: activeShell?.payload.settings.seed ?? Math.floor(Math.random() * 0x100000000) };
     if (activeShell) {
@@ -1884,6 +1886,20 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                   <span>{material}</span><i aria-hidden="true" />
                 </button>)}
               </div>
+              <fieldset><legend>Place individual inserts</legend>
+                {shellInserts.map((insert, index) => {
+                  const change = update => setShellInserts(items => items.map((item, i) =>
+                    i === index ? { ...item, ...update } : item));
+                  return <div key={insert.name}>
+                    <CreativeAction aria-pressed={insert.enabled} onClick={() => change({ enabled: !insert.enabled })}>{insert.name}</CreativeAction>
+                    {insert.enabled && [['x', 'Horizontal'], ['y', 'Vertical'], ['depth', 'Depth'], ['angle', 'Rotation']].map(([key, label]) =>
+                      <CreativeSlider key={key} label={label} aria-label={insert.name + ' ' + label}
+                        min={key === 'angle' ? -180 : 0} max={key === 'angle' ? 180 : 100} value={insert[key]}
+                        valueLabel={insert[key] + (key === 'angle' ? '°' : '%')}
+                        onChange={event => change({ [key]: event.target.valueAsNumber })} />)}
+                  </div>;
+                })}
+              </fieldset>
               <CreativeAction onClick={() => applyEncapsulation(false)}>{activeShell ? 'Update Encapsulation' : 'Apply Encapsulation'}</CreativeAction>
               <CreativeAction disabled={(activeShell?.payload.settings.fills ?? 0) >= maxShellFills} onClick={() => applyEncapsulation(true)}>Fill Encapsulation</CreativeAction>
               <p>Keep selecting Fill Encapsulation until you reach the coverage you want, up to {maxShellFills} fills.</p>
@@ -2085,6 +2101,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
+                    <ShellViewAngle.Provider value={anglePreview && index === activeNailIndex ? previewAngle : 0}>
                     <DetailBrushLayer chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
@@ -2104,6 +2121,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                         dispatchBrush({ type: 'commit', notice, nailId: brushNailId(index),
                           layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) });
                       }}/>
+                    </ShellViewAngle.Provider>
                     {!customStacks[brushNailId(index)] && <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
                       clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}

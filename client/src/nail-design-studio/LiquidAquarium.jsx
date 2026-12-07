@@ -84,7 +84,7 @@ export function AquariumArtwork({track,bounds,layerId}){
       const elapsed=Math.min(.06,(now-last)/1000);last=now;
       let settled=true;
       moving.forEach((p,i)=>{
-        const target=targets[i], rate=1-Math.exp(-elapsed*(1.45+(i%6)*.18));
+        const target=targets[i], rate=1-Math.exp(-elapsed*(i % 5 === 0 ? 2.05 + (i % 3) * .26 : .68 + (i % 6) * .13));
         p.x+=(target.x-p.x)*rate;p.y+=(target.y-p.y)*rate;
         if(Math.hypot(target.x-p.x,target.y-p.y)>.001)settled=false;
       });
@@ -99,7 +99,7 @@ export function AquariumArtwork({track,bounds,layerId}){
   const pieces=inclusions(settings.seed);
   return <GelChamber tint={settings.tint} bounds={bounds}>
     <g data-aquarium-arrangement={active?frame:settings.arrangement}>
-      {positions.map((p,i)=><g key={i} transform={`translate(${p.x*bounds.width} ${p.y*bounds.height}) rotate(${pieces[i].turn}) scale(${bounds.width*(i%5===0?.048:.018)})`}>
+      {positions.map((p,i)=><g key={i} transform={`translate(${p.x*bounds.width} ${p.y*bounds.height}) rotate(${pieces[i].turn + (p.x - .5) * (i % 5 === 0 ? 245 : 105)}) scale(${bounds.width*(i%5===0?.048:.018)})`}>
         {i%5===0?<path d="M0-1 .25-.32 .95-.3 .4.14 .6.86 0 .45 -.6.86 -.4.14 -.95-.3 -.25-.32Z" fill={i%2?'#b8fbef':'#eed1ff'} stroke="#fff6cd" strokeWidth=".12"/>:
           <path d="M-.8-.5 .3-.75 .95.05 .2.76 -.78.4Z" fill={i%2?'#ffe398':'#ce9b45'}/>}
       </g>)}

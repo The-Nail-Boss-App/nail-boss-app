@@ -60,11 +60,33 @@ export function GelSurface({ gel }) {
   const midpoint = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
   const outline = 'M' + midpoint(points[count - 1], points[0]).join(' ') +
     points.map((point, i) => 'Q' + point.join(' ') + ' ' + midpoint(point, points[(i + 1) % count]).join(' ')).join('') + 'Z';
-  return <g data-molded-gel=""><defs><radialGradient id={id} cx=".33" cy=".23" r=".76">
-    <stop stopColor="#fff" stopOpacity=".72"/><stop offset=".3" stopColor="#fff" stopOpacity=".18"/>
-    <stop offset=".62" stopColor="#000" stopOpacity=".02"/><stop offset="1" stopColor="#251021" stopOpacity=".54"/>
-  </radialGradient></defs><path d={outline} fill={gel.color}/>
-    <path d={outline} fill={'url(#'+id+')'}/></g>;
+  const core = gel.radii.reduce((sum, radius) => sum + Math.min(35, radius), 0) / count;
+  const ridge = points.map(([x, y], i) => {
+    const radius = gel.radii[i];
+    const inset = Math.min(.72, core / Math.max(radius, 1) * .65);
+    return [x * inset, y * inset];
+  });
+  const rimLight = ridge.map(([x, y]) => `${x},${y}`).join(' ');
+  return <g data-molded-gel="">
+    <defs>
+      <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={-core * .28} cy={-core * .34} r={core * 1.1}>
+        <stop stopColor="#fff" stopOpacity=".64"/>
+        <stop offset=".34" stopColor="#fff" stopOpacity=".22"/>
+        <stop offset=".72" stopColor="#fff" stopOpacity="0"/>
+        <stop offset="1" stopColor="#2b192a" stopOpacity=".23"/>
+      </radialGradient>
+      <filter id={id + '-contact'} x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="1.9"/>
+      </filter>
+    </defs>
+    <path d={outline} transform="translate(1 2.4)" fill="#261322" opacity=".45"
+      filter={`url(#${id}-contact)`} pointerEvents="none"/>
+    <path d={outline} fill={gel.color} stroke="#30162b" strokeOpacity=".32" strokeWidth=".7"/>
+    <path d={outline} fill={`url(#${id})`}/>
+    <polygon points={rimLight} fill="#fff" opacity=".07" pointerEvents="none"/>
+    <path d={`M${-core * .54} ${-core * .21} Q${-core * .21} ${-core * .67} ${core * .24} ${-core * .48}`}
+      stroke="#fff" strokeWidth="1.25" strokeLinecap="round" fill="none" opacity=".32" pointerEvents="none"/>
+  </g>;
 }
 
 export function SculptSurface({ bounds, path, clip, draft, setDraft, onEdit, mode, color, size, shape }) {
