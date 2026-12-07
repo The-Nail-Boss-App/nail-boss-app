@@ -1,3 +1,4 @@
+import { airbrushTravelDabs } from './Airbrush';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import NailDesignStudio, { canScrollInWheelDirection, creamHeroSurfaceResponse, glitterHeroSurfaceResponse, initialNailDeskHeroState, jellyHeroSurfaceResponse, matteHeroSurfaceResponse, stageLightingOpacity, surfaceMaterialFinish } from './NailDesignStudio';
@@ -629,6 +630,23 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('deposits more airbrush pigment for slower motion regardless of input sample rate', () => {
+    const bounds = { x: 0, y: 0, width: 100, height: 200 };
+    const start = { x: .2, y: .5 };
+    const end = { x: .8, y: .5 };
+    const fast = airbrushTravelDabs([start, { ...end, travel: 40 }], bounds, 25);
+    const slow = airbrushTravelDabs([start, { ...end, travel: 100 }], bounds, 25);
+    const split = airbrushTravelDabs([start, { x: .5, y: .5, travel: 50 }, { ...end, travel: 50 }], bounds, 25);
+    expect(fast.length).toBeGreaterThan(1);
+    expect(fast).toHaveLength(slow.length);
+    expect(split).toHaveLength(slow.length);
+    slow.forEach((dab, index) => {
+      expect(dab.x).toBeCloseTo(fast[index].x);
+      expect(dab.dose).toBeGreaterThan(fast[index].dose);
+      expect(dab.dose).toBeCloseTo(split[index].dose);
+    });
+  });
+
   it('aims the Airbrush nozzle at the pointer and saves a soft spray stroke', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
@@ -671,13 +689,16 @@ describe('DS-03 Polish Studio repair', () => {
       await act(async () => jest.advanceTimersByTime(400));
       expect(buildup()).toBeGreaterThan(firstDensity);
       const heldDensity = buildup();
+      await act(async () => jest.advanceTimersByTime(19));
       await pointer('pointermove', 135, 220);
+      await act(async () => jest.advanceTimersByTime(32));
       await pointer('pointerup', 110, 250);
       await act(async () => jest.advanceTimersByTime(280));
       expect(buildup()).toBe(heldDensity);
       jest.useRealTimers();
       expect(mist().dataset.airbrushFlow).toBe('38');
       expect(mist().querySelector('feGaussianBlur')).not.toBeNull();
+      expect(mist().querySelectorAll('[data-airbrush-travel]').length).toBeGreaterThan(1);
       const sprayMask = mist().querySelector('mask');
       const maskPath = sprayMask.querySelector('path');
       expect(maskPath.getAttribute('d').match(/[ML]/g)).toEqual(['M', 'L', 'L']);

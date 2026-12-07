@@ -1,4 +1,4 @@
-import { AIRBRUSH_DWELL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
+import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
 import { marbleBrushApplication } from './marbleBrushGeometry';
 import { FlockFibers, flockApplication, flockShade } from './FlockBrush';
@@ -326,7 +326,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       stroke.target = target;
     }
     if (airbrushing) {
-      stroke.settings = { flow: opacity };
+      stroke.settings = { flow: opacity, timed: true };
       stroke.target = target;
     }
     if (mode === 'Pen' && profile === marbleBrushApplication) {
@@ -347,13 +347,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     owner.current = active;
     if (airbrushing) {
       active.holdPoint = point;
-      active.lastMoved = active.lastSampled = performance.now();
+      active.lastMoved = active.lastSampled = active.lastTravel = performance.now();
       active.dwellTimer = setInterval(() => {
         if (gesture.current !== active) return;
         const now = performance.now();
         const elapsed = Math.min(100, now - active.lastSampled);
         active.lastSampled = now;
         if (now - active.lastMoved < 75) return;
+        active.lastTravel = now;
         const points = active.stroke.points;
         const current = points.at(-1);
         const dwell = Math.min(AIRBRUSH_DWELL_LIMIT, (current.dwell ?? 0) + elapsed);
@@ -387,8 +388,15 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       active.holdPoint = point;
       active.lastMoved = performance.now();
     }
-    const points = airbrushing && point.x === last.x && point.y === last.y
-      ? active.stroke.points : [...active.stroke.points, point];
+    let points = active.stroke.points;
+    if (!airbrushing || point.x !== last.x || point.y !== last.y) {
+      if (airbrushing) {
+        const now = performance.now();
+        point.travel = Math.min(AIRBRUSH_TRAVEL_LIMIT, now - active.lastTravel);
+        active.lastTravel = now;
+      }
+      points = [...points, point];
+    }
     const stroke = { ...active.stroke, points };
     if (active.application === fanApplication || active.application === angledApplication || active.application === marbleBrushApplication) {
       active.stroke = stroke;
