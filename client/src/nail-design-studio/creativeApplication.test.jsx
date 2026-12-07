@@ -1,3 +1,4 @@
+import { marbleBrushApplication } from './marbleBrushGeometry';
 import { heroArtistFoilCollections } from './HeroArtistFoils';
 import { foilSettings, PrintedFoilPaint, transferFoilApplication } from './TransferFoil';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -249,4 +250,19 @@ test('full nail coverage uses one image, and reducing print scale shrinks it wit
     expect(render(50).match(/<image /g)).toHaveLength(1);
     expect(render(50)).not.toContain('<use');
   }
+});
+
+test('new marble passes break the leaf into clusters while saved first-release passes keep their continuous vein', () => {
+  const stroke = {
+    color: '#000000', width: 32,
+    points: [{ x: .52, y: .15 }, { x: .56, y: .33 }, { x: .43, y: .61 }, { x: .54, y: .86 }],
+    settings: { aspect: 4, streak2: '#FCF8F5', streak3: '#47B896', streak4: '#DA829D', metal: '#E9E10C' },
+  };
+  const original = applicationTracks(marbleBrushApplication, stroke);
+  const wet = applicationTracks(marbleBrushApplication, { ...stroke, settings: { ...stroke.settings, wetBlend: true } });
+  expect(wet).toHaveLength(5);
+  expect(wet[4].widths).toContain(0);
+  expect(wet[4].widths.some(width => width > 0)).toBe(true);
+  expect(original[4].widths.every(width => width > 0)).toBe(true);
+  expect(wet[0].points).not.toEqual(original[0].points);
 });
