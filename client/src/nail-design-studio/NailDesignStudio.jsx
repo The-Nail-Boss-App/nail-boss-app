@@ -1168,7 +1168,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setSelectedArtworkId(id);
     setSelectedStickerId(id);
     if (activeToolId === 'charm-studio') setRightPanelOpen(true);
-    if (foilActive || embossActive || flockActive) {
+    if ((molding && !sculpting) || foilActive || embossActive || flockActive) {
       setManagingLayers(true);
       setRightPanelOpen(true);
     }
@@ -1294,6 +1294,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const activateTool = toolId => {
     setSelectedArtworkId('');
     setGelDraft(null);
+    if (toolId === '3d-objects') {
+      setSculpting(!stickersByNail[currentNail]?.some(layer => layer.payload.assetId === gelAsset.id));
+    }
     setActiveToolId(toolId);
     if (toolId === 'transfer-foils') {
       setRightPanelOpen(true);
@@ -1670,6 +1673,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <label>Bead color <input type="color" value={gelColor} onChange={e=>{setGelColor(e.target.value);if(gelDraft)setGelDraft({...gelDraft,color:e.target.value});}}/></label>
             <p>{gelDraft ? 'Drag the bead edge to sculpt it.' : sculpting ? 'Tap the nail to place a bead.' : 'Select the cured gel to move or resize it.'}</p>
             {['Push / Pull','Pinch edge','Smooth'].map(m=><button type="button" key={m} aria-pressed={gelMode===m} onClick={()=>setGelMode(m)}>{m}</button>)}
+            {sculpting && !gelDraft && activeStickers.length > 0 && <button type="button" onClick={()=>setSculpting(false)}>Select cured gel</button>}
             {sculpting ? <button type="button" disabled={!gelDraft} onClick={()=>{
               const layer=createSticker(gelAsset,currentNail,uid('molded-gel'));
               layer.payload.gel={color:gelDraft.color,radii:gelDraft.radii};
@@ -1838,6 +1842,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {(molding || foilActive || placementTool || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
               target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
                 setArtworkTargetNotice('');
+                if (molding) setGelDraft(null);
                 setArtworkTarget(target);
               }} />}
             {(placementTool || bloomingGelActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
@@ -1933,7 +1938,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!paintingActive || drawingMode !== 'Pan'}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
-                    {molding && sculpting && activeNailIndex === index && <SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor}/>}
+                    {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor}/></g>}
                   </svg>
                 </button>
                 );
