@@ -645,7 +645,7 @@ describe('DS-03 Polish Studio repair', () => {
       await act(async () => surface.dispatchEvent(new MouseEvent('pointermove', {
         bubbles: true, clientX: 108, clientY: 235,
       })));
-      await act(async () => surface.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })));
+      await act(async () => surface.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 108, clientY: 235 })));
       expect(mark().parentElement.getAttribute('transform')).not.toBe(resized);
       await click(container.querySelector('[aria-label="Undo"]'));
       expect(mark().parentElement.getAttribute('transform')).toBe(resized);
@@ -661,6 +661,52 @@ describe('DS-03 Polish Studio repair', () => {
       expect(container.querySelectorAll('[data-molded-gel]')).toHaveLength(2);
       await keyDown(container.querySelector('[data-testid="nail-slot"]'), 'Delete');
       expect(container.querySelectorAll('[data-molded-gel]')).toHaveLength(1);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
+  it('undoes individual sculpt strokes before and after undoing Cure', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-3d-objects'));
+      const surface = container.querySelector('[data-sculpt-surface]');
+      surface.getScreenCTM = () => ({ inverse: () => ({}) });
+      surface.setPointerCapture = () => {};
+      const pointer = (type, x, y) => act(async () => surface.dispatchEvent(new MouseEvent(type, {
+        bubbles: true, clientX: x, clientY: y,
+      })));
+      const outline = () => container.querySelector('[data-molded-gel] > path:nth-of-type(2)').getAttribute('d');
+      const command = name => click(container.querySelector(`[aria-label="${name}"]`));
+      await pointer('pointerdown', 100, 225);
+      const bead = outline();
+      await pointer('pointerdown', 112, 225);
+      await pointer('pointermove', 120, 225);
+      await pointer('lostpointercapture', 120, 225);
+      const firstPull = outline();
+      expect(firstPull).not.toBe(bead);
+      await pointer('pointerdown', 120, 225);
+      await pointer('pointerup', 129, 225);
+      const secondPull = outline();
+      expect(secondPull).not.toBe(firstPull);
+      await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Cure Gel'));
+      await command('Undo');
+      expect(container.querySelector('[data-sculpt-surface]')).toBeTruthy();
+      expect(outline()).toBe(secondPull);
+      await command('Undo');
+      expect(outline()).toBe(firstPull);
+      await command('Undo');
+      expect(outline()).toBe(bead);
+      await command('Redo');
+      await command('Redo');
+      expect(outline()).toBe(secondPull);
+      await command('Redo');
+      expect(container.querySelector('[data-sculpt-surface]')).toBeNull();
+      expect(outline()).toBe(secondPull);
     } finally {
       window.DOMPoint = previousPoint;
     }

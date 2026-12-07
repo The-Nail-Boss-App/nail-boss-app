@@ -643,6 +643,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [gelShape, setGelShape] = useState('ball');
   const [gelSize, setGelSize] = useState(100);
   const [gelDraft,setGelDraft] = useState(null);
+  const curedDrafts = useRef(new WeakMap());
   const [draftHistory, setDraftHistory] = useState({ past: [], future: [] });
   const rememberGelDraft = useCallback(draft => {
     setDraftHistory(history => ({ past: [...history.past, { draft, size: gelSize }], future: [] }));
@@ -750,6 +751,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (applicationTarget === FRENCH_TIP_TARGET) layer.payload.target = applicationTarget;
     const scale = gelAsset.size * gelSize / 100;
     Object.assign(layer.transform, { x: gelDraft.x, y: gelDraft.y, scaleX: scale, scaleY: scale });
+    curedDrafts.current.set(layer, { draft: gelDraft, size: gelSize, history: draftHistory, addAnother });
     placeSticker(layer);
     resetGelDraft();
     setSculpting(addAnother);
@@ -1502,8 +1504,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const timer = window.setTimeout(() => autosave.current(), 2000);
     return () => window.clearTimeout(timer);
   }, [autosaveReady, autosaveVersion, layers]);
+  // A cure creates a placed layer. Keep its draft snapshot attached to that
+  // immutable layer so the placement timeline can reopen it for sculpting.
+  const getCuredDraft = entry => entry?.before.length === 0 && entry.after.length === 1
+    ? curedDrafts.current.get(entry.after[0].layer) : undefined;
+  const undoCure = molding && getCuredDraft(brush.placementPast[currentNail]?.at(-1));
+  const redoCure = molding && getCuredDraft(brush.placementFuture[currentNail]?.at(-1));
+  const canRedoCure = !redoCure || gelDraft === redoCure.draft && gelSize === redoCure.size;
   const undo = () => {
     if (molding && sculpting && stepGelDraft('past')) return;
+    if (undoCure) {
+      dispatchBrush({ type: 'undo-placement', nailId: currentNail });
+      setGelDraft(undoCure.draft);
+      setGelSize(undoCure.size);
+      setGelColor(undoCure.draft.color);
+      setDraftHistory(undoCure.history);
+      setSculpting(true);
+      setManagingLayers(false);
+      setSelectedArtworkId('');
+      return;
+    }
     if (artworkHistory) { dispatchBrush({ type: usePlacementHistory ? 'undo-placement' : 'undo', nailId: currentNail }); return; }
     if (polishPast.length) {
       const previous = polishPast[polishPast.length - 1];
@@ -1516,6 +1536,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
   const redo = () => {
     if (molding && sculpting && stepGelDraft('future')) return;
+    if (redoCure) {
+      if (!canRedoCure) return;
+      dispatchBrush({ type: 'redo-placement', nailId: currentNail });
+      resetGelDraft();
+      setSculpting(redoCure.addAnother);
+      setManagingLayers(!redoCure.addAnother);
+      return;
+    }
     if (artworkHistory) { dispatchBrush({ type: usePlacementHistory ? 'redo-placement' : 'redo', nailId: currentNail }); return; }
     if (polishFuture.length) {
       const next = polishFuture[0];
@@ -1693,7 +1721,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
         <section className="nail-design-studio__command-group nail-design-studio__command-group--edit" aria-label="Edit">
           <h2>Edit</h2><div className="nail-design-studio__command-row">
-            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !history.length && (artworkHistory || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && !future.length && (artworkHistory || !polishFuture.length) })}
+            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !history.length && (artworkHistory || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && (!canRedoCure || !future.length && (artworkHistory || !polishFuture.length)) })}
           </div>
         </section>
         <section className="nail-design-studio__command-group nail-design-studio__command-group--publish" aria-label="Publish">
@@ -1799,6 +1827,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                   onClick={() => setGelMode(tool.name)}><GelToolTip tool={tool}/><span>{tool.name}</span></button>)}
               </div>
             </>}
+            {sculpting && (draftHistory.past.length > 0 || draftHistory.future.length > 0) && <div aria-label="Gel edit history" role="group">
+              <CreativeAction disabled={!draftHistory.past.length} onClick={() => stepGelDraft('past')}>Undo Gel Edit</CreativeAction>
+              <CreativeAction disabled={!draftHistory.future.length} onClick={() => stepGelDraft('future')}>Redo Gel Edit</CreativeAction>
+              <output aria-live="polite">Gel edits: {draftHistory.past.length}</output>
+            </div>}
             {gelDraft && <CreativeAction destructive onClick={() => { rememberGelDraft(gelDraft); setGelDraft(null); }}>Delete Bead</CreativeAction>}
             {!sculpting && curedGelSelected && <CreativeAction destructive disabled={selectedArtwork.locked}
               onClick={() => editArtwork('remove-artwork')}>Delete Gel</CreativeAction>}

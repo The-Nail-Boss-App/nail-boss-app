@@ -98,52 +98,60 @@ export function SculptSurface({ bounds, path, clip, draft, setDraft, onEdit, mod
   const position = e => new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse());
   const center = draft && { x: bounds.x + bounds.width*draft.x, y: bounds.y + bounds.height*draft.y };
   const local = point => ({ x:(point.x-center.x)/scale, y:(point.y-center.y)/scale });
+  const update = event => {
+    const drag = owner.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    const point = position(event);
+    if (mode === 'Move bead') {
+      const x = drag.original.x + (point.x - drag.start.x) / bounds.width;
+      const y = drag.original.y + (point.y - drag.start.y) / bounds.height;
+      const centerPoint = new DOMPoint(bounds.x + x * bounds.width, bounds.y + y * bounds.height);
+      if (event.currentTarget.isPointInFill && !event.currentTarget.isPointInFill(centerPoint)) return;
+      if (x === drag.next.x && y === drag.next.y) return;
+      drag.next = { ...drag.next, x, y };
+    } else {
+      const next = local(point);
+      const prev = drag.last;
+      drag.last = next;
+      const distance = Math.hypot(next.x - prev.x, next.y - prev.y);
+      if (!distance) return;
+      const steps = Math.min(48, Math.ceil(distance / 3));
+      const sample = i => ({
+        x: prev.x + (next.x - prev.x) * i / steps,
+        y: prev.y + (next.y - prev.y) * i / steps,
+      });
+      let radii = drag.next.radii;
+      for (let i = 0; i < steps; i++) radii = sculpt(radii, sample(i), sample(i + 1), mode);
+      if (radii.every((radius, i) => radius === drag.next.radii[i])) return;
+      drag.next = { ...drag.next, radii };
+    }
+    setDraft(drag.next);
+  };
+  const finish = event => {
+    const drag = owner.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    if (event.type === 'pointerup') update(event);
+    owner.current = null;
+    const { original, next } = drag;
+    if (original.x !== next.x || original.y !== next.y ||
+        original.radii.some((radius, index) => radius !== next.radii[index])) onEdit(original);
+  };
   return <g clipPath={'url(#'+clip+')'}>
     {draft && <g transform={`translate(${center.x} ${center.y}) scale(${scale})`}><GelSurface gel={draft}/></g>}
     <path data-sculpt-surface="" d={path} fill="transparent" style={{ touchAction: 'none', cursor }} onClick={e=>e.stopPropagation()}
-      onPointerDown={e=>{
-        if (e.button !== 0 || owner.current || e.shiftKey || e.ctrlKey || e.metaKey) return;
-        e.currentTarget.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
-        e.stopPropagation();const pt=position(e);
-        if(!draft){ onEdit(null); setDraft({color,radii:bead(shape),x:(pt.x-bounds.x)/bounds.width,y:(pt.y-bounds.y)/bounds.height}); return; }
-        owner.current={id:e.pointerId,last:local(pt), start: pt, original:draft}; e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={e=>{
-        const drag=owner.current;if(!drag || drag.id!==e.pointerId)return;
-        const point = position(e);
-        if (mode === 'Move bead') {
-          const x = drag.original.x + (point.x - drag.start.x) / bounds.width;
-          const y = drag.original.y + (point.y - drag.start.y) / bounds.height;
-          const svg = e.currentTarget.ownerSVGElement;
-          const centerPoint = new DOMPoint(bounds.x + x * bounds.width, bounds.y + y * bounds.height);
-          if (!svg || (e.currentTarget.isPointInFill && !e.currentTarget.isPointInFill(centerPoint))) return;
-          if (x === drag.original.x && y === drag.original.y && !drag.moved) return;
-          drag.moved = true;
-          setDraft(value => value && ({ ...value, x, y }));
+      onPointerDown={event => {
+        if (event.button !== 0 || owner.current || event.shiftKey || event.ctrlKey || event.metaKey) return;
+        event.currentTarget.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
+        event.stopPropagation();
+        const point = position(event);
+        if (!draft) {
+          onEdit(null);
+          setDraft({ color, radii: bead(shape), x: (point.x - bounds.x) / bounds.width, y: (point.y - bounds.y) / bounds.height });
           return;
         }
-        const next=local(point),prev=drag.last;drag.last=next;
-        const distance = Math.hypot(next.x - prev.x, next.y - prev.y);
-        if (!distance) return;
-        drag.moved = true;
-        const steps = Math.min(48, Math.ceil(distance / 3));
-        const sample = i => ({
-          x: prev.x + (next.x - prev.x) * i / steps,
-          y: prev.y + (next.y - prev.y) * i / steps,
-        });
-        setDraft(value => {
-          if (!value) return value;
-          let radii = value.radii;
-          for (let i = 0; i < steps; i++) radii = sculpt(radii, sample(i), sample(i + 1), mode);
-          return { ...value, radii };
-        });
+        owner.current = { id: event.pointerId, last: local(point), start: point, original: draft, next: draft };
+        event.currentTarget.setPointerCapture(event.pointerId);
       }}
-      onPointerUp={event => {
-        const drag = owner.current;
-        if (drag?.id !== event.pointerId) return;
-        owner.current = null;
-        if (drag.moved) onEdit(drag.original);
-      }}
-      onLostPointerCapture={e=>{if(owner.current?.id===e.pointerId){const original = owner.current.original; owner.current = null; setDraft(value => value ? original : value);}}}/>
+      onPointerMove={update} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} />
   </g>;
 }
