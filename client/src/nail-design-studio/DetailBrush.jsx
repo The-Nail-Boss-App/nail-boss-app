@@ -1,3 +1,4 @@
+import { chainApplication, ChainMarks } from './ChainPen';
 import { BloomingGelMark, bloomingGelApplication } from './BloomingGel';
 import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
@@ -119,6 +120,7 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
       id={`${clipId}-marble-brush-${markId}-${index}`} />;
     if (track.bloomingGel) return <BloomingGelMark key={index} track={track} bounds={bounds}
       id={`${clipId}-blooming-gel-${markId}-${index}`} />;
+    if (track.chain) return <ChainMarks key={index} track={track} bounds={bounds}/>;
     if (track.flock) {
       const id = `${clipId}-flock-${markId}-${index}`;
       const { texture, density } = track.settings;
@@ -226,7 +228,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, chainStyle, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -312,6 +314,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     const fan = mode === 'Pen' && profile === fanApplication;
     const angled = mode === 'Pen' && profile === angledApplication;
     const airbrushing = mode === 'Pen' && profile === airbrushApplication;
+    if(profile === chainApplication){stroke.settings={style:chainStyle};stroke.target=target;}
     if (fan) stroke.settings = {
       aspect: bounds.height / bounds.width, spread, opacity, anchoredGaps: true, splayed: true, broad: true, frayed: true, bristleTexture: true,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
@@ -520,7 +523,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = {
         ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
       };
-      const draggable = selecting && onMoveArtwork && [embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
+      const draggable = selecting && onMoveArtwork && [chainApplication.kind, embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
       const preset = (record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset') ||
         (record.stroke?.kind === bloomingGelApplication.kind && Boolean(record.stroke.settings.preset));
       const anchor = preset ? record.stroke.points[0] : { x: .5, y: .5 };
@@ -552,7 +555,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}</g>
     <g clipPath={`url(#${clipId})`}>
-    <g clipPath={(foiling || embossing || airbrushing || (enabled && [flockApplication, marbleBrushApplication, bloomingGelApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
+    <g clipPath={(foiling || embossing || airbrushing || (enabled && [chainApplication, flockApplication, marbleBrushApplication, bloomingGelApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
