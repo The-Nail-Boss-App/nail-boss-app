@@ -11,7 +11,7 @@ import { artistFlorals } from './ArtistFlorals';
 import { artistHearts } from './ArtistHearts';
 import { embellishments, EmbellishmentArtwork } from './Embellishments';
 import { charmCollections, charmMetals } from './CharmCatalog';
-import { CreativeSlider } from './StudioPrimitives';
+import { CreativeAction, CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const allDecals = [...artistHearts, ...loveNotes, ...artistFlorals, ...stickers];
@@ -297,8 +297,8 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       {!results.length && <p role="status">No decals match your search.</p>}
     </>}
     {isCharm && <>
-      <button type="button" aria-pressed={charmCollection === hardwareCollection}
-        onClick={() => {setCharmSearch('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</button>
+      <CreativeAction aria-pressed={charmCollection === hardwareCollection}
+        onClick={() => {setCharmSearch('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</CreativeAction>
       <label className="studio-sticker-selection">Collection
         <select value={charmCollection} onChange={event => setCharmCollection(event.target.value)}>
           <option value="">All collections</option><option>{hardwareCollection}</option>
@@ -401,13 +401,19 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     ? `translate(${bounds.x + crownX(x) * bounds.width} ${centerY + crownY(x) * bounds.width})`
     : `translate(${centerX} ${centerY})`;
   const artworkTransform = `${anchor} rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
+  const dragPoint = (event, inverse) => {
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse);
+    return asset?.id === gelAsset.id
+      ? { x: (point.x - bounds.x) / bounds.width, y: (point.y - bounds.y) / bounds.height }
+      : surfacePoint(point, bounds);
+  };
   const start = event => {
     if (!editable || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || drag.current) return;
     const node = event.currentTarget;
     const matrix = node.ownerSVGElement.getScreenCTM();
     if (!matrix) return;
     const inverse = matrix.inverse();
-    const origin = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse), bounds);
+    const origin = dragPoint(event, inverse);
     event.stopPropagation();
     event.preventDefault();
     node.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
@@ -417,7 +423,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
   };
   const position = event => {
     const gesture = drag.current;
-    const point = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(gesture.inverse), bounds);
+    const point = dragPoint(event, gesture.inverse);
     const next = {
       x: clampPosition(gesture.x + (point.x - gesture.origin.x)),
       y: clampPosition(gesture.y + (point.y - gesture.origin.y)),

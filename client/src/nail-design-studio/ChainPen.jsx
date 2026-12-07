@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 export const chainStyles=['Fine cable','Curb','Rope','Ball'];
 export const chainMetals={Gold:'#D6A14C',Silver:'#BBC5D2',Gunmetal:'#525761'};
 export const chainApplication={
@@ -37,17 +38,42 @@ export function chainLinks(points,bounds,pitch){
 export function ChainMarks({track,bounds}){
   const id=useId(),style=track.settings.style,size=track.width*bounds.width/100;
   const links=chainLinks(track.points,bounds,size*(style==='Ball'?.9:.74));
-  return <g data-chain-style={style}><defs><linearGradient id={id} x2=".35" y2="1">
-    <stop stopColor="#302d32"/><stop offset=".24" stopColor={track.color}/><stop offset=".42" stopColor="#fff9eb"/><stop offset=".59" stopColor={track.color}/><stop offset="1" stopColor="#46414b"/>
-  </linearGradient></defs>{links.map(({x,y,angle},i)=><g key={i} data-chain-link="" transform={`translate(${x} ${y}) rotate(${angle}) scale(${size})`}>
-    {style==='Ball'?<circle r=".43" fill={`url(#${id})`}/>:
-    style==='Rope'?<path d="M-.5 .2Q-.1-.55 .5-.18M-.5 .38Q0-.35 .5 0" fill="none" stroke={`url(#${id})`} strokeWidth=".23" strokeLinecap="round"/>:
-    <ellipse rx=".52" ry={style==='Curb'?.26:i%2?.16:.34} transform={style==='Curb'?'rotate(-24)':undefined} fill="none" stroke={`url(#${id})`} strokeWidth=".18"/>}
+  const metal = `url(#${id})`;
+  const rope = 'M-.55 .14Q-.12-.5 .55-.13M-.55 .34Q0-.28 .55 .06';
+  return <g data-chain-style={style}><defs>
+    <linearGradient id={id} x2=".28" y2="1">
+      <stop stopColor="#2b212b"/><stop offset=".2" stopColor={track.color}/><stop offset=".38" stopColor="#fff7e2"/>
+      <stop offset=".45" stopColor="#fff"/><stop offset=".57" stopColor={track.color}/>
+      <stop offset=".82" stopColor="#39313a"/><stop offset="1" stopColor={track.color}/>
+    </linearGradient>
+    <radialGradient id={id+'-ball'} cx=".32" cy=".25" r=".76">
+      <stop stopColor="#fff"/><stop offset=".27" stopColor={track.color}/><stop offset=".67" stopColor={track.color}/>
+      <stop offset="1" stopColor="#30252d"/>
+    </radialGradient>
+  </defs>{links.map(({x,y,angle},i)=><g key={i} data-chain-link="" transform={`translate(${x} ${y}) rotate(${angle}) scale(${size})`}>
+    {style === 'Ball' ? <>
+      <path d="M-.54 0H.54" stroke={metal} strokeWidth=".13"/>
+      <ellipse cy=".12" rx=".42" ry=".36" fill="#221322" opacity=".52"/>
+      <circle r=".41" fill={`url(#${id}-ball)`}/>
+    </> : style === 'Rope' ? <>
+      <path d={rope} transform="translate(0 .09)" fill="none" stroke="#221322" strokeWidth=".27" opacity=".55"/>
+      <path d={rope} fill="none" stroke={metal} strokeWidth=".24" strokeLinecap="round"/>
+    </> : <g transform={style === 'Curb' ? 'rotate(-24)' : undefined}>
+      <ellipse cy=".10" rx=".52" ry={style === 'Curb' ? .26 : i % 2 ? .16 : .34}
+        fill="none" stroke="#1f1822" strokeWidth=".24" opacity=".55"/>
+      <ellipse rx=".52" ry={style === 'Curb' ? .26 : i % 2 ? .16 : .34}
+        fill="none" stroke={metal} strokeWidth=".19"/>
+    </g>}
   </g>)}</g>;
 }
 
 export function ChainControls({value,onChange}){
-  return <fieldset><legend>Chain Pen</legend><label>Chain style<select value={value.style} onChange={e=>onChange({...value,style:e.target.value})}>{chainStyles.map(s=><option key={s}>{s}</option>)}</select></label>
-    <label>Chain metal<select value={value.color} onChange={e=>onChange({...value,color:e.target.value})}>{Object.entries(chainMetals).map(([name,v])=><option value={v} key={name}>{name}</option>)}</select></label>
-    <label>Link size<input type="range" min="2" max="16" value={value.width} onChange={e=>onChange({...value,width:e.target.valueAsNumber})}/></label></fieldset>;
+  return <fieldset><legend>Chain Pen</legend>
+    <CreativeModeSelector label="Chain style" value={value.style} onChange={style => onChange({ ...value, style })}
+      options={chainStyles.map(style => ({ value: style, label: style }))} />
+    <CreativeModeSelector label="Chain metal" value={value.color} onChange={color => onChange({ ...value, color })}
+      options={Object.entries(chainMetals).map(([label, color]) => ({ value: color, label }))} />
+    <CreativeSlider label="Link size" aria-label="Link size" min={2} max={16} value={value.width}
+      valueLabel={value.width + '%'} onChange={event => onChange({ ...value, width: event.target.valueAsNumber })} />
+  </fieldset>;
 }

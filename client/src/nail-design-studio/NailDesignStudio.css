@@ -1319,3 +1319,42 @@
   width: auto;
   max-width: 130px;
 }
+
+.studio-molding-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.studio-molding-tools button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 7px 2px;
+  border: 1px solid #523d59;
+  border-radius: 8px;
+  background: linear-gradient(#302338, #1c1523);
+  color: #fff1fa;
+  font-size: .72rem;
+}
+
+.studio-molding-tools button[aria-pressed="true"] {
+  border-color: #ff76c8;
+  background: linear-gradient(#60304f, #301e36);
+}
+
+.studio-molding-tools svg {
+  width: 34px;
+  height: 20px;
+}
+
+#creative-tools-panel > [aria-label="Brush tools"],
+.studio-encapsulation .studio-creative-mode {
+  margin-block: 8px;
+}
+
+.studio-creative-action[aria-pressed="true"] {
+  border-color: #ff2da0;
+  background: linear-gradient(145deg, #63274c, #34213c);
+}

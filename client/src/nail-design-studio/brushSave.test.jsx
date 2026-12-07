@@ -86,11 +86,8 @@ test.each([
     await act(async () => root.render(<NailDesignStudio ref={studio}/>));
     await click(host.querySelector('#nail-tool-brush'));
     if (profile === 'Fan') {
-      const selector = host.querySelector('.studio-detail-brush select');
-      await act(async () => {
-        selector.value = 'anitaset.fan-brush';
-        selector.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await click([...host.querySelectorAll('[aria-label="Brush tools"] button')]
+        .find(button => button.textContent === 'Signature Fan Brush'));
     }
     await draw(40);
     await draw(50);
