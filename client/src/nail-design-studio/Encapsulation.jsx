@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { createContext, useContext, useId } from 'react';
 
 export const encapsulationMaterials = ['Opal foil', 'Gold foil', 'Glitter', 'Microbeads'];
 export const holidayInclusions = {
@@ -16,9 +16,32 @@ export const maxShellFills = 12;
 export const defaultInclusions = encapsulationMaterials.slice(0, 2);
 export const readInclusions = value => value === undefined ? defaultInclusions : value ? value.split('|') : [];
 
+export const ShellViewAngle = createContext(0);
+export const featuredInserts = [
+  { name: 'Foil flake', x: 39, y: 44, depth: 20, angle: -18, enabled: false },
+  { name: 'Pearl bead', x: 61, y: 60, depth: 72, angle: 0, enabled: false },
+];
+export const encodeInserts = inserts => JSON.stringify(inserts.map(({ enabled, x, y, depth, angle }) =>
+  [Number(enabled), x, y, depth, angle]));
+export function decodeInserts(value) {
+  if (value === undefined) return featuredInserts;
+  try {
+    const rows = JSON.parse(value);
+    if (!Array.isArray(rows) || rows.length !== featuredInserts.length) return null;
+    if (!rows.every(row => Array.isArray(row) && row.length === 5 && [0, 1].includes(row[0]) &&
+      row.slice(1, 4).every(v => Number.isInteger(v) && v >= 0 && v <= 100) &&
+      Number.isInteger(row[4]) && Math.abs(row[4]) <= 180)) return null;
+    return rows.map(([enabled, x, y, depth, angle], index) =>
+      ({ ...featuredInserts[index], enabled: Boolean(enabled), x, y, depth, angle }));
+  } catch {
+    return null;
+  }
+}
+
 export const shellApplication={
   kind:'anitaset.encapsulation',version:1,name:'Encapsulation',maxWidth:100,maxTrackWidth:100,
   validSettings:s=>Number.isInteger(s.seed)&&s.seed>=0&&s.seed<=0xffffffff&&validShellTint(s.tint) && (s.fills === undefined || Number.isInteger(s.fills) && s.fills >= 1 && s.fills <= maxShellFills) &&
+    (s.inserts === undefined || typeof s.inserts === 'string' && decodeInserts(s.inserts) !== null) &&
     (s.materials === undefined || typeof s.materials === 'string' &&
       readInclusions(s.materials).every(material => validMaterials.includes(material))),
   tracks:stroke=>[{...stroke,shell:true}],
@@ -46,12 +69,16 @@ export function GelChamber({bounds,tint,children}){
     {children}
     <rect width={width} height={height} fill={`url(#${id}-body)`}/>
     <path d={`M${width*.14} ${height*.77} Q${width*.04} ${height*.12} ${width*.37} ${height*.05} Q${width*.18} ${height*.16} ${width*.14} ${height*.77}Z`} fill={`url(#${id}-shine)`}/>
+    <path d={`M${width * .23} ${height * .10} Q${width * .5} ${-height * .035} ${width * .77} ${height * .10}`}
+      fill="none" stroke="#edfaff" strokeOpacity=".37" strokeWidth={width * .017} />
     <path d={`M${width*.73} ${height*.13} Q${width*.91} ${height*.36} ${width*.78} ${height*.76}`} fill="none" stroke="#e7fffc" strokeOpacity=".42" strokeWidth={width*.012}/>
   </g>;
 }
 
 export function EncapsulatedArtwork({ track, bounds }) {
   const { settings } = track;
+  const angle = useContext(ShellViewAngle);
+  const id = useId();
   const materials = readInclusions(settings.materials);
   const holiday = materials.filter(item => holidayPieces.includes(item));
   const pieces = Array.from({ length: settings.fills ?? 1 }, (_, fill) =>
@@ -60,7 +87,11 @@ export function EncapsulatedArtwork({ track, bounds }) {
         ? holiday[(index + fill * 6) % holiday.length]
         : encapsulationMaterials[index < 16 ? 0 : index < 32 ? 1 : index % 2 ? 2 : 3],
     })).filter(piece => materials.includes(piece.type))).flat();
+  const inserts = decodeInserts(settings.inserts).filter(insert => insert.enabled).sort((a, b) => b.depth - a.depth);
   return <GelChamber bounds={bounds} tint={settings.tint}>
+    <defs><radialGradient id={id} cx=".28" cy=".22">
+      <stop stopColor="#fff"/><stop offset=".48" stopColor="#f9e3ee"/><stop offset="1" stopColor="#88758c"/>
+    </radialGradient></defs>
     {['deep', 'shallow'].map(depth => <g key={depth} data-inclusion-depth={depth}>
       {depth === 'shallow' && <rect width={bounds.width} height={bounds.height}
         fill={settings.tint === 'Teal' ? '#089b95' : '#d3e8ee'} opacity=".12" />}
@@ -87,5 +118,22 @@ export function EncapsulatedArtwork({ track, bounds }) {
         </g>
       ))}
     </g>)}
+    {inserts.map(insert => {
+      const depth = insert.depth / 100;
+      const x = bounds.width * (insert.x / 100 - Math.sin(angle * Math.PI / 180) * depth * .085);
+      const y = bounds.height * insert.y / 100;
+      return <g key={insert.name} data-featured-insert={insert.name}
+        transform={`translate(${x} ${y}) rotate(${insert.angle}) scale(${bounds.width * (1 - depth * .13)})`}
+        opacity={1 - depth * .30}>
+        {insert.name === 'Foil flake' ? <>
+          <path d="M-.073-.023 -.019-.064 .069-.041 .057 .035 -.027 .052Z" fill="#8bcbd5" stroke="#eafff9" strokeWidth=".004"/>
+          <path d="M-.073-.023 -.019-.064 .057 .035Z" fill="#f5d5fc"/>
+          <path d="M-.019-.064 .069-.041 .057 .035Z" fill="#a4cdfc"/>
+        </> : <>
+          <ellipse cy=".009" rx=".046" ry=".036" fill="#453051" opacity=".4"/>
+          <circle r=".043" fill={`url(#${id})`}/>
+        </>}
+      </g>;
+    })}
   </GelChamber>;
 }
