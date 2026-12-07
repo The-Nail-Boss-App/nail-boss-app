@@ -649,8 +649,8 @@ describe('DS-03 Polish Studio repair', () => {
       const hit = container.querySelector('.studio-detail-brush-hit');
       hit.getScreenCTM = () => ({ inverse: () => ({}) });
       hit.setPointerCapture = () => {};
-      const pointer = (kind, x) => {
-        const event = new MouseEvent(kind, { bubbles: true, clientX: x, clientY: 240 });
+      const pointer = (kind, x, y = 240) => {
+        const event = new MouseEvent(kind, { bubbles: true, clientX: x, clientY: y });
         Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
         return act(async () => hit.dispatchEvent(event));
       };
@@ -661,10 +661,31 @@ describe('DS-03 Polish Studio repair', () => {
       await type(control('Spray width'), '45');
       expect(Number(nozzle().querySelector('circle').getAttribute('r'))).toBeGreaterThan(radius);
       await type(control('Airbrush Paint Flow'), '38');
+      jest.useFakeTimers();
       await pointer('pointerdown', 100);
-      await pointer('pointerup', 135);
+      expect(mist().querySelector('[data-airbrush-dwell]')).toBeNull();
+      await act(async () => jest.advanceTimersByTime(240));
+      const buildup = () => Number(mist().querySelector('[data-airbrush-dwell]').getAttribute('opacity'));
+      const firstDensity = buildup();
+      expect(firstDensity).toBeGreaterThan(0);
+      await act(async () => jest.advanceTimersByTime(400));
+      expect(buildup()).toBeGreaterThan(firstDensity);
+      const heldDensity = buildup();
+      await pointer('pointermove', 135, 220);
+      await pointer('pointerup', 110, 250);
+      await act(async () => jest.advanceTimersByTime(280));
+      expect(buildup()).toBe(heldDensity);
+      jest.useRealTimers();
       expect(mist().dataset.airbrushFlow).toBe('38');
       expect(mist().querySelector('feGaussianBlur')).not.toBeNull();
+      const sprayMask = mist().querySelector('mask');
+      const maskPath = sprayMask.querySelector('path');
+      expect(maskPath.getAttribute('d').match(/[ML]/g)).toEqual(['M', 'L', 'L']);
+      expect(maskPath.getAttribute('fill')).toBe('none');
+      expect(maskPath.getAttribute('stroke')).toBe('#fff');
+      expect(maskPath.getAttribute('stroke-linejoin')).toBe('round');
+      expect(mist().querySelector('g[mask]').getAttribute('mask')).toBe(`url(#${sprayMask.id})`);
+      expect(mist().querySelector('clipPath')).toBeNull();
       await click(control('Undo'));
       expect(mist()).toBeNull();
       await click(control('Redo'));
@@ -679,7 +700,9 @@ describe('DS-03 Polish Studio repair', () => {
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
       expect(mist().dataset.airbrushFlow).toBe('38');
+      expect(buildup()).toBe(heldDensity);
     } finally {
+      jest.useRealTimers();
       window.DOMPoint = previousPoint;
     }
   });
