@@ -1903,7 +1903,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
                         layers={[layer]} bounds={renderedSurface.bounds} tipClipId={tipClipId} clipId={`hero-effect-mask-${index}`}
-                        editable={!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan'} selectedArtwork={selectedArtworkId}
+                        editable={!chainDrawing && (!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan')} selectedArtwork={selectedArtworkId}
                         constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                       strokes={brushStrokes[brushNailId(index)]} selecting={(managingLayers || embossActive) && !paintingActive} selectedArtwork={selectedArtworkId}
                       onMoveArtwork={(id, transform) => dispatchBrush({
@@ -1918,7 +1918,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                           layer: drawingMode === 'Eraser' ? createErase(brushNailId(index), stroke, uid('detail-erase')) : createStroke(brushNailId(index), stroke, uid(paintingIdPrefix), paintingProfile) });
                       }}/>
                     {!customStacks[brushNailId(index)] && <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
-                      clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!paintingActive || drawingMode !== 'Pan'}
+                      clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                   </svg>

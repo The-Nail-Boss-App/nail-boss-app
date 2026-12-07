@@ -10,12 +10,12 @@ export const chainApplication={
 export function chainLinks(points,bounds,pitch){
   const local=p=>({x:bounds.x+p.x*bounds.width,y:bounds.y+p.y*bounds.height});
   const first=local(points[0]), links=[{...first,angle:0}];
-  let prev=first,remaining=pitch;
+  let prev=first,remaining=pitch,hasDirection=false;
   for(const point of points.slice(1)){
     const next=local(point),dx=next.x-prev.x,dy=next.y-prev.y,length=Math.hypot(dx,dy);
     if(!length)continue;
     const angle=Math.atan2(dy,dx)*180/Math.PI;
-    if(links.length===1)links[0].angle=angle;
+    if(!hasDirection){links[0].angle=angle;hasDirection=true;}
     // Off-nail samples can be very distant. Only materialize visible links.
     const pad=pitch*2;
     let low=0,high=1;
