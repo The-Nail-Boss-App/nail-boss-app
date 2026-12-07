@@ -115,6 +115,22 @@ function stickerSnapshot(layers, ids) {
 }
 
 export function brushReducer(state, action) {
+  if (action.type === 'copy-nail') {
+    const { nailId, nailCopy } = action;
+    const removed = state.layers.filter(layer => layer.payload?.nailId === nailId);
+    const ids = [...removed, ...action.layers].map(layer => layer.id);
+    const layers = [...state.layers.filter(layer => layer.payload?.nailId !== nailId), ...action.layers];
+    return {
+      ...state, layers,
+      past: { ...state.past, [nailId]: [] },
+      future: { ...state.future, [nailId]: [] },
+      placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), {
+        ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids), nailCopy,
+        replacedStrokeHistory: { past: state.past[nailId] || [], future: state.future[nailId] || [] },
+      }] },
+      placementFuture: { ...state.placementFuture, [nailId]: [] },
+    };
+  }
   if (action.type === 'undo-placement' || action.type === 'redo-placement') {
     const { nailId } = action;
     const undo = action.type === 'undo-placement';
@@ -127,6 +143,10 @@ export function brushReducer(state, action) {
     return {
       ...state,
       layers,
+      ...(edit.replacedStrokeHistory && {
+        past: { ...state.past, [nailId]: undo ? edit.replacedStrokeHistory.past : [] },
+        future: { ...state.future, [nailId]: undo ? edit.replacedStrokeHistory.future : [] },
+      }),
       placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
       placementFuture: { ...state.placementFuture, [nailId]: undo ? [...future, edit] : future.slice(0, -1) },
     };
@@ -161,7 +181,10 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
       if (layers.filter(item => item.type === 'brush' && item.payload?.kind === layer.payload.kind && item.payload.nailId === nailId).length >= MAX_STROKES_PER_NAIL)
         return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
       return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
-        future: { ...state.future, [nailId]: [] }, notice: '' };
+        future: { ...state.future, [nailId]: [] },
+        placementFuture: state.placementFuture[nailId]?.some(edit => edit.nailCopy)
+          ? { ...state.placementFuture, [nailId]: [] } : state.placementFuture,
+        notice: '' };
     }
     case 'undo':
       if (!past.length) return state;

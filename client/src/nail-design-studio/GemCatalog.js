@@ -61,4 +61,7 @@ const clusters = [
   id: 'gem-cluster-' + id, name, size, placementY, stones, colors: clear, tool: 'gems',
 }));
 
-export const gemCatalog = [...shapes, ...clusters];
+export const gemCatalog = [...shapes, ...clusters,
+  { id: 'gem-ivory-pearl', name: 'Ivory Pearl', size: .23, pearl: true, colors: { center: '#FFF0D8', facets: '#D3AEC4' }, tool: 'gems' },
+  { id: 'gem-pink-pearl', name: 'Blush Pearl', size: .23, pearl: true, colors: { center: '#F4C2CF', facets: '#A2769C' }, tool: 'gems' },
+];

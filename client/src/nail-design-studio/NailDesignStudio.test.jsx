@@ -140,6 +140,47 @@ describe('DS-03 Polish Studio repair', () => {
     expect(layers().querySelectorAll('li')).toHaveLength(1);
   });
 
+  it('paints mixed-color rhinestones and copies the stroke to a different nail', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    try {
+      await click(container.querySelector('#nail-tool-gems'));
+      await click(button('Rhinestone Brush'));
+      await click(button('Add Stone'));
+      await click(button('Mixed Colors'));
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.setPointerCapture = () => {};
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      for (const [type, y] of [['pointerdown', 120], ['pointermove', 174], ['pointerup', 220]]) {
+        const event = new MouseEvent(type, { bubbles: true, clientX: 100, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      }
+      const stroke = () => container.querySelector('[data-rhinestone-stroke]');
+      const colors = () => [...new Set([...stroke().querySelectorAll('[data-gem-center]')].map(stone => stone.dataset.gemCenter))];
+      const original = colors();
+      expect(original).toEqual(['#DCEAFF', '#EDB750']);
+      await click(button('Copy Nail'));
+      await click(button('Replace Destination Design'));
+      const active = container.querySelector('[aria-label="Active nail"]');
+      await act(async () => {
+        active.value = '1';
+        active.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(colors()).toEqual(original);
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(stroke()).toBeNull();
+      await click(container.querySelector('[aria-label="Redo"]'));
+      expect(colors()).toEqual(original);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('gives Chain Pen pointer ownership over existing raised charms until editing resumes', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     await click(container.querySelector('#nail-tool-charm-studio'));
@@ -217,7 +258,7 @@ describe('DS-03 Polish Studio repair', () => {
     const panel = container.querySelector('[aria-label="Gems & Rhinestones"]');
     const tiles = () => panel.querySelectorAll('.studio-sticker-tray button');
     const button = text => [...container.querySelectorAll('button')].find(item => item.textContent === text);
-    expect(tiles()).toHaveLength(14);
+    expect(tiles()).toHaveLength(16);
     await click(panel.querySelector('[aria-label="Add Marquise"]'));
     await click(button('Gem Clusters'));
     expect(tiles()).toHaveLength(8);
@@ -2332,7 +2373,7 @@ describe('adaptive Nail Desk', () => {
 
   it('places Nail Shape immediately before the existing Nail Desk view controls', async () => {
     const controls = container.querySelector('[aria-label="Nail Desk view controls"]');
-    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
+    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
     expect(container.querySelector('[data-testid="nail-design-studio-command-bar"] button[aria-haspopup="listbox"]')).toBeNull();
 
     await click(button('Nail Shape'));

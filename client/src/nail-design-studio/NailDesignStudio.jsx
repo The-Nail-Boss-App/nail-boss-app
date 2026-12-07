@@ -1,3 +1,4 @@
+import { defaultRhinestoneBrush, rhinestoneApplication, RhinestoneControls } from './RhinestoneBrush';
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
 import { defaultInclusions, decodeInserts, encodeInserts, encapsulationMaterials, featuredInserts, holidayInclusions, maxShellFills, readInclusions, shellApplication, ShellViewAngle } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
@@ -562,6 +563,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [anglePreview, setAnglePreview] = useState(false);
   const [previewAngle, setPreviewAngle] = useState(26);
   const [chainBending, setChainBending] = useState(false);
+  const [rhinestoneBrush, setRhinestoneBrush] = useState(defaultRhinestoneBrush);
+  const [rhinestoneMode, setRhinestoneMode] = useState(false);
+  const rhinestoneActive = activeToolId === 'gems' && rhinestoneMode;
+  const rhinestoneDrawing = rhinestoneActive && !managingLayers;
+  const [copyTarget, setCopyTarget] = useState(null);
+  const [copyStatus, setCopyStatus] = useState('');
   const [chainSnap, setChainSnap] = useState(false);
   const [shellInserts, setShellInserts] = useState(featuredInserts);
   const [shellMaterials, setShellMaterials] = useState(defaultInclusions);
@@ -627,11 +634,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [chain,setChain]=useState({style:'Fine cable',width:6,color:'#D6A14C'});
   const chainActive=activeToolId === 'brush' && brushKind === chainApplication.kind;
   const chainDrawing=chainActive && !managingLayers;
-  const paintingActive = chainDrawing || bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || (brushActive && !chainActive && !marbleBrushActive && !flockActive) || chromeActive || topCoatActive || (foilActive && !managingLayers);
-  const drawingMode = chainDrawing || bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
+  const paintingActive = rhinestoneDrawing || chainDrawing || bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || (brushActive && !chainActive && !marbleBrushActive && !flockActive) || chromeActive || topCoatActive || (foilActive && !managingLayers);
+  const drawingMode = rhinestoneDrawing || chainDrawing || bloomingGelDrawing || marbleBrushDrawing || flockDrawing || embossDrawing || polishBrushActive || chromeActive || topCoatActive || foilActive ? 'Pen' : brushMode;
   const placingEmbellishments = activeToolId === 'gems' || activeToolId === 'charm-studio';
-  const paintingProfile = chainDrawing ? chainApplication : bloomingGelDrawing ? bloomingGelApplication : marbleBrushDrawing ? marbleBrushApplication : flockDrawing ? flockApplication : embossDrawing ? embossApplication : polishBrushActive ? polishBrushApplication : foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
-  const paintingIdPrefix = chainDrawing ? 'chain' : bloomingGelDrawing ? 'blooming-gel' : marbleBrushDrawing ? 'marble-brush' : flockDrawing ? 'flock' : embossDrawing ? 'embossing' : polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : airbrushActive ? 'airbrush' : 'detail-brush';
+  const paintingProfile = rhinestoneDrawing ? rhinestoneApplication : chainDrawing ? chainApplication : bloomingGelDrawing ? bloomingGelApplication : marbleBrushDrawing ? marbleBrushApplication : flockDrawing ? flockApplication : embossDrawing ? embossApplication : polishBrushActive ? polishBrushApplication : foilActive ? transferFoilApplication : topCoatActive ? topCoatApplication : chromeActive ? chromeApplication : brushProfile;
+  const paintingIdPrefix = rhinestoneDrawing ? 'rhinestones' : chainDrawing ? 'chain' : bloomingGelDrawing ? 'blooming-gel' : marbleBrushDrawing ? 'marble-brush' : flockDrawing ? 'flock' : embossDrawing ? 'embossing' : polishBrushActive ? 'polish-brush' : foilActive ? 'transfer-foil' : topCoatActive ? 'top-coat' : chromeActive ? 'chrome-sponge' : airbrushActive ? 'airbrush' : 'detail-brush';
   const topCoatLightingMask = index => {
     const coating = topCoatActive && activeNailIndex === index;
     const coats = brushStrokes[brushNailId(index)]?.some(record => record.stroke.kind === topCoatApplication.kind);
@@ -701,8 +708,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     window.addEventListener('keydown', removeSelectedArtwork);
     return () => window.removeEventListener('keydown', removeSelectedArtwork);
   }, [currentNail, removableArtworkId, hasGelDraft, gelDraft, rememberGelDraft]);
-  const usePlacementHistory = aquariumActive || shellActive || molding || (placementTool && !chainActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
-  const artworkHistory = chainActive || aquariumActive || shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
+  const copyHistory = brush.placementPast[currentNail]?.at(-1)?.nailCopy;
+  const copyFuture = brush.placementFuture[currentNail]?.at(-1)?.nailCopy;
+  const undoNailCopy = copyHistory && !brush.past[currentNail]?.length;
+  const usePlacementHistory = aquariumActive || shellActive || molding || (placementTool && !chainActive && !rhinestoneActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
+  const artworkHistory = Boolean(undoNailCopy || copyFuture) || rhinestoneActive || chainActive || aquariumActive || shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
     type, nailId: currentNail, id: selectedArtworkId, ...changes,
@@ -777,8 +787,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setArtworkTargetNotice('');
     placeSticker(layer);
   };
-  const history = artworkHistory ? (usePlacementHistory ? brush.placementPast : brush.past)[currentNail] || [] : nameHistory;
-  const future = artworkHistory ? (usePlacementHistory ? brush.placementFuture : brush.future)[currentNail] || [] : nameFuture;
+  const history = artworkHistory ? (undoNailCopy || usePlacementHistory ? brush.placementPast : brush.past)[currentNail] || [] : nameHistory;
+  const future = artworkHistory ? (copyFuture || usePlacementHistory ? brush.placementFuture : brush.future)[currentNail] || [] : nameFuture;
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
   const autosave = useRef(null);
@@ -1240,6 +1250,65 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       setRightPanelOpen(true);
     }
   };
+  const nailLabel = index => `${index < 5 ? 'Left' : 'Right'} ${FINGER_NAMES[index % 5]}`;
+  const captureNailDesign = index => ({
+    geometry: nailGeometry[index],
+    polish: nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish,
+    bare: isBare(index),
+    marble: marbleNailStates[`nail-${index}`],
+    chrome: chromeTints[brushNailId(index)],
+  });
+  const restoreNailDesign = (index, snapshot) => {
+    const id = brushNailId(index);
+    setNailGeometry(current => current.map((value, i) => i === index ? snapshot.geometry : value));
+    setNailPolishes(current => current.map((value, i) => i === index ? (snapshot.bare ? null : snapshot.polish) : value));
+    setUnpainted(current => snapshot.bare ? [...new Set([...current, id])] : current.filter(item => item !== id));
+    setMarbleNailStates(current => {
+      const next = { ...current };
+      if (snapshot.marble) next[`nail-${index}`] = snapshot.marble;
+      else delete next[`nail-${index}`];
+      return next;
+    });
+    setChromeTints(current => {
+      const next = { ...current };
+      if (snapshot.chrome) next[id] = snapshot.chrome;
+      else delete next[id];
+      return next;
+    });
+    if (index === activeNailIndex) {
+      const formula = snapshot.marble ? { ...snapshot.polish, ...snapshot.marble } : snapshot.polish;
+      setPolishName(formula.name);
+      setSelectedFinish(formula.finish);
+      setFinishFormulation(formula);
+      setHeroState(current => updateHeroEffect(current, heroEffectForPolish(formula), heroEvents.current));
+    }
+    setDirty(true);
+  };
+  const copyNailDesign = () => {
+    if (copyTarget === null || copyTarget === activeNailIndex) return;
+    const nailId = brushNailId(copyTarget);
+    const source = layers.filter(layer => layer.payload?.nailId === currentNail);
+    const ids = new Map(source.map(layer => [layer.id, isFrenchTipLayer(layer)
+      ? createFrenchTipLayer(nailId, layer.payload.data).id : uid('copied-nail')]));
+    const copies = source.map(layer => ({
+      ...layer, id: ids.get(layer.id), transform: { ...layer.transform },
+      payload: { ...layer.payload, nailId, ...(Array.isArray(layer.payload.targets) && {
+        targets: layer.payload.targets.map(target => ids.get(target)).filter(Boolean),
+      }) },
+    })).filter(layer => !Array.isArray(layer.payload.targets) || layer.payload.targets.length);
+    const before = captureNailDesign(copyTarget);
+    const after = {
+      ...captureNailDesign(activeNailIndex),
+      geometry: { shapeId: heroDocument.nail.shape.id, length: heroDocument.nail.length },
+      polish: { ...activeFormulation },
+      marble: heroDocument.nail.effect.id === 'Marble'
+        ? { ...heroDocument.nail.effect.parameters, marbleSetCoordination: undefined } : undefined,
+    };
+    dispatchBrush({ type: 'copy-nail', nailId, layers: copies, nailCopy: { before, after } });
+    restoreNailDesign(copyTarget, after);
+    setCopyStatus(`Copied ${nailLabel(activeNailIndex)} to ${nailLabel(copyTarget)}.`);
+    setCopyTarget(null);
+  };
   const fitToView = () => { setZoom(1); setPan({ x: 0, y: 0 }); };
   const changeComposition = (nextComposition) => {
     const firstIndex = nextComposition === 'right' ? 5 : 0;
@@ -1505,7 +1574,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   }, [autosaveReady, autosaveVersion, layers]);
   const undo = () => {
     if (molding && sculpting && stepGelDraft('past')) return;
-    if (artworkHistory) { dispatchBrush({ type: usePlacementHistory ? 'undo-placement' : 'undo', nailId: currentNail }); return; }
+    if (undoNailCopy || usePlacementHistory && copyHistory) restoreNailDesign(activeNailIndex, copyHistory.before);
+    if (artworkHistory) { dispatchBrush({ type: undoNailCopy || usePlacementHistory ? 'undo-placement' : 'undo', nailId: currentNail }); return; }
     if (polishPast.length) {
       const previous = polishPast[polishPast.length - 1];
       setPolishPast((items) => items.slice(0, -1)); setPolishFuture((items) => [nailPolishes, ...items]); setNailPolishes(previous); setDirty(true); return;
@@ -1517,7 +1587,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   };
   const redo = () => {
     if (molding && sculpting && stepGelDraft('future')) return;
-    if (artworkHistory) { dispatchBrush({ type: usePlacementHistory ? 'redo-placement' : 'redo', nailId: currentNail }); return; }
+    if (copyFuture) restoreNailDesign(activeNailIndex, copyFuture.after);
+    if (artworkHistory) { dispatchBrush({ type: copyFuture || usePlacementHistory ? 'redo-placement' : 'redo', nailId: currentNail }); return; }
     if (polishFuture.length) {
       const next = polishFuture[0];
       setPolishFuture((items) => items.slice(1)); setPolishPast((items) => [...items, nailPolishes]); setNailPolishes(next); setDirty(true); return;
@@ -1770,7 +1841,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             options={[...brushApplications, flockApplication, marbleBrushApplication, chainApplication]
               .map(({ kind, name }) => ({ value: kind, label: name }))}
             onChange={kind => { setBrushKind(kind); setBrushMode('Pen'); setManagingLayers(false); }} />}
-          {chainActive ? <>
+          {activeToolId === 'gems' && <CreativeAction aria-pressed={rhinestoneMode} onClick={() => {
+            setRhinestoneMode(value => !value); setManagingLayers(false); setSelectedArtworkId('');
+          }}>Rhinestone Brush</CreativeAction>}
+          {rhinestoneActive ? <>
+            <RhinestoneControls value={rhinestoneBrush} onChange={setRhinestoneBrush} />
+            <CreativeAction onClick={() => { setManagingLayers(value => !value); setRightPanelOpen(true); }}>
+              {managingLayers ? 'Resume Rhinestone Brush' : 'Move Gem Stroke'}
+            </CreativeAction>
+          </> : chainActive ? <>
             <CreativeModeSelector label="Chain placement" value={chainSnap ? 'snap' : 'freehand'}
               options={[{ value: 'freehand', label: 'Freehand' }, { value: 'snap', label: 'Place & Snap' }]}
               onChange={mode => { setChainSnap(mode === 'snap'); setManagingLayers(false); }} />
@@ -2028,6 +2107,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 if (molding) resetGelDraft();
                 setArtworkTarget(target);
               }} />}
+            {copyStatus && <span role="status">{copyStatus}</span>}
             {(placementTool || bloomingGelActive || aquariumActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
           {containment && <div className="nail-design-studio__view-controls" role="group" aria-label="Aquarium Preview">
             <label>Nail tilt<input type="range" min="-55" max="55" disabled={aquariumLayer.locked} value={shownTilt} onChange={e=>startAquarium(e.target.valueAsNumber)}/></label>
@@ -2039,6 +2119,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>
               <button type="button" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen((open) => !open)}>Nail Size</button>
               <button type="button" onClick={fitToView}>Fit to View</button>
+              <CreativeAction aria-expanded={copyTarget !== null} onClick={() =>
+                setCopyTarget(value => value === null ? (activeNailIndex + 1) % 10 : null)}>Copy Nail</CreativeAction>
+              {copyTarget !== null && <div role="group" aria-label="Copy Nail destination">
+                <label>Copy {nailLabel(activeNailIndex)} to <select aria-label="Copy Nail destination" value={copyTarget}
+                  onChange={event => setCopyTarget(Number(event.target.value))}>
+                  {nailGeometry.map((_, index) => index === activeNailIndex ? null :
+                    <option key={index} value={index}>{nailLabel(index)}</option>)}
+                </select></label>
+                <CreativeAction disabled={copyTarget === activeNailIndex} onClick={copyNailDesign}>Replace Destination Design</CreativeAction>
+              </div>}
               <CreativeAction aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}>Angle Preview</CreativeAction>
               {anglePreview && <label>View angle <input type="range" min="-55" max="55" value={previewAngle}
                 onChange={event => setPreviewAngle(event.target.valueAsNumber)} /></label>}
@@ -2111,18 +2201,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <ShellViewAngle.Provider value={anglePreview && index === activeNailIndex ? previewAngle : 0}>
                     <DetailBrushLayer chainBending={chainActive && chainBending}
                       onBendChain={(id, points) => dispatchBrush({ type: 'edit-artwork', nailId: brushNailId(index), id, stroke: { points } })}
-                      chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                      rhinestoneSettings={rhinestoneBrush} chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
                         layers={[layer]} bounds={renderedSurface.bounds} tipClipId={tipClipId} clipId={`hero-effect-mask-${index}`}
-                        editable={!chainDrawing && (!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan')} selectedArtwork={selectedArtworkId}
+                        editable={!rhinestoneDrawing && !chainDrawing && (!paintingActive || stickerTool(layer) !== 'sticker-studio' && drawingMode !== 'Pan')} selectedArtwork={selectedArtworkId}
                         constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                       strokes={brushStrokes[brushNailId(index)]} selecting={(managingLayers || embossActive) && !paintingActive} selectedArtwork={selectedArtworkId}
                       onMoveArtwork={(id, transform) => dispatchBrush({
                         type: 'edit-artwork', nailId: brushNailId(index), id, transform,
                       })}
-                      onSelectArtwork={id => selectArtwork(index, id)} color={chainDrawing ? chain.color : bloomingGelDrawing ? bloomingGel.color : marbleBrushDrawing ? marbleBrush.color : flockDrawing ? flock.color : embossDrawing ? embossColor : polishBrushActive ? polishBrushColor : chromeActive ? chromeColor : brushColor} width={chainDrawing ? chain.width : bloomingGelDrawing ? bloomingGel.width : marbleBrushDrawing ? marbleBrush.width : flockDrawing ? flock.width : embossDrawing ? embossWidth : polishBrushActive ? polishBrushWidth : foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength,applicationTarget].join('/')} path={renderedSurface.path}
+                      onSelectArtwork={id => selectArtwork(index, id)} color={rhinestoneDrawing ? rhinestoneBrush.color : chainDrawing ? chain.color : bloomingGelDrawing ? bloomingGel.color : marbleBrushDrawing ? marbleBrush.color : flockDrawing ? flock.color : embossDrawing ? embossColor : polishBrushActive ? polishBrushColor : chromeActive ? chromeColor : brushColor} width={rhinestoneDrawing ? rhinestoneBrush.width : chainDrawing ? chain.width : bloomingGelDrawing ? bloomingGel.width : marbleBrushDrawing ? marbleBrush.width : flockDrawing ? flock.width : embossDrawing ? embossWidth : polishBrushActive ? polishBrushWidth : foilActive ? foilWidth : topCoatActive ? coatWidth : chromeActive ? spongeWidth : currentBrushWidth} mode={drawingMode} owner={deskOwner} frame={[composition,zoom,pan.x,pan.y,nailLength,applicationTarget].join('/')} path={renderedSurface.path}
                       bounds={renderedSurface.bounds} clipId={`hero-effect-mask-${index}`}
                       commit={(stroke, notice) => {
                         if (stroke) setSelectedArtworkId('');
@@ -2132,7 +2222,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       }}/>
                     </ShellViewAngle.Provider>
                     {!customStacks[brushNailId(index)] && <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
-                      clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
+                      clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!rhinestoneDrawing && !chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                     {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} onEdit={rememberGelDraft} mode={gelMode} color={gelColor} size={gelSize} shape={gelShape}/></g>}
