@@ -35,6 +35,14 @@ export function GemArtwork({ asset, colors }) {
   const id = useId();
   const center = isArtworkColor(colors?.center) ? colors.center : asset.colors.center;
   const facets = isArtworkColor(colors?.facets) ? colors.facets : asset.colors.facets;
+  if (asset.pearl) return <g data-gem-center={center} data-gem-facets={facets}>
+    <defs><radialGradient id={id} cx="32%" cy="25%" r="74%">
+      <stop stopColor="#fff"/><stop offset=".38" stopColor={center}/><stop offset=".81" stopColor={facets}/>
+      <stop offset="1" stopColor="#685263"/>
+    </radialGradient></defs>
+    <circle r="35" fill={`url(#${id})`}/>
+    <ellipse cx="-12" cy="-13" rx="8" ry="5" fill="#fff" opacity=".62"/>
+  </g>;
   return <g data-gem-center={center} data-gem-facets={facets}>
     <defs>
       <GemTint id={id + '-center'} color={center} />
