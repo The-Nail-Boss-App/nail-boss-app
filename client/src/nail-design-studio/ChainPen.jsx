@@ -35,6 +35,62 @@ export function chainLinks(points,bounds,pitch){
   return links;
 }
 
+// Project the grab onto the path and bend around that point in nail coordinates.
+export function prepareChainBend(points, grab, aspect) {
+  const path = [points[0]];
+  const arc = [0];
+  let closest = Infinity;
+  let anchor = 0;
+  let anchorPoint = points[0];
+  let anchorIndex = 1;
+  let length = 0;
+  for (const end of points.slice(1)) {
+    const start = path.at(-1);
+    const dx = end.x - start.x, dy = (end.y - start.y) * aspect;
+    const span = Math.hypot(dx, dy);
+    if (!span) continue;
+    const fraction = Math.max(0, Math.min(1,
+      ((grab.x - start.x) * dx + (grab.y - start.y) * aspect * dy) / span ** 2));
+    const point = { x: start.x + fraction * dx, y: start.y + fraction * dy / aspect };
+    const distance = Math.hypot(grab.x - point.x, (grab.y - point.y) * aspect);
+    if (distance < closest) {
+      closest = distance;
+      anchor = length + span * fraction;
+      anchorPoint = point;
+      anchorIndex = path.length;
+    }
+    length += span;
+    path.push(end);
+    arc.push(length);
+  }
+  if (!length) return null;
+  const weight = distance => {
+    const fraction = distance <= anchor ? distance / (anchor || 1) : (length - distance) / (length - anchor || 1);
+    const t = distance === anchor ? 1 : fraction;
+    return t * t * (3 - 2 * t);
+  };
+  const segment = arc[anchorIndex - 1] < anchor && anchor < arc[anchorIndex];
+  if (segment && path.length < 4096) {
+    path.splice(anchorIndex, 0, anchorPoint);
+    arc.splice(anchorIndex, 0, anchor);
+  }
+  const samples = [];
+  for (let i = 1; i < path.length; i++) {
+    const steps = Math.max(1, Math.ceil((arc[i] - arc[i - 1]) / length * Math.max(0, 24 - path.length)));
+    for (let step = 0; step < steps; step++) {
+      const t = step / steps;
+      const a = path[i - 1], b = path[i];
+      samples.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+        weight: weight(arc[i - 1] + (arc[i] - arc[i - 1]) * t) });
+    }
+  }
+  samples.push({ ...path.at(-1), weight: weight(length) });
+  return samples;
+}
+
+export const bendChain = (samples, dx, dy) =>
+  samples.map(({ x, y, weight }) => ({ x: x + dx * weight, y: y + dy * weight }));
+
 export function ChainMarks({track,bounds}){
   const id=useId(),style=track.settings.style,size=track.width*bounds.width/100;
   const links=chainLinks(track.points,bounds,size*(style==='Ball'?.9:.74));

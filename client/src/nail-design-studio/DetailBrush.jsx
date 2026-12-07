@@ -1,6 +1,6 @@
 import { AquariumArtwork } from './LiquidAquarium';
 import { EncapsulatedArtwork } from './Encapsulation';
-import { chainApplication, ChainMarks } from './ChainPen';
+import { bendChain, chainApplication, ChainMarks, prepareChainBend } from './ChainPen';
 import { BloomingGelMark, bloomingGelApplication } from './BloomingGel';
 import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
@@ -227,7 +227,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, chainStyle, chainSnap, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, onBendChain, chainBending, chainStyle, chainSnap, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -241,6 +241,15 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       id: event.pointerId, layerId: record.id, start, transform: record.transform, snap: chainSnap && record.stroke?.kind === chainApplication.kind,
       target: event.currentTarget, matrix: event.currentTarget.getScreenCTM().toString(),
     };
+    if (chainBending && onBendChain && record.stroke?.kind === chainApplication.kind) {
+      const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = record.transform ?? {};
+      drag.bend = prepareChainBend(record.stroke.points, {
+        x: .5 + (start.x - x - .5) / scaleX,
+        y: .5 + (start.y - y - .5) / scaleY,
+      }, bounds.height * scaleY / (bounds.width * scaleX));
+      drag.scaleX = scaleX;
+      drag.scaleY = scaleY;
+    }
     artworkDrag.current = drag;
     if (owner) owner.current = drag;
     onSelectArtwork(record.id);
@@ -255,15 +264,21 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       x: snap(Math.max(-1, Math.min(1, (drag.transform?.x ?? 0) + point.x - drag.start.x))),
       y: snap(Math.max(-1, Math.min(1, (drag.transform?.y ?? 0) + point.y - drag.start.y))),
     };
+    const points = point && drag.bend && bendChain(drag.bend,
+      (point.x - drag.start.x) / drag.scaleX, (point.y - drag.start.y) / drag.scaleY);
     if (!finish) {
-      if (position) setMovingArtwork({ id: drag.layerId, position });
+      if (points) setMovingArtwork({ id: drag.layerId, points });
+      else if (position) setMovingArtwork({ id: drag.layerId, position });
       return;
     }
     artworkDrag.current = null;
     if (owner?.current === drag) owner.current = null;
     setMovingArtwork(null);
     if (position && event.type === 'pointerup' &&
-        (Math.abs(point.x - drag.start.x) > .002 || Math.abs(point.y - drag.start.y) > .002)) onMoveArtwork(drag.layerId, position);
+        (Math.abs(point.x - drag.start.x) > .002 || Math.abs(point.y - drag.start.y) > .002)) {
+      if (points) onBendChain(drag.layerId, points);
+      else onMoveArtwork(drag.layerId, position);
+    }
   };
   const previewFrame = useRef(null);
   const hitPath = useRef(null);
@@ -531,10 +546,13 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const i = strokeIndexes ? strokeIndexes.get(layer.id) : index;
       if (i === undefined) return null;
       const record = strokes[i];
+      const movingPoints = movingArtwork && movingArtwork.id === record.id ? movingArtwork.points : undefined;
+      const renderTracks = movingPoints ? applicationTracks(chainApplication, { ...record.stroke, points: movingPoints })
+        : record.tracks || applicationTracks(detailApplication, record.stroke || record);
       const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = {
         ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
       };
-      const draggable = selecting && onMoveArtwork && [chainApplication.kind, embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
+      const draggable = selecting && record.eligible && onMoveArtwork && [chainApplication.kind, embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
       const preset = (record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset') ||
         (record.stroke?.kind === bloomingGelApplication.kind && Boolean(record.stroke.settings.preset));
       const anchor = preset ? record.stroke.points[0] : { x: .5, y: .5 };
@@ -560,8 +578,8 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}
         style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}>
-        {draggable && <EmbossHitArea tracks={record.tracks} bounds={bounds} preset={preset} />}
-        <ApplicationMarks layerId={record.id} tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
+        {draggable && <EmbossHitArea tracks={renderTracks} bounds={bounds} preset={preset} />}
+        <ApplicationMarks layerId={record.id} tracks={renderTracks} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
         </g></g>
       </g>;
     })}</g>

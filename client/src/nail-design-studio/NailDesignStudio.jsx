@@ -561,6 +561,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [holiday, setHoliday] = useState('Christmas');
   const [anglePreview, setAnglePreview] = useState(false);
   const [previewAngle, setPreviewAngle] = useState(26);
+  const [chainBending, setChainBending] = useState(false);
   const [chainSnap, setChainSnap] = useState(false);
   const [shellInserts, setShellInserts] = useState(featuredInserts);
   const [shellMaterials, setShellMaterials] = useState(defaultInclusions);
@@ -1773,7 +1774,13 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             <CreativeModeSelector label="Chain placement" value={chainSnap ? 'snap' : 'freehand'}
               options={[{ value: 'freehand', label: 'Freehand' }, { value: 'snap', label: 'Place & Snap' }]}
               onChange={mode => { setChainSnap(mode === 'snap'); setManagingLayers(false); }} />
-            <CreativeAction aria-pressed={managingLayers} onClick={() => { setManagingLayers(true); setRightPanelOpen(true); }}>Move Chain</CreativeAction>
+            <CreativeAction aria-pressed={managingLayers && !chainBending} onClick={() => {
+              setChainBending(false); setManagingLayers(true); setRightPanelOpen(true);
+            }}>Move Chain</CreativeAction>
+            <CreativeAction aria-pressed={managingLayers && chainBending} onClick={() => {
+              setChainBending(true); setManagingLayers(true); setRightPanelOpen(true);
+            }}>Bend Chain</CreativeAction>
+            {managingLayers && chainBending && <p>Grab the chain where you want it to curve, then drag.</p>}
             <ChainControls value={chain} onChange={setChain}/>
             {managingLayers && <CreativeAction onClick={() => setManagingLayers(false)}>Resume Chain Pen</CreativeAction>}
           </> : polishBrushActive ? <section className="nail-design-studio__effect-creative" aria-label="Polish Brush controls">
@@ -2102,7 +2109,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <ShellViewAngle.Provider value={anglePreview && index === activeNailIndex ? previewAngle : 0}>
-                    <DetailBrushLayer chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer chainBending={chainActive && chainBending}
+                      onBendChain={(id, points) => dispatchBrush({ type: 'edit-artwork', nailId: brushNailId(index), id, stroke: { points } })}
+                      chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
