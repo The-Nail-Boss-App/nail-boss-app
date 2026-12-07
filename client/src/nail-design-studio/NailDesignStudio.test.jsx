@@ -614,12 +614,20 @@ describe('DS-03 Polish Studio repair', () => {
       expect(marks()).toHaveLength(3);
       expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
       expect(marks()[2].dataset.bloomColor).toBe('#C52768');
+      const transform = () => marks()[2].closest('[data-artwork-layer]').getAttribute('transform');
+      expect(container.querySelector('.studio-detail-brush-hit')).toBeNull();
+      await type(control('Layer Size'), '140');
+      await type(control('Layer Horizontal Position'), '10');
+      await type(control('Layer Rotation'), '45');
+      expect(transform()).toMatch(/rotate\(45\) scale\(1.4 1.4\)/);
+      const placement = transform();
       await click(control('Save Design'));
       await act(async () => root.unmount());
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
       expect(marks()).toHaveLength(3);
       expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
+      expect(transform()).toBe(placement);
       expect(marks()[0].dataset.bloomColor).toBe('#C52768');
       expect(marks()[1].dataset.bloomSpread).toBe('82');
     } finally {

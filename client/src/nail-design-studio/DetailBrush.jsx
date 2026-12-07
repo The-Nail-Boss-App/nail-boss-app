@@ -1,4 +1,4 @@
-import { BloomingGelMark, bloomingGelApplication } from './BloomingGel';
+import { BloomingGelMark, bloomingGelApplication, bloomingPresetWidth } from './BloomingGel';
 import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
 import { MarbleBrushMark } from './MarbleBrush';
 import { marbleBrushApplication } from './marbleBrushGeometry';
@@ -517,17 +517,18 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const i = strokeIndexes ? strokeIndexes.get(layer.id) : index;
       if (i === undefined) return null;
       const record = strokes[i];
-      const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = {
+      const { x = 0, y = 0, scaleX = 1, scaleY = 1, rotation = 0 } = {
         ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
       };
-      const draggable = selecting && onMoveArtwork && [embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
+      const draggable = selecting && record.eligible && onMoveArtwork && [embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
+      const bloomPreset = record.stroke?.kind === bloomingGelApplication.kind && Boolean(record.stroke.settings.preset);
       const preset = (record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset') ||
-        (record.stroke?.kind === bloomingGelApplication.kind && Boolean(record.stroke.settings.preset));
+        bloomPreset;
       const anchor = preset ? record.stroke.points[0] : { x: .5, y: .5 };
       const cx = bounds.x + bounds.width * anchor.x;
       const cy = bounds.y + bounds.height * anchor.y;
-      const transform = x || y || scaleX !== 1 || scaleY !== 1
-        ? `translate(${x * bounds.width} ${y * bounds.height}) translate(${cx} ${cy}) scale(${scaleX} ${scaleY}) translate(${-cx} ${-cy})` : undefined;
+      const transform = x || y || scaleX !== 1 || scaleY !== 1 || (bloomPreset && rotation)
+        ? `translate(${x * bounds.width} ${y * bounds.height}) translate(${cx} ${cy}) rotate(${bloomPreset ? rotation : 0}) scale(${scaleX} ${scaleY}) translate(${-cx} ${-cy})` : undefined;
       const tipOnly = record.stroke?.target === FRENCH_TIP_TARGET;
       if (tipOnly && !tipClipId) return null;
       return <g key={record.id || i} clipPath={`url(#${clipId})`}>
@@ -546,7 +547,9 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         mask={masks[i].length ? 'url(#'+clipId+'-erase-'+i+')' : undefined}
         style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}>
-        {draggable && <EmbossHitArea tracks={record.tracks} bounds={bounds} preset={preset} />}
+        {draggable && (bloomPreset
+          ? <circle cx={cx} cy={cy} r={bloomingPresetWidth(record.stroke, bounds) / 2} fill="transparent" pointerEvents="all" />
+          : <EmbossHitArea tracks={record.tracks} bounds={bounds} preset={preset} />)}
         <ApplicationMarks tracks={record.tracks || applicationTracks(detailApplication, record.stroke || record)} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
         </g></g>
       </g>;

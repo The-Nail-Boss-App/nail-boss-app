@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { bloomingPresets, BloomingPresetArt } from './BloomingPresets';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
+import { FRENCH_TIP_TARGET } from './FrenchTip';
 
 export const defaultBloomingGel = { color: '#C72F68', width: 12, spread: 58 };
 
@@ -39,6 +40,9 @@ export function BloomingGelControls({ value, onChange }) {
   </>;
 }
 
+export const bloomingPresetWidth = (track, bounds) =>
+  bounds.width * (track.target === FRENCH_TIP_TARGET ? .52 : .76);
+
 export function BloomingGelMark({ track, bounds, id }) {
   const { points, color, settings } = track;
   const spread = settings.spread / 100;
@@ -48,9 +52,14 @@ export function BloomingGelMark({ track, bounds, id }) {
   const tap = points.every(point => point.x === first.x && point.y === first.y);
   const coordinates = points.map(({ x, y }) => [bounds.x + x * bounds.width, bounds.y + y * bounds.height]);
   const preset = settings.preset;
-  const motif = width => <g transform={`translate(${coordinates[0][0]} ${coordinates[0][1]}) scale(${width / 92})`}>
-    <BloomingPresetArt preset={preset} color={color} />
-  </g>;
+  if (preset) {
+    const [x, y] = coordinates[0];
+    const scale = bloomingPresetWidth(track, bounds) / 96;
+    return <g data-blooming-gel="" data-bloom-color={color} data-bloom-spread={settings.spread}
+      data-bloom-preset={preset} transform={`translate(${x} ${y}) scale(${scale})`}>
+      <BloomingPresetArt preset={preset} color={color} spread={spread} />
+    </g>;
+  }
   const trace = (width, paint) => tap
     ? <circle cx={coordinates[0][0]} cy={coordinates[0][1]} r={width / 2} fill={paint} />
     : <polyline points={coordinates.map(point => point.join(',')).join(' ')} fill="none"
@@ -69,10 +78,10 @@ export function BloomingGelMark({ track, bounds, id }) {
     </defs>
     <g mask={`url(#${id}-extent)`}>
       <g filter={`url(#${id})`} opacity={.2 + spread * .28}>
-        {preset ? motif(finalWidth * .92) : trace(inputWidth * (1 + spread * .72), color)}
+        {trace(inputWidth * (1 + spread * .72), color)}
       </g>
       <g filter={`url(#${id})`} opacity={.9 - spread * .21}>
-        {preset ? motif(finalWidth * (.94 - spread * .18)) : trace(inputWidth * .83, color)}
+        {trace(inputWidth * .83, color)}
       </g>
     </g>
   </g>;

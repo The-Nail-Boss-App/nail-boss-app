@@ -625,6 +625,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     stack.some(layer => Number.isSafeInteger(layer.payload.stackOrder)))), [artworkByNail]);
   const nailLayers = (artworkByNail[currentNail] ?? []).slice().reverse();
   const selectedArtwork = nailLayers.find(layer => layer.id === selectedArtworkId);
+  const selectedBloomPreset = selectedArtwork?.payload.kind === bloomingGelApplication.kind && selectedArtwork.payload.settings.preset;
   const studioRoot = useRef(null);
   const [charmProperties, setCharmProperties] = useState(null);
   const removableArtworkId = selectedArtwork && !selectedArtwork.locked ? selectedArtwork.id : null;
@@ -660,14 +661,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     }
     const layer = createStroke(currentNail, {
       color: bloomingGel.color,
-      width: Math.min(bloomingGelApplication.maxWidth, Math.round(bloomingGel.width * (tipOnly ? 1.4 : 2.5))),
+      width: bloomingGel.width,
       points: [point], target: applicationTarget, settings: { spread: bloomingGel.spread, preset },
     }, uid('blooming-gel'), bloomingGelApplication);
     if (!layer) return;
-    dispatchBrush({ type: 'commit', nailId: currentNail, layer: {
+    dispatchBrush({ type: 'upsert-artwork', nailId: currentNail, layer: {
       ...layer, name: bloomingPresets.find(option => option.id === preset).name,
     } });
     setSelectedArtworkId(layer.id);
+    setManagingLayers(true);
+    setRightPanelOpen(true);
     setArtworkTargetNotice('');
   };
   const addEmbossPreset = preset => {
@@ -1526,6 +1529,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 editArtwork('edit-artwork', { transform: sizing ? { scaleX: value, scaleY: value } : { [key]: value } });
               }} />;
           })}
+        {selectedBloomPreset && <CreativeSlider label="Layer Rotation" aria-label="Layer Rotation"
+          min={-180} max={180} step={1} value={selectedArtwork.transform.rotation}
+          valueLabel={`${selectedArtwork.transform.rotation}°`}
+          onChange={event => editArtwork('edit-artwork', { transform: { rotation: event.target.valueAsNumber } })} />}
         {selectedArtwork.payload.kind === flockApplication.kind &&
           <FlockControls key={selectedArtwork.id} editing
             value={{ ...selectedArtwork.payload.settings, color: selectedArtwork.payload.color, width: selectedArtwork.payload.width }}
@@ -1735,7 +1742,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {bloomingGelActive && <section className="nail-design-studio__effect-creative" aria-label="Blooming Gel">
               <BloomingGelControls value={bloomingGel} onChange={changes => setBloomingGel(current => ({ ...current, ...changes }))} />
               <BloomingPresetPicker color={bloomingGel.color} onPlace={addBloomingPreset} />
-              {managingLayers && <CreativeAction onClick={() => setManagingLayers(false)}>Resume Blooming Gel</CreativeAction>}
+              <CreativeAction onClick={() => {
+                setManagingLayers(!managingLayers);
+                if (!managingLayers) setRightPanelOpen(true);
+              }}>{managingLayers ? 'Resume Blooming Gel' : 'Edit Blooming Layers'}</CreativeAction>
               {brush.notice && <span role="alert">{brush.notice}</span>}
             </section>}
             {flockActive && <section className="nail-design-studio__effect-creative" aria-label="Flock Brush">
