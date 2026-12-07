@@ -1,3 +1,4 @@
+import { EncapsulatedArtwork } from './Encapsulation';
 import { chainApplication, ChainMarks } from './ChainPen';
 import { BloomingGelMark, bloomingGelApplication } from './BloomingGel';
 import { AIRBRUSH_DWELL_LIMIT, AIRBRUSH_TRAVEL_LIMIT, AirbrushCursor, AirbrushMist, airbrushApplication } from './Airbrush';
@@ -120,6 +121,7 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
       id={`${clipId}-marble-brush-${markId}-${index}`} />;
     if (track.bloomingGel) return <BloomingGelMark key={index} track={track} bounds={bounds}
       id={`${clipId}-blooming-gel-${markId}-${index}`} />;
+    if (track.shell) return <EncapsulatedArtwork key={index} track={track} bounds={bounds}/>;
     if (track.chain) return <ChainMarks key={index} track={track} bounds={bounds}/>;
     if (track.flock) {
       const id = `${clipId}-flock-${markId}-${index}`;

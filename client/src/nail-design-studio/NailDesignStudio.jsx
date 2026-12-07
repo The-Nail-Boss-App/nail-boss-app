@@ -1,3 +1,4 @@
+import { shellApplication } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
 import { gelAsset, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
@@ -66,6 +67,7 @@ export const EFFECT_OPTIONS = Object.freeze([
   Object.freeze({ value: 'NegativeSpace', label: 'Negative Space' }),
   Object.freeze({ value: 'Embossing', label: 'Embossing' }),
   Object.freeze({ value: 'Flock', label: 'Flock Brush' }),
+  Object.freeze({ value: 'Encapsulation', label: 'Encapsulation' }),
   Object.freeze({ value: 'BloomingGel', label: 'Blooming Gel' }),
 ]);
 
@@ -551,6 +553,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [marbleBrush, setMarbleBrush] = useState(defaultMarbleBrush);
   const marbleBrushActive = activeToolId === 'effects' && marbleBrushSelected;
   const marbleBrushDrawing = marbleBrushActive && !managingLayers;
+  const [shellSelected,setShellSelected]=useState(false);
+  const [shellTint,setShellTint]=useState('Teal');
+  const shellActive=activeToolId==='effects' && shellSelected;
   const [embossSelected, setEmbossSelected] = useState(false);
   const [embossMode, setEmbossMode] = useState('freehand');
   const [embossColor, setEmbossColor] = useState('#E8A7B9');
@@ -655,7 +660,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     return () => window.removeEventListener('keydown', removeSelectedArtwork);
   }, [currentNail, removableArtworkId]);
   const usePlacementHistory = molding || (placementTool && !chainActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
-  const artworkHistory = paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
+  const artworkHistory = shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
     type, nailId: currentNail, id: selectedArtworkId, ...changes,
@@ -1695,25 +1700,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             onRemove={id => dispatchBrush({ type: 'remove-sticker', id })} /> : activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} onProfile={setBrushKind} spread={bristleSpread} onSpread={setBristleSpread} opacity={airbrushSelected ? airbrushFlow : brushOpacity} onOpacity={airbrushSelected ? setAirbrushFlow : setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={currentBrushWidth} onColor={setBrushColor} onWidth={setCurrentBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
             <div className="nail-design-studio__active-polish" data-testid="active-polish-card" data-marble-simplified={activeTool.id === 'effects' && activeFinish === 'Marble' || undefined}>
               <div className="nail-design-studio__active-polish-heading"><span>{activeTool.id === 'effects' ? 'Active Effect' : 'Active Polish'}</span>{activeTool.id === 'polish' && <button type="button" className="nail-design-studio__polish-star" aria-label={activePolishSaved ? "Remove polish from Polish Rack" : "Save polish to Polish Rack"} aria-pressed={activePolishSaved} onClick={togglePolishSaved}>{activePolishSaved ? "★" : "☆"}</button>}</div>
-              {!chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
+              {!shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
               <div className="nail-design-studio__active-details">
-                {!chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && !['Chrome', 'Cat Eye', 'Aura', 'ColorBlock', 'NegativeSpace'].includes(activeFinish) && <label>Color / HEX<span className="nail-design-studio__color-row"><input aria-label="Base Color picker" type="color" value={activePolishColor} onChange={(event) => changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), event.target.value.toUpperCase())} /><input className="nail-design-studio__hex-input" aria-label="Base Color HEX" aria-invalid={hexInvalid} value={hexDraft} maxLength="7" onChange={(event) => { const value = event.target.value.toUpperCase(); if (/^#?[0-9A-F]{0,6}$/.test(value)) { setHexDraft(value); setHexInvalid(false); } }} onBlur={() => { if (/^#[0-9A-F]{6}$/.test(hexDraft)) changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), hexDraft); else { setHexInvalid(true); setHexDraft(activePolishColor); } }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></span></label>}
+                {!shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && !['Chrome', 'Cat Eye', 'Aura', 'ColorBlock', 'NegativeSpace'].includes(activeFinish) && <label>Color / HEX<span className="nail-design-studio__color-row"><input aria-label="Base Color picker" type="color" value={activePolishColor} onChange={(event) => changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), event.target.value.toUpperCase())} /><input className="nail-design-studio__hex-input" aria-label="Base Color HEX" aria-invalid={hexInvalid} value={hexDraft} maxLength="7" onChange={(event) => { const value = event.target.value.toUpperCase(); if (/^#?[0-9A-F]{0,6}$/.test(value)) { setHexDraft(value); setHexInvalid(false); } }} onBlur={() => { if (/^#[0-9A-F]{6}$/.test(hexDraft)) changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), hexDraft); else { setHexInvalid(true); setHexDraft(activePolishColor); } }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></span></label>}
                 {activeTool.id === 'polish'
                   ? <label>Finish<select aria-label="Finish" value={activeFinish} onChange={(event) => changeFinish(event.target.value)}>{!VISIBLE_POLISH_FINISHES.includes(activeFinish) && <option hidden>{activeFinish}</option>}{VISIBLE_POLISH_FINISHES.map((finish) => <option key={finish}>{finish}</option>)}</select></label>
-                  : <label>Effect<select aria-label="Effect" value={bloomingGelActive ? 'BloomingGel' : marbleBrushActive ? 'MarbleBrush' : flockActive ? 'Flock' : embossActive ? 'Embossing' : chromeActive ? 'Chrome' : EFFECT_OPTIONS.some((option) => option.value === activeFinish) ? activeFinish : ''} onChange={(event) => {
+                  : <label>Effect<select aria-label="Effect" value={shellActive ? 'Encapsulation' : bloomingGelActive ? 'BloomingGel' : marbleBrushActive ? 'MarbleBrush' : flockActive ? 'Flock' : embossActive ? 'Embossing' : chromeActive ? 'Chrome' : EFFECT_OPTIONS.some((option) => option.value === activeFinish) ? activeFinish : ''} onChange={(event) => {
                     const effect = event.target.value;
+                    setShellSelected(effect==='Encapsulation');
                     setChromeSelected(effect === 'Chrome');
                     setEmbossSelected(effect === 'Embossing');
                     setFlockSelected(effect === 'Flock');
                     setMarbleBrushSelected(effect === 'MarbleBrush');
                     setBloomingGelSelected(effect === 'BloomingGel');
                     if (effect === 'Flock' || effect === 'MarbleBrush' || effect === 'BloomingGel') setManagingLayers(false);
-                    if (effect !== 'Chrome' && effect !== 'Embossing' && effect !== 'Flock' && effect !== 'MarbleBrush' && effect !== 'BloomingGel') changeFinish(effect, undefined, false);
+                    if (effect !== 'Encapsulation' && effect !== 'Chrome' && effect !== 'Embossing' && effect !== 'Flock' && effect !== 'MarbleBrush' && effect !== 'BloomingGel') changeFinish(effect, undefined, false);
                   }}><option value="" disabled>Choose an effect</option>{EFFECT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
               </div>
             </div>
             <section className="nail-design-studio__material-properties" aria-label="Polish material properties" data-testid="polish-material-properties">
-            {!chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
+            {!shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
             {activeFinish !== 'NegativeSpace' && <><CreativeSlider label="Opacity" valueLabel={`${Math.round(appliedEffect.opacity * 100)}%`} aria-label="Opacity" min="0" max="1" step=".01" value={appliedEffect.opacity} onChange={(event) => changeFinishParameter('opacity', Number(event.target.value))} />
             {activeFinish !== 'Marble' && <><CreativeSlider label="Shine" valueLabel={`${Math.round(appliedEffect.shine * 100)}%`} aria-label="Shine" min="0" max="1" step=".01" value={appliedEffect.shine} onChange={(event) => changeFinishParameter('shine', Number(event.target.value))} />
             <CreativeSlider label="Viscosity" valueLabel={`${Math.round(appliedEffect.viscosity * 100)}%`} aria-label="Viscosity" min="0" max="1" step=".01" value={appliedEffect.viscosity} onChange={(event) => changeFinishParameter('viscosity', Number(event.target.value))} /></>}</>}
@@ -1727,6 +1733,13 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <CreativeSlider label="Blend direction" valueLabel={`${heroDocument.nail.effect.parameters.direction}°`} aria-label="Direction" min="0" max="360" value={heroDocument.nail.effect.parameters.direction} onChange={(event) => changeFinishParameter('direction', Number(event.target.value))} />
             </section>}
             </>}
+            {shellActive && <fieldset><legend>Encapsulation</legend>
+              <label>Gel shell<select value={shellTint} onChange={e=>setShellTint(e.target.value)}><option>Teal</option><option>Clear</option></select></label>
+              <button type="button" onClick={()=>{
+                const layer=createStroke(currentNail,{points:[{x:.5,y:.5}],color:'#168E85',width:100,target:applicationTarget,
+                  settings:{tint:shellTint,seed:crypto.getRandomValues(new Uint32Array(1))[0]}},uid('encapsulation'),shellApplication);
+                dispatchBrush({type:'commit',nailId:currentNail,layer});
+              }}>Encapsulate opal and gold</button></fieldset>}
             {embossActive && <EmbossingControls mode={embossMode} onMode={mode => {
               setEmbossMode(mode);
               if (mode === 'freehand') setManagingLayers(false);
@@ -1762,14 +1775,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 value={spongeWidth} onChange={event => setSpongeWidth(event.target.valueAsNumber)} />
               {brush.notice && <span role="alert">{brush.notice}</span>}
             </section>}
-            {!chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Chrome' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--chrome" aria-label="Chrome controls">
+            {!shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Chrome' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--chrome" aria-label="Chrome controls">
               <header><h3>Full-Nail Chrome</h3></header>
               <button type="button" onClick={() => setChromeSelected(true)}>Use Chrome Sponge</button>
               <div className="nail-design-studio__chrome-preview" style={{ '--effect-color': activePolishColor, '--reflection': activeFormulation.metallicReflection ?? .76 }} role="img" aria-label={`Reflective chrome preview in ${activePolishColor}`}><i /></div>
               <CreativeColor label="Chrome color" value={activePolishColor} hexValue={activePolishColor} colorAriaLabel="Base Color picker" hexAriaLabel="Base Color HEX" onChange={(event) => changeFinishParameter('baseColor', event.target.value.toUpperCase())} />
               <CreativeSlider label="Metallic Reflection" valueLabel={`${Math.round((activeFormulation.metallicReflection ?? .76) * 100)}%`} aria-label="Metallic Reflection" min="0" max="1" step=".01" value={activeFormulation.metallicReflection ?? .76} onChange={(event) => changeFinishParameter('metallicReflection', Number(event.target.value))} />
             </section>}
-            {!chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
+            {!shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
             {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Cat Eye' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--cat-eye" aria-label="Cat Eye controls">
               <header><small>Magnetic glow</small><h3>Cat Eye Beam</h3></header>
               <div className="nail-design-studio__cat-eye-preview" style={{ '--effect-color': activePolishColor, '--stripe-angle': `${heroDocument.nail.effect.parameters.stripeDirection}deg`, '--stripe-width': `${6 + heroDocument.nail.effect.parameters.stripeWidth * 50}px`, '--stripe-strength': heroDocument.nail.effect.parameters.stripeStrength }} role="img" aria-label={`Magnetic highlight at ${heroDocument.nail.effect.parameters.stripeDirection} degrees`}><i /></div>
@@ -1846,7 +1859,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             }} onLostPointerCapture={stopPan}>
           <div className="nail-design-studio__desk-toolbar">
             <h2>Nail Desk</h2>
-            {(molding || foilActive || placementTool || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
+            {(shellActive || molding || foilActive || placementTool || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
               target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
                 setArtworkTargetNotice('');
                 if (molding) setGelDraft(null);
@@ -1944,7 +1957,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     {!customStacks[brushNailId(index)] && <StickerLayer raised layers={stickersByNail[brushNailId(index)]} bounds={renderedSurface.bounds}
                       clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
-                    {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
+                    {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
                     {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor}/></g>}
                   </svg>
                 </button>

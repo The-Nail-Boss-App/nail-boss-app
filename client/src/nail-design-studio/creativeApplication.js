@@ -1,3 +1,4 @@
+import { shellApplication } from './Encapsulation';
 import { chainApplication } from './ChainPen';
 import { bloomingGelApplication } from './BloomingGel';
 import { airbrushApplication } from './Airbrush';
@@ -46,7 +47,7 @@ export const polishBrushApplication = {
 };
 
 export const brushApplications = [detailApplication, fanApplication, angledApplication, airbrushApplication];
-export const artworkApplications = [...brushApplications, chainApplication, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, embossApplication, flockApplication, marbleBrushApplication, bloomingGelApplication];
+export const artworkApplications = [...brushApplications, chainApplication, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, shellApplication, embossApplication, flockApplication, marbleBrushApplication, bloomingGelApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
