@@ -13,24 +13,38 @@ function GemTint({ id, color }) {
   </filter>;
 }
 
-export function GemArtwork({ asset, colors }) {
+function GemStone({ shape, tint }) {
   const id = useId();
-  const center = isArtworkColor(colors?.center) ? colors.center : asset.colors.center;
-  const facets = isArtworkColor(colors?.facets) ? colors.facets : asset.colors.facets;
-  const source = '/gems/' + asset.id + '.webp';
-  return <g data-gem-center={center} data-gem-facets={facets}>
+  const source = '/gems/' + shape.id + '.webp';
+  return <>
     <defs>
-      <GemTint id={id + '-center'} color={center} />
-      <GemTint id={id + '-facets'} color={facets} />
       <radialGradient id={id + '-fade'}>
         <stop offset=".58" stopColor="white" />
         <stop offset="1" stopColor="black" />
       </radialGradient>
       <mask id={id + '-table'} x="-42" y="-42" width="84" height="84" maskUnits="userSpaceOnUse">
-        <ellipse rx={asset.id === 'gem-emerald-cut' ? 19 : 25} ry="27" fill={`url(#${id}-fade)`} />
+        <ellipse rx={shape.tableWidth} ry="27" fill={`url(#${id}-fade)`} />
       </mask>
     </defs>
-    <image href={source} x="-41" y="-41" width="82" height="82" filter={`url(#${id}-facets)`} />
-    <image href={source} x="-41" y="-41" width="82" height="82" filter={`url(#${id}-center)`} mask={`url(#${id}-table)`} />
+    <image href={source} x="-41" y="-41" width="82" height="82" filter={`url(#${tint}-facets)`} />
+    <image href={source} x="-41" y="-41" width="82" height="82" filter={`url(#${tint}-center)`} mask={`url(#${id}-table)`} />
+  </>;
+}
+
+export function GemArtwork({ asset, colors }) {
+  const id = useId();
+  const center = isArtworkColor(colors?.center) ? colors.center : asset.colors.center;
+  const facets = isArtworkColor(colors?.facets) ? colors.facets : asset.colors.facets;
+  return <g data-gem-center={center} data-gem-facets={facets}>
+    <defs>
+      <GemTint id={id + '-center'} color={center} />
+      <GemTint id={id + '-facets'} color={facets} />
+    </defs>
+    {asset.stones ? asset.stones.map(({ shape, x, y, rotation, size }) =>
+      <g key={`${x},${y}`} transform={`translate(${x} ${y}) rotate(${rotation}) scale(${size / 82})`}
+        filter="drop-shadow(2px 4px 3px #150e1ba0)">
+        <GemStone shape={shape} tint={id} />
+      </g>
+    ) : <GemStone shape={asset} tint={id} />}
   </g>;
 }

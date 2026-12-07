@@ -190,6 +190,31 @@ describe('DS-03 Polish Studio repair', () => {
     expect(pieces()).toHaveLength(0);
   });
 
+  it('browses cuts and places an editable crystal formation as one saved layer', async () => {
+    await click(container.querySelector('#nail-tool-gems'));
+    const panel = container.querySelector('[aria-label="Gems & Rhinestones"]');
+    const tiles = () => panel.querySelectorAll('.studio-sticker-tray button');
+    const button = text => [...container.querySelectorAll('button')].find(item => item.textContent === text);
+    expect(tiles()).toHaveLength(14);
+    await click(panel.querySelector('[aria-label="Add Marquise"]'));
+    await click(button('Gem Clusters'));
+    expect(tiles()).toHaveLength(8);
+    await click(panel.querySelector('[aria-label="Add Cuticle Fan"]'));
+    const layers = () => [...container.querySelectorAll('[data-sticker-id]')];
+    expect(layers()).toHaveLength(2);
+    expect(layers()[1].querySelectorAll('image')).toHaveLength(10);
+    await type(panel.querySelector('[aria-label="Gem Colors"] input'), '#f22870');
+    expect(layers()[1].querySelector('[data-gem-center]').dataset.gemCenter).toBe('#f22870');
+    await click(button('Duplicate'));
+    expect(layers()).toHaveLength(3);
+    await click(button('Save Design'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(layers()).toHaveLength(3);
+    expect(layers()[2].querySelector('[data-gem-center]').dataset.gemCenter).toBe('#f22870');
+  });
+
   it('places and edits raised embellishments with independent flips and per-nail history', async () => {
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const add = name => click(container.querySelector(`[aria-label="Add ${name}"]`));

@@ -84,7 +84,7 @@ const clampPosition = value => Math.round(Math.min(.98, Math.max(.02, value)) * 
 export function createSticker(asset, nailId, id) {
   return {
     id, name: asset.name, type: 'sticker', visible: true, locked: false, blendMode: 'normal', opacity: 1,
-    transform: { x: .5, y: .46, scaleX: asset.size ?? .44, scaleY: asset.size ?? .44, rotation: 0 },
+    transform: { x: .5, y: asset.placementY ?? .46, scaleX: asset.size ?? .44, scaleY: asset.size ?? .44, rotation: 0 },
     payload: { kind, version: 1, assetId: asset.id, nailId, ...(asset.src ? { src: asset.src } : {}) },
   };
 }
@@ -135,6 +135,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const [search, setSearch] = useState('');
   const [charmCollection, setCharmCollection] = useState('');
   const [charmSearch, setCharmSearch] = useState('');
+  const [gemCategory, setGemCategory] = useState('shapes');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
   const categoryDecals = category === 'hearts' ? artistHearts : category === 'florals' ? artistFlorals : allDecals;
   const decals = (terms.length ? allDecals : categoryDecals).filter(asset => {
@@ -145,7 +146,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const charmTerms = charmSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const results = isEmbellishment ? embellishments.filter(asset => {
     if (asset.tool !== tool) return false;
-    if (!isCharm) return true;
+    if (tool === 'gems') return Boolean(asset.stones) === (gemCategory === 'clusters');
     const keywords = [asset.name, asset.collection, asset.zodiac && 'astrology zodiac sign horoscope']
       .filter(Boolean).join(' ').toLowerCase();
     return (!charmCollection || asset.collection === charmCollection) &&
@@ -302,6 +303,10 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
         value={charmSearch} onChange={event => setCharmSearch(event.target.value)} placeholder="Search charms" />
       {!results.length && <p role="status">No charms match your search.</p>}
     </>}
+    {tool === 'gems' && <div className="studio-sticker-browse" role="group" aria-label="Browse gems">
+      <button type="button" aria-pressed={gemCategory === 'shapes'} onClick={() => setGemCategory('shapes')}>Gem Shapes</button>
+      <button type="button" aria-pressed={gemCategory === 'clusters'} onClick={() => setGemCategory('clusters')}>Gem Clusters</button>
+    </div>}
     {tool === 'gems' && !layers.length && <p className="studio-gem-prompt">Add a gem or rhinestone to choose its colors.</p>}
     {tool === 'gems' && selectPlacedPiece}
     {gem?.colors && <fieldset className="studio-gem-colors" aria-label="Gem Colors">
@@ -446,7 +451,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     {asset?.tool ? <>
       {!asset.image && !asset.zodiac && asset.tool !== 'gems' && <ellipse transform={anchor} cy={scale * 11} rx={scale * 31} ry={scale * 30}
         fill="#160e20" opacity=".27" pointerEvents="none" />}
-      <g transform={artworkTransform} filter={asset.image || asset.zodiac || asset.tool === 'gems'
+      <g transform={artworkTransform} filter={asset.image || asset.zodiac || asset.tool === 'gems' && !asset.stones
         ? `drop-shadow(${scale * 1.5}px ${scale * 3}px ${scale * 2}px #150e1bb0)`
         : undefined}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
     </> : <>
