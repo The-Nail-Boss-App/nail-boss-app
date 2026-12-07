@@ -2,13 +2,13 @@ import { useId } from 'react';
 
 export const encapsulationMaterials = ['Opal foil', 'Gold foil', 'Glitter', 'Microbeads'];
 export const defaultInclusions = encapsulationMaterials.slice(0, 2);
+export const readInclusions = value => value === undefined ? defaultInclusions : value ? value.split('|') : [];
 
 export const shellApplication={
   kind:'anitaset.encapsulation',version:1,name:'Encapsulation',maxWidth:100,maxTrackWidth:100,
   validSettings:s=>Number.isInteger(s.seed)&&s.seed>=0&&s.seed<=0xffffffff&&['Clear','Teal'].includes(s.tint) &&
-    (s.materials === undefined || Array.isArray(s.materials) &&
-      s.materials.length <= encapsulationMaterials.length &&
-      s.materials.every(material => encapsulationMaterials.includes(material))),
+    (s.materials === undefined || typeof s.materials === 'string' &&
+      readInclusions(s.materials).every(material => encapsulationMaterials.includes(material))),
   tracks:stroke=>[{...stroke,shell:true}],
 };
 
@@ -39,7 +39,7 @@ export function GelChamber({bounds,tint,children}){
 
 export function EncapsulatedArtwork({ track, bounds }) {
   const { settings } = track;
-  const materials = settings.materials ?? defaultInclusions;
+  const materials = readInclusions(settings.materials);
   const pieces = inclusions(settings.seed).map((piece, index) => ({
     ...piece, type: encapsulationMaterials[index < 16 ? 0 : index < 32 ? 1 : index % 2 ? 2 : 3],
   })).filter(piece => materials.includes(piece.type));

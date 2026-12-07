@@ -1,5 +1,5 @@
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
-import { defaultInclusions, encapsulationMaterials, shellApplication } from './Encapsulation';
+import { defaultInclusions, encapsulationMaterials, readInclusions, shellApplication } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
 import { gelAsset, gelTools, GelToolTip, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
@@ -650,7 +650,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   useEffect(() => {
     if (!shellActive || !activeShell) return;
     setShellTint(activeShell.payload.settings.tint);
-    setShellMaterials(activeShell.payload.settings.materials ?? defaultInclusions);
+    setShellMaterials(readInclusions(activeShell.payload.settings.materials));
   }, [shellActive, activeShell]);
   const studioRoot = useRef(null);
   const [charmProperties, setCharmProperties] = useState(null);
@@ -1829,7 +1829,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 </button>)}
               </div>
               <CreativeAction onClick={() => {
-                const settings = { tint: shellTint, materials: shellMaterials,
+                const settings = { tint: shellTint, materials: shellMaterials.join('|'),
                   seed: activeShell?.payload.settings.seed ?? Math.floor(Math.random() * 0x100000000) };
                 if (activeShell) {
                   dispatchBrush({ type: 'edit-artwork', nailId: currentNail, id: activeShell.id, stroke: { settings } });
