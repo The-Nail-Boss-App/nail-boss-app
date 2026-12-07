@@ -609,11 +609,17 @@ describe('DS-03 Polish Studio repair', () => {
       await click(control('Undo'));
       expect(marks()).toHaveLength(1);
       await click(control('Redo'));
+      expect(control('Blooming presets').querySelectorAll('button')).toHaveLength(6);
+      await click(control('Apply Tropical Hibiscus'));
+      expect(marks()).toHaveLength(3);
+      expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
+      expect(marks()[2].dataset.bloomColor).toBe('#C52768');
       await click(control('Save Design'));
       await act(async () => root.unmount());
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
-      expect(marks()).toHaveLength(2);
+      expect(marks()).toHaveLength(3);
+      expect(marks()[2].dataset.bloomPreset).toBe('hibiscus');
       expect(marks()[0].dataset.bloomColor).toBe('#C52768');
       expect(marks()[1].dataset.bloomSpread).toBe('82');
     } finally {

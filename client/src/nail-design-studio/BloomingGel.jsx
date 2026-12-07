@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { bloomingPresets, BloomingPresetArt } from './BloomingPresets';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
 
 export const defaultBloomingGel = { color: '#C72F68', width: 12, spread: 58 };
@@ -10,7 +11,8 @@ export const bloomingGelApplication = {
   maxWidth: 36,
   maxTrackWidth: 82,
   fractionalTracks: true,
-  validSettings: ({ spread }) => Number.isInteger(spread) && spread >= 0 && spread <= 100,
+  validSettings: ({ spread, preset }) => Number.isInteger(spread) && spread >= 0 && spread <= 100 &&
+    (preset === undefined || bloomingPresets.some(option => option.id === preset)),
   tracks: stroke => [{
     ...stroke,
     bloomingGel: true,
@@ -45,13 +47,17 @@ export function BloomingGelMark({ track, bounds, id }) {
   const first = points[0];
   const tap = points.every(point => point.x === first.x && point.y === first.y);
   const coordinates = points.map(({ x, y }) => [bounds.x + x * bounds.width, bounds.y + y * bounds.height]);
+  const preset = settings.preset;
+  const motif = width => <g transform={`translate(${coordinates[0][0]} ${coordinates[0][1]}) scale(${width / 92})`}>
+    <BloomingPresetArt preset={preset} color={color} />
+  </g>;
   const trace = (width, paint) => tap
     ? <circle cx={coordinates[0][0]} cy={coordinates[0][1]} r={width / 2} fill={paint} />
     : <polyline points={coordinates.map(point => point.join(',')).join(' ')} fill="none"
       stroke={paint} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />;
   const pad = finalWidth;
   const region = { x: bounds.x - pad, y: bounds.y - pad, width: bounds.width + 2 * pad, height: bounds.height + 2 * pad };
-  return <g data-blooming-gel="" data-bloom-color={color} data-bloom-spread={settings.spread}>
+  return <g data-blooming-gel="" data-bloom-color={color} data-bloom-spread={settings.spread} data-bloom-preset={preset}>
     <defs>
       <filter id={id} filterUnits="userSpaceOnUse" {...region} colorInterpolationFilters="sRGB">
         <feTurbulence type="fractalNoise" baseFrequency={`${6 / bounds.width} ${9 / bounds.width}`} numOctaves="2" seed="17" result="gel" />
@@ -63,10 +69,10 @@ export function BloomingGelMark({ track, bounds, id }) {
     </defs>
     <g mask={`url(#${id}-extent)`}>
       <g filter={`url(#${id})`} opacity={.2 + spread * .28}>
-        {trace(inputWidth * (1 + spread * .72), color)}
+        {preset ? motif(finalWidth * .92) : trace(inputWidth * (1 + spread * .72), color)}
       </g>
       <g filter={`url(#${id})`} opacity={.9 - spread * .21}>
-        {trace(inputWidth * .83, color)}
+        {preset ? motif(finalWidth * (.94 - spread * .18)) : trace(inputWidth * .83, color)}
       </g>
     </g>
   </g>;

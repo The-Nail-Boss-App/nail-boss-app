@@ -1,3 +1,4 @@
+import { bloomingPresets, BloomingPresetPicker } from './BloomingPresets';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
 import { airbrushApplication } from './Airbrush';
 import { MarbleBrushControls } from './MarbleBrush';
@@ -650,6 +651,25 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     type, nailId: currentNail, id: selectedArtworkId, ...changes,
     transform: changes.transform && constrainTipPiece(selectedArtwork, changes.transform),
   });
+  const addBloomingPreset = preset => {
+    const tipOnly = applicationTarget === FRENCH_TIP_TARGET;
+    const point = tipOnly ? tipArtworkPosition(activeFrenchTip, nailSurfaces[activeNailIndex]) : { x: .5, y: .46 };
+    if (!point) {
+      setArtworkTargetNotice('Adjust the French Tip shape to make room for artwork.');
+      return;
+    }
+    const layer = createStroke(currentNail, {
+      color: bloomingGel.color,
+      width: Math.min(bloomingGelApplication.maxWidth, Math.round(bloomingGel.width * (tipOnly ? 1.4 : 2.5))),
+      points: [point], target: applicationTarget, settings: { spread: bloomingGel.spread, preset },
+    }, uid('blooming-gel'), bloomingGelApplication);
+    if (!layer) return;
+    dispatchBrush({ type: 'commit', nailId: currentNail, layer: {
+      ...layer, name: bloomingPresets.find(option => option.id === preset).name,
+    } });
+    setSelectedArtworkId(layer.id);
+    setArtworkTargetNotice('');
+  };
   const addEmbossPreset = preset => {
     const surface = nailSurfaces[activeNailIndex];
     const tipOnly = applicationTarget === FRENCH_TIP_TARGET;
@@ -1714,6 +1734,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </section>}
             {bloomingGelActive && <section className="nail-design-studio__effect-creative" aria-label="Blooming Gel">
               <BloomingGelControls value={bloomingGel} onChange={changes => setBloomingGel(current => ({ ...current, ...changes }))} />
+              <BloomingPresetPicker color={bloomingGel.color} onPlace={addBloomingPreset} />
               {managingLayers && <CreativeAction onClick={() => setManagingLayers(false)}>Resume Blooming Gel</CreativeAction>}
               {brush.notice && <span role="alert">{brush.notice}</span>}
             </section>}
@@ -1821,7 +1842,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 setArtworkTargetNotice('');
                 setArtworkTarget(target);
               }} />}
-            {placementTool && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
+            {(placementTool || bloomingGelActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
             <label className="nail-design-studio__workspace-view">View<select aria-label="Workspace View selector" value={composition} onChange={(event) => changeComposition(event.target.value)}>{WORKSPACE_VIEWS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
             <div className="nail-design-studio__view-controls" aria-label="Nail Desk view controls">
               <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>

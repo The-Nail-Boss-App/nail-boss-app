@@ -520,8 +520,9 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       const { x = 0, y = 0, scaleX = 1, scaleY = 1 } = {
         ...record.transform, ...(movingArtwork && movingArtwork.id === record.id && movingArtwork.position),
       };
-      const draggable = selecting && onMoveArtwork && [embossApplication.kind, flockApplication.kind].includes(record.stroke?.kind);
-      const preset = record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset';
+      const draggable = selecting && onMoveArtwork && [embossApplication.kind, flockApplication.kind, bloomingGelApplication.kind].includes(record.stroke?.kind);
+      const preset = (record.stroke?.kind === embossApplication.kind && record.stroke.settings.mode === 'preset') ||
+        (record.stroke?.kind === bloomingGelApplication.kind && Boolean(record.stroke.settings.preset));
       const anchor = preset ? record.stroke.points[0] : { x: .5, y: .5 };
       const cx = bounds.x + bounds.width * anchor.x;
       const cy = bounds.y + bounds.height * anchor.y;
