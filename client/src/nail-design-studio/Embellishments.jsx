@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import { charmCatalog, CharmArtwork } from './CharmCatalog';
 import { GemArtwork } from './GemArtwork';
+import { gemCatalog } from './GemCatalog';
 
 export const embellishments = [
-  { id: 'rhinestone-clear-round', name: 'Clear Round Rhinestone', tool: 'gems', size: .23, colors: { center: '#DCEAFF', facets: '#EDF8FF' } },
-  { id: 'gem-emerald-cut', name: 'Emerald-Cut Gem', tool: 'gems', size: .35, colors: { center: '#16AA80', facets: '#7FFFD2' } },
+  ...gemCatalog,
   { id: 'charm-gold-crescent', name: 'Gold Crescent Charm', tool: 'charm-studio', collection: 'Celestial Metalwork', size: .36 },
   ...charmCatalog,
 ];
