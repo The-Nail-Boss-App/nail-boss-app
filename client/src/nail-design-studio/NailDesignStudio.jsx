@@ -1,7 +1,7 @@
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
 import { shellApplication } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
-import { gelAsset, SculptSurface } from './MoldingGel';
+import { gelAsset, gelTools, GelToolTip, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
 import { airbrushApplication } from './Airbrush';
 import { MarbleBrushControls } from './MarbleBrush';
@@ -639,6 +639,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const molding = activeToolId === '3d-objects';
   const [gelMode,setGelMode] = useState('Push / Pull');
   const [gelColor,setGelColor] = useState('#D986A6');
+  const [gelShape, setGelShape] = useState('ball');
+  const [gelSize, setGelSize] = useState(100);
   const [gelDraft,setGelDraft] = useState(null);
   const [sculpting,setSculpting] = useState(true);
   const currentNail = brushNailId(activeNailIndex);
@@ -650,8 +652,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const studioRoot = useRef(null);
   const [charmProperties, setCharmProperties] = useState(null);
   const removableArtworkId = selectedArtwork && !selectedArtwork.locked ? selectedArtwork.id : null;
+  const hasGelDraft = Boolean(molding && sculpting && gelDraft);
   useEffect(() => {
-    if (!removableArtworkId) return;
+    if (!removableArtworkId && !hasGelDraft) return;
     const removeSelectedArtwork = event => {
       if ((event.key !== 'Delete' && event.key !== 'Backspace') || event.defaultPrevented ||
           event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -661,11 +664,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         target !== document.body && !studioRoot.current?.contains(target)
       )) return;
       event.preventDefault();
-      dispatchBrush({ type: 'remove-artwork', nailId: currentNail, id: removableArtworkId });
+      if (hasGelDraft) setGelDraft(null);
+      else dispatchBrush({ type: 'remove-artwork', nailId: currentNail, id: removableArtworkId });
     };
     window.addEventListener('keydown', removeSelectedArtwork);
     return () => window.removeEventListener('keydown', removeSelectedArtwork);
-  }, [currentNail, removableArtworkId]);
+  }, [currentNail, removableArtworkId, hasGelDraft]);
   const usePlacementHistory = molding || (placementTool && !chainActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
   const artworkHistory = aquariumActive || shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
@@ -702,11 +706,25 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     .filter(layer => stickersByNail[currentNail]?.includes(layer) && stickerTool(layer) === activeToolId);
   const selectedSticker = activeStickers.find(layer => layer.id === selectedStickerId)
     ?? (activeToolId === 'gems' ? activeStickers.at(-1) : undefined);
+  const curedGelSelected = selectedArtwork?.payload.assetId === gelAsset.id;
   const placeSticker = layer => {
     dispatchBrush({ type: 'add-sticker', layer });
     setSelectedStickerId(layer.id);
     setSelectedArtworkId(layer.id);
     if (stickerTool(layer) === 'charm-studio') setRightPanelOpen(true);
+  };
+  const cureGel = addAnother => {
+    if (!gelDraft) return;
+    const layer = createSticker(gelAsset, currentNail, uid('molded-gel'));
+    layer.payload.gel = { color: gelDraft.color, radii: gelDraft.radii };
+    if (applicationTarget === FRENCH_TIP_TARGET) layer.payload.target = applicationTarget;
+    const scale = gelAsset.size * gelSize / 100;
+    Object.assign(layer.transform, { x: gelDraft.x, y: gelDraft.y, scaleX: scale, scaleY: scale });
+    placeSticker(layer);
+    setGelDraft(null);
+    setSculpting(addAnother);
+    setManagingLayers(!addAnother);
+    setRightPanelOpen(true);
   };
   const duplicateCurrentSticker = layer => {
     const duplicate = duplicateSticker(layer, uid('sticker'));
@@ -1710,14 +1728,27 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             onWidth={setCoatWidth} notice={brush.notice} /> : molding ? <section aria-label="3D Molding Gel"><h3>3D Molding Gel</h3>
             <label>Bead color <input type="color" value={gelColor} onChange={e=>{setGelColor(e.target.value);if(gelDraft)setGelDraft({...gelDraft,color:e.target.value});}}/></label>
             <p>{gelDraft ? 'Drag the bead edge to sculpt it.' : sculpting ? 'Tap the nail to place a bead.' : 'Select the cured gel to move or resize it.'}</p>
-            {['Push / Pull','Pinch edge','Smooth'].map(m=><button type="button" key={m} aria-pressed={gelMode===m} onClick={()=>setGelMode(m)}>{m}</button>)}
-            {sculpting && !gelDraft && activeStickers.length > 0 && <button type="button" onClick={()=>setSculpting(false)}>Select cured gel</button>}
-            {sculpting ? <button type="button" disabled={!gelDraft} onClick={()=>{
-              const layer=createSticker(gelAsset,currentNail,uid('molded-gel'));
-              layer.payload.gel={color:gelDraft.color,radii:gelDraft.radii};
-              if(applicationTarget===FRENCH_TIP_TARGET)layer.payload.target=applicationTarget;
-              Object.assign(layer.transform,{x:gelDraft.x,y:gelDraft.y});placeSticker(layer);setGelDraft(null);setSculpting(false);setManagingLayers(true);setRightPanelOpen(true);
-            }}>Cure Gel</button> : <button type="button" onClick={()=>setSculpting(true)}>New Bead</button>}
+            {sculpting && <>
+              {!gelDraft && <CreativeModeSelector label="Gel shape" value={gelShape} onChange={setGelShape}
+                options={[{ value: 'ball', label: 'Ball' }, { value: 'tube', label: 'Gel Tube' }]} />}
+              <CreativeSlider label="Gel bead size" aria-label="Gel bead size" min={25} max={300}
+                value={gelSize} valueLabel={`${gelSize}%`} onChange={event => setGelSize(event.target.valueAsNumber)} />
+              <div role="group" aria-label="Silicone sculpting tools" className="studio-molding-tools">
+                {gelTools.map(tool => <button type="button" key={tool.name} aria-pressed={gelMode === tool.name}
+                  onClick={() => setGelMode(tool.name)}><GelToolTip tool={tool}/><span>{tool.name}</span></button>)}
+              </div>
+            </>}
+            {gelDraft && <CreativeAction destructive onClick={() => setGelDraft(null)}>Delete Bead</CreativeAction>}
+            {!sculpting && curedGelSelected && <CreativeAction destructive disabled={selectedArtwork.locked}
+              onClick={() => editArtwork('remove-artwork')}>Delete Gel</CreativeAction>}
+            {sculpting && !gelDraft && activeStickers.some(layer => layer.payload.assetId === gelAsset.id) && <button type="button" onClick={()=>setSculpting(false)}>Select cured gel</button>}
+            {sculpting ? <>
+              <CreativeAction disabled={!gelDraft} onClick={() => cureGel(false)}>Cure Gel</CreativeAction>
+              <CreativeAction disabled={!gelDraft} onClick={() => cureGel(true)}>Cure &amp; Add Another</CreativeAction>
+            </> : <CreativeAction onClick={() => {
+              setSculpting(true);
+              setManagingLayers(false);
+            }}>Add Gel Piece</CreativeAction>}
           </section> : placementTool ? <StickerControls tool={activeToolId} layers={activeStickers} selected={selectedSticker} charmProperties={charmProperties}
             onAdd={addSticker} onSaveFoil={saveCustomFoil} onSelect={id => selectArtwork(activeNailIndex, id)} onChange={changeSticker}
             onEdit={(id, changes) => dispatchBrush({ type: 'edit-sticker', id, ...changes })}
@@ -2002,7 +2033,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
-                    {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor}/></g>}
+                    {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor} size={gelSize} shape={gelShape}/></g>}
                   </svg>
                 </button>
                 );

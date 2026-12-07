@@ -401,13 +401,19 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
     ? `translate(${bounds.x + crownX(x) * bounds.width} ${centerY + crownY(x) * bounds.width})`
     : `translate(${centerX} ${centerY})`;
   const artworkTransform = `${anchor} rotate(${rotation}) scale(${scale * flipX} ${scale * flipY})`;
+  const dragPoint = (event, inverse) => {
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse);
+    return asset?.id === gelAsset.id
+      ? { x: (point.x - bounds.x) / bounds.width, y: (point.y - bounds.y) / bounds.height }
+      : surfacePoint(point, bounds);
+  };
   const start = event => {
     if (!editable || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || drag.current) return;
     const node = event.currentTarget;
     const matrix = node.ownerSVGElement.getScreenCTM();
     if (!matrix) return;
     const inverse = matrix.inverse();
-    const origin = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse), bounds);
+    const origin = dragPoint(event, inverse);
     event.stopPropagation();
     event.preventDefault();
     node.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
@@ -417,7 +423,7 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
   };
   const position = event => {
     const gesture = drag.current;
-    const point = surfacePoint(new DOMPoint(event.clientX, event.clientY).matrixTransform(gesture.inverse), bounds);
+    const point = dragPoint(event, gesture.inverse);
     const next = {
       x: clampPosition(gesture.x + (point.x - gesture.origin.x)),
       y: clampPosition(gesture.y + (point.y - gesture.origin.y)),

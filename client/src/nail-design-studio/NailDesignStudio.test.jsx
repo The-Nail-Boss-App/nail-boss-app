@@ -592,6 +592,41 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('resizes and deletes draft and cured molding gel', async () => {
+    const previousPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    try {
+      await click(container.querySelector('#nail-tool-3d-objects'));
+      const surface = container.querySelector('[data-sculpt-surface]');
+      surface.getScreenCTM = () => ({ inverse: () => ({}) });
+      const place = () => act(async () => surface.dispatchEvent(new MouseEvent('pointerdown', {
+        bubbles: true, clientX: 100, clientY: 225,
+      })));
+      const mark = () => container.querySelector('[data-molded-gel]');
+      await place();
+      const original = mark().parentElement.getAttribute('transform');
+      await type(container.querySelector('[aria-label="Gel bead size"]'), '200');
+      expect(mark().parentElement.getAttribute('transform')).not.toBe(original);
+      await keyDown(surface, 'Delete');
+      expect(mark()).toBeNull();
+
+      await place();
+      await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Cure & Add Another'));
+      await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Gel Tube'));
+      await place();
+      const cure = [...container.querySelectorAll('button')].find(button => button.textContent === 'Cure Gel');
+      await click(cure);
+      expect(container.querySelectorAll('[data-molded-gel]')).toHaveLength(2);
+      await keyDown(container, 'Delete');
+      expect(container.querySelectorAll('[data-molded-gel]')).toHaveLength(1);
+    } finally {
+      window.DOMPoint = previousPoint;
+    }
+  });
+
   it('applies Blooming Gel as nail artwork and preserves its color and spread on reopen', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
