@@ -1,3 +1,5 @@
+import { MarbleBrushMark } from './MarbleBrush';
+import { marbleBrushApplication } from './marbleBrushGeometry';
 import { FlockFibers, flockApplication, flockShade } from './FlockBrush';
 import { DEFAULT_EMBOSS_RELIEF, embossApplication } from './Embossing';
 import { FRENCH_TIP_TARGET } from './FrenchTip';
@@ -106,6 +108,8 @@ function EmbossHitArea({ tracks, bounds, preset }) {
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
+    if (track.marble) return <MarbleBrushMark key={index} track={track} bounds={bounds}
+      id={`${clipId}-marble-brush-${markId}-${index}`} />;
     if (track.flock) {
       const id = `${clipId}-flock-${markId}-${index}`;
       const { texture, density } = track.settings;
@@ -213,7 +217,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, flockSettings, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, flockSettings, marbleBrushSettings, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -313,6 +317,11 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       stroke.settings = { mode: 'freehand', relief: embossRelief };
       stroke.target = target;
     }
+    if (mode === 'Pen' && profile === marbleBrushApplication) {
+      const { streak2, streak3, streak4, metal } = marbleBrushSettings;
+      stroke.settings = { aspect: bounds.height / bounds.width, streak2, streak3, streak4, metal };
+      stroke.target = target;
+    }
     if (mode === 'Pen' && profile === flockApplication) {
       const { texture, length, density } = flockSettings;
       stroke.settings = { texture, length, density };
@@ -342,7 +351,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     if (!point || event.currentTarget.getScreenCTM().toString() !== active.matrix) { discard(event); return; }
     if (active.stroke.points.length >= MAX_POINTS) { discard(event); commit(null, active.application !== detailApplication ? 'Try a shorter brush stroke.' : 'A gesture can contain at most 4,096 samples.'); return; }
     const stroke = { ...active.stroke, points: [...active.stroke.points, point] };
-    if (active.application === fanApplication || active.application === angledApplication) {
+    if (active.application === fanApplication || active.application === angledApplication || active.application === marbleBrushApplication) {
       active.stroke = stroke;
       function prepare() {
         const raw = active.stroke;
@@ -487,7 +496,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       </g>;
     })}</g>
     <g clipPath={`url(#${clipId})`}>
-    <g clipPath={(foiling || embossing || (enabled && profile === flockApplication)) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
+    <g clipPath={(foiling || embossing || (enabled && [flockApplication, marbleBrushApplication].includes(profile))) && target === FRENCH_TIP_TARGET ? `url(#${tipClipId})` : undefined}>
     {foiling && showFoilSheet && !preview && printedFoil(foilSelection) && <g pointerEvents="none" data-foil-positioning-preview="">
       <PrintedFoilPaint id={clipId + '-foil-guide'} bounds={bounds} settings={foilSelection} guide />
       <path d={path} fill={`url(#${clipId}-foil-guide)`} opacity=".42" />
