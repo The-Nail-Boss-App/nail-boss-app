@@ -11,7 +11,7 @@ import { artistFlorals } from './ArtistFlorals';
 import { artistHearts } from './ArtistHearts';
 import { embellishments, EmbellishmentArtwork } from './Embellishments';
 import { charmCollections, charmMetals } from './CharmCatalog';
-import { CreativeSlider } from './StudioPrimitives';
+import { CreativeAction, CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const allDecals = [...artistHearts, ...loveNotes, ...artistFlorals, ...stickers];
@@ -297,8 +297,8 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       {!results.length && <p role="status">No decals match your search.</p>}
     </>}
     {isCharm && <>
-      <button type="button" aria-pressed={charmCollection === hardwareCollection}
-        onClick={() => {setCharmSearch('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</button>
+      <CreativeAction aria-pressed={charmCollection === hardwareCollection}
+        onClick={() => {setCharmSearch('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</CreativeAction>
       <label className="studio-sticker-selection">Collection
         <select value={charmCollection} onChange={event => setCharmCollection(event.target.value)}>
           <option value="">All collections</option><option>{hardwareCollection}</option>

@@ -17,12 +17,12 @@ import './DetailBrush.css';
 import { eraseTargets } from './brushErase';
 import { MAX_POINTS } from './brushHistory';
 
-import { applicationTracks, brushApplications, detailApplication, normalizePoint, polishBrushApplication } from './creativeApplication';
+import { applicationTracks, detailApplication, normalizePoint, polishBrushApplication } from './creativeApplication';
 import { canonicalFanPoints, fanApplication, fanCursorWidth } from './fanBrush';
 import { angledApplication } from './angledBrush';
 export { normalizePoint } from './creativeApplication';
 
-export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode, profile = detailApplication, onProfile, spread, onSpread, opacity, onOpacity, secondColor, onSecondColor }) {
+export function DetailBrushControls({ color, width, onColor, onWidth, notice, mode, onMode, profile = detailApplication, spread, onSpread, opacity, onOpacity, secondColor, onSecondColor }) {
   const [draft, setDraft] = useState(color);
   const [secondDraft, setSecondDraft] = useState(secondColor);
   const angled = mode === 'Pen' && profile === angledApplication;
@@ -37,11 +37,6 @@ export function DetailBrushControls({ color, width, onColor, onWidth, notice, mo
   }
   return <section className="studio-detail-brush" aria-label="Detail Brush controls">
     <h3>{profile.name}</h3>
-    {mode === 'Pen' && onProfile && <label>Brush
-      <select value={profile.kind} onChange={event => onProfile(event.target.value)}>
-        {brushApplications.map(brush => <option key={brush.kind} value={brush.kind}>{brush.name}</option>)}
-      </select>
-    </label>}
     <fieldset><legend>Brush mode</legend>{['Pen','Eraser','Pan'].map(tool =>
       <label key={tool}><input type="radio" name="detail-brush-mode" checked={mode === tool} onChange={() => onMode(tool)}/>{tool}</label>)}</fieldset>
     {mode === 'Pen' && <CreativeColor label={angled ? "First color" : "Brush color"} value={color} hexValue={draft}

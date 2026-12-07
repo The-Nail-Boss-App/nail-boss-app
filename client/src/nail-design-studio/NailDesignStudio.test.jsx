@@ -144,11 +144,12 @@ describe('DS-03 Polish Studio repair', () => {
     await click(container.querySelector('[aria-label="Add Gold Hoop"]'));
     const piece = () => container.querySelector('[data-sticker-id]');
     const transform = piece().getAttribute('data-sticker-transform');
+    await click(container.querySelector('#nail-tool-brush'));
     await click(button('Chain Pen'));
     expect(piece().getAttribute('pointer-events')).toBe('none');
     expect(container.querySelector('.studio-detail-brush-hit')).toBeTruthy();
     expect(piece().getAttribute('data-sticker-transform')).toBe(transform);
-    await click(button('Chain Pen'));
+    await click(container.querySelector('#nail-tool-charm-studio'));
     expect(piece().getAttribute('pointer-events')).toBe('visiblePainted');
   });
 
@@ -592,6 +593,31 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('updates an encapsulation shell in place with selected inclusions', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    await click(container.querySelector('#nail-tool-effects'));
+    const effect = container.querySelector('[aria-label="Effect"]');
+    await act(async () => {
+      effect.value = 'Encapsulation';
+      effect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(button('Apply Encapsulation'));
+    expect(container.querySelector('[data-gel-chamber="Teal"] [data-inclusion="Opal foil"]')).toBeTruthy();
+    await click(button('Clear'));
+    await click(button('Opal foil'));
+    await click(button('Glitter'));
+    await click(button('Microbeads'));
+    await click(button('Update Encapsulation'));
+    const shells = container.querySelectorAll('[data-gel-chamber]');
+    expect(shells).toHaveLength(1);
+    expect(shells[0].dataset.gelChamber).toBe('Clear');
+    expect(shells[0].querySelector('[data-inclusion="Opal foil"]')).toBeNull();
+    expect(shells[0].querySelector('[data-inclusion="Glitter"]')).toBeTruthy();
+    expect(shells[0].querySelector('[data-inclusion="Microbeads"]')).toBeTruthy();
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(container.querySelector('[data-gel-chamber="Teal"]')).toBeTruthy();
+  });
+
   it('resizes and deletes draft and cured molding gel', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
@@ -700,8 +726,8 @@ describe('DS-03 Polish Studio repair', () => {
     try {
       await click(container.querySelector('#nail-tool-technique'));
       await click(button('+ Add French Tip'));
-      await click(container.querySelector('#nail-tool-effects'));
-      await select('Effect', 'Flock');
+      await click(container.querySelector('#nail-tool-brush'));
+      await click(button('Flock Brush'));
       await select('Artwork application target', 'french-tip');
       expect(control('Fiber Length')).toBeTruthy();
       expect(control('Density')).toBeTruthy();
@@ -767,12 +793,7 @@ describe('DS-03 Polish Studio repair', () => {
     const mist = () => container.querySelector('[data-airbrush-mist]');
     try {
       await click(container.querySelector('#nail-tool-brush'));
-      await act(async () => {
-        const brush = [...container.querySelectorAll('select')].find(select =>
-          [...select.options].some(option => option.value === 'anitaset.airbrush'));
-        brush.value = 'anitaset.airbrush';
-        brush.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Airbrush'));
       const hit = container.querySelector('.studio-detail-brush-hit');
       hit.getScreenCTM = () => ({ inverse: () => ({}) });
       hit.setPointerCapture = () => {};
@@ -846,12 +867,8 @@ describe('DS-03 Polish Studio repair', () => {
     const control = name => container.querySelector(`[aria-label="${name}"]`);
     const marks = () => [...container.querySelectorAll('[data-marble-brush-streak]')];
     try {
-      await click(container.querySelector('#nail-tool-effects'));
-      await act(async () => {
-        const effect = control('Effect');
-        effect.value = 'MarbleBrush';
-        effect.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await click(container.querySelector('#nail-tool-brush'));
+      await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Marble Brush'));
       await type(control('Streak 3 HEX'), '#1645AA');
       await type(control('Metallic Vein HEX'), '#B89556');
       const hit = container.querySelector('.studio-detail-brush-hit');
@@ -2376,7 +2393,7 @@ describe('adaptive Nail Desk', () => {
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Marble Brush', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Flock Brush', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
+    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);

@@ -19,3 +19,12 @@ it('keeps successive edge edits and round-trips one cured layer', () => {
   expect(stickerArtwork(JSON.parse(JSON.stringify([layer])))['left-thumb']).toEqual([layer]);
   expect(validGel({...layer.payload.gel,radii:[Infinity]})).toBe(false);
 });
+
+it('pulls a bead well beyond the former radius limit', () => {
+  let radii = bead();
+  for (let x = 21; x < 180; x += 3) {
+    radii = sculpt(radii, { x, y: 0 }, { x: x + 3, y: 0 }, 'Push / Pull');
+  }
+  expect(radii[0]).toBeGreaterThan(175);
+  expect(validGel({ color: '#C779A2', radii })).toBe(true);
+});

@@ -16,6 +16,7 @@ export function GelToolTip({ tool }) {
 }
 
 const count = 48;
+const maxSculptRadius = 250;
 export function bead(shape) {
   if (shape !== 'tube') return Array(count).fill(21);
   const spine = Array.from({ length: 17 }, (_, index) => {
@@ -33,7 +34,7 @@ export function bead(shape) {
   });
 }
 export const validGel = gel => /^#[0-9a-f]{6}$/i.test(gel?.color) && Array.isArray(gel.radii) &&
-  gel.radii.length === count && gel.radii.every(r => Number.isFinite(r) && r >= 3 && r <= 65);
+  gel.radii.length === count && gel.radii.every(r => Number.isFinite(r) && r >= 3 && r <= maxSculptRadius);
 
 export function sculpt(radii, start, end, mode) {
   return radii.map((radius, i) => {
@@ -47,7 +48,7 @@ export function sculpt(radii, start, end, mode) {
     const change = mode === 'Smooth' ? (average - radius) * amount :
       mode === 'Pinch edge' ? (displacement * .55 + (radius - average) * amount * .35 - 2 * amount) :
       displacement;
-    return Math.max(3, Math.min(65, radius + influence * change));
+    return Math.max(3, Math.min(maxSculptRadius, radius + influence * change));
   });
 }
 
