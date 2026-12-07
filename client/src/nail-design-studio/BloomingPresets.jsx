@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 export const bloomingPresets = [
   { id: 'hibiscus', name: 'Tropical Hibiscus' },
   { id: 'cherry-blossom', name: 'Cherry Blossom' },
@@ -7,50 +9,88 @@ export const bloomingPresets = [
   { id: 'watercolor', name: 'Watercolor Drops' },
 ];
 
-function Petals({ count, path }) {
-  return Array.from({ length: count }, (_, index) =>
-    <path key={index} d={path} transform={`rotate(${index * 360 / count}) scale(${[1, .91, 1.02, .94, 1][index]})`}
-      opacity={index % 2 ? '.77' : '.93'} />);
-}
+const hibiscusPetal = "M-2 1C-4-8-22-13-28-24C-31-30-27-36-20-37C-19-45-9-47-3-42C4-49 14-44 15-38C24-36 26-29 20-22C14-14 6-11 2 1Z";
+const blossomPetal = "M0 1C-11-8-23-21-17-31C-13-39-5-39 0-31C5-39 13-38 17-32C24-22 11-8 0 1Z";
+const rosePetals = [
+  "M-5-3Q-2-14 10-9Q16-4 8 3Q5-4-5-3Z",
+  "M-16 2Q-14-10-6-12Q-10 0 5 7Q-5 13-16 2Z",
+  "M-6-17Q10-25 21-12Q26-4 17 4Q19-13-6-17Z",
+  "M-22 3Q-11 17 2 13Q16 11 24 2Q24 20 7 25Q-17 26-22 3Z",
+  "M-29 7Q-40-9-25-22Q-15-31 1-27Q-25-21-29 7Z",
+  "M4-31Q24-36 37-19Q45-5 31 10Q34-15 4-31Z",
+  "M-38 3Q-23 32 3 30Q28 28 40 11Q39 34 16 41Q-11 48-31 29Q-40 20-38 3Z",
+];
 
-export function BloomingPresetArt({ preset, color }) {
+export function BloomingPresetArt({ preset, color, spread = .58 }) {
+  const id = useId();
+  const paint = suffix => `url(#${id}-${suffix})`;
   return <g fill={color}>
+    <defs>
+      <linearGradient id={id + '-petal'} x1="0" y1="1" x2=".35" y2="0">
+        <stop stopColor="#49102a" />
+        <stop offset=".28" stopColor={color} />
+        <stop offset=".72" stopColor={color} stopOpacity=".88" />
+        <stop offset="1" stopColor={color} stopOpacity={.63 - spread * .16} />
+      </linearGradient>
+      <radialGradient id={id + '-wash'}>
+        <stop stopColor={color} stopOpacity=".97" />
+        <stop offset=".69" stopColor={color} stopOpacity=".72" />
+        <stop offset="1" stopColor={color} stopOpacity={.34 - spread * .16} />
+      </radialGradient>
+    </defs>
     {preset === 'hibiscus' && <>
-      <Petals count={5} path="M-4 2C-5-9-26-15-23-31C-21-43-1-49 11-41C25-33 15-19 6-12C2-7 3-1 3 3Z" />
-      <path d="M-3 3Q8-5 15-22" fill="none" stroke="#ffe0a5" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M12-21l4-3m-1 6 5-5" stroke="#ffe0a5" strokeWidth="1.7" strokeLinecap="round" />
+      {[-12, 60, 132, 203, 276].map((angle, index) => <g key={angle}
+        transform={`rotate(${angle}) scale(${[1, .94, .87, .95, 1][index]})`}>
+        <path d={hibiscusPetal} fill={paint('petal')} />
+        <path d="M-1-2Q-7-23-24-29M0-3Q-7-23-6-39M2-4Q4-22 13-36"
+          fill="none" stroke="#ffe1e9" strokeWidth="1.25" strokeLinecap="round" opacity=".55" />
+        <path d="M-12-25Q-19-32-23-33M3-25L7-36" fill="none" stroke="#fff0e3"
+          strokeWidth=".85" strokeLinecap="round" opacity=".6" />
+      </g>)}
+      <path d="M-2 4Q4-15 24-24" fill="none" stroke="#fff1c7" strokeWidth="2.1" strokeLinecap="round" />
+      <g fill="#ffdc76">
+        <circle cx="22" cy="-27" r="1.9" /><circle cx="26" cy="-25" r="2" />
+        <circle cx="28" cy="-22" r="1.5" /><circle cx="20" cy="-23" r="1.2" />
+      </g>
     </>}
     {preset === 'cherry-blossom' && <>
-      <Petals count={5} path="M0 4C-8-8-29-23-16-36Q-9-43-1-34Q6-45 14-38C29-27 13-10 0 4Z" />
-      <circle r="4" fill="#fff1de" opacity=".85" />
-      <path d="M-10-9l8 8m12-9L2-1m-2 3 2 9" stroke="#fff1de" strokeWidth="1.2" opacity=".8" />
+      <path d="M-38 36Q-8 19 32-32M7 1Q18 5 35 0" fill="none" stroke="#652d3b" strokeWidth="2" />
+      {[[ -15, 4, .63 ], [ 19, -19, .46 ], [ 31, 2, .27 ]].map(([x, y, size]) =>
+        <g key={x} transform={`translate(${x} ${y}) scale(${size})`}>
+          {[0, 70, 144, 217, 289].map(angle => <path key={angle} d={blossomPetal}
+            fill={paint('petal')} transform={`rotate(${angle})`} />)}
+          <path d="M0 0L-8-13M0 0L1-16M0 0L14-8M0 0L-10 9M0 0L9 10" stroke="#fff4dc" strokeWidth="1.8" />
+          <circle r="3" fill="#ffdeb1" />
+        </g>)}
+      <path d="M34-32q0-9 8-7q2 6-8 7M-28-18q-7-4-5-9q7 0 5 9" fill={paint('wash')} />
     </>}
-    {preset === 'rose' && <>
-      <path d="M-41-1Q-47-25-29-33Q-8-45 10-39Q39-38 43-13Q49 10 31 30Q15 45-7 39Q-36 43-43 17Z" opacity=".52" />
-      <path d="M-30-10Q-31-28-9-32Q14-38 28-20M-27 3Q-37 21-16 30Q13 43 31 16M32-14Q37 3 18 13Q9 20-10 11Q-24 5-17-12Q-13-23 4-21Q17-17 17-5Q12 9-3 4Q-10 0-5-8Q1-12 8-7"
-        fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" opacity=".85" />
-    </>}
+    {preset === 'rose' && rosePetals.map((path, index) =>
+      <path key={path} d={path} fill={paint(index % 2 ? 'wash' : 'petal')} />)}
     {preset === 'butterfly' && <>
       {[1, -1].map(side => <g key={side} transform={`scale(${side} 1)`}>
-        <path d="M4 0C6-15 21-31 41-35C49-35 46-22 39-11C31 1 18 9 5 7Z" opacity=".76" />
-        <path d="M5 8Q27 1 35 14Q44 30 23 34Q9 34 4 19Z" opacity=".89" />
-        <path d="M9 4Q21-1 33-19M9 10Q19 15 26 23" stroke="#fff6ed" strokeWidth="1.5" opacity=".6" fill="none" />
-        <circle cx="33" cy="-20" r="3" fill="#fff6ed" opacity=".76" />
-        <circle cx="26" cy="23" r="2.2" fill="#fff6ed" opacity=".76" />
+        <path d="M3 5C4-12 13-38 38-40C51-42 48-23 40-13C32-1 22 8 6 10Z" fill={paint('petal')} />
+        <path d="M4 9C20 2 39 8 37 21C35 31 27 35 17 34C9 33 4 24 4 9Z" fill={paint('wash')} />
+        <path d="M5 7Q19-8 39-31M7 8Q22-1 41-16M7 12Q25 11 33 20M7 14Q13 25 22 31"
+          stroke="#54233e" strokeWidth="1.5" fill="none" />
+        <path d="M40-34l2-1m-5 9 2-1m-9 51 2-1m-9 6 2-1" stroke="#fff2e5" strokeWidth="2" strokeLinecap="round" />
       </g>)}
-      <path d="M0-6Q-4-17-10-20m10 14q4-11 10-14M0-7v29" stroke={color} strokeWidth="2" fill="none" strokeLinecap="round" />
+      <path d="M0-5Q-3-15-10-20M0-5Q3-15 10-20M0-7v29"
+        stroke="#54233e" strokeWidth="2.3" fill="none" strokeLinecap="round" />
     </>}
-    {preset === 'reptile' && Array.from({ length: 16 }, (_, index) => {
-      const x = (index % 4) * 18 - 30 + (index % 8 > 3 ? 7 : 0);
-      const y = Math.floor(index / 4) * 18 - 29;
-      return <path key={index} d="M-8-2q1-7 8-6q6 1 8 7q-2 7-8 8q-6-1-8-7Z"
-        transform={`translate(${x} ${y}) rotate(${(index * 29 % 23) - 11})`} opacity={.55 + (index % 4) * .1} />;
+    {preset === 'reptile' && Array.from({ length: 19 }, (_, index) => {
+      const row = Math.floor(index / 4);
+      const x = (index % 4) * 22 - 37 + (row % 2 ? 8 : 0);
+      const y = row * 18 - 36;
+      return <path key={index} d="M-10-3Q-9-8-2-8Q4-10 9-5Q13 0 7 5Q4 9-3 7Q-11 6-10-3Z"
+        transform={`translate(${x} ${y}) rotate(${(index * 17 % 29) - 14}) scale(${.86 + index % 3 * .07})`}
+        fill={paint('wash')} opacity={.72 + index % 4 * .08} />;
     })}
-    {preset === 'watercolor' && <g>
-      <path d="M-36-16Q-28-36-9-32Q5-39 17-24Q35-24 37-6Q46 4 30 15Q33 29 13 29Q-7 42-18 25Q-42 23-37 5Q-49-5-36-16Z" opacity=".43" />
-      <path d="M-17-14Q-8-25 5-19Q22-15 18-4Q22 9 7 14Q-11 19-18 7Q-25 2-17-14Z" opacity=".71" />
-      <circle cx="29" cy="-23" r="5" opacity=".53" /><circle cx="-28" cy="24" r="4" opacity=".65" />
-    </g>}
+    {preset === 'watercolor' && <>
+      <path d="M-41-15Q-38-27-26-29Q-14-35-6-26Q4-16-5-7Q-9 3-20 0Q-37 4-41-15Z" fill={paint('wash')} />
+      <path d="M-8 10Q-7-4 6-11Q19-18 29-8Q44-6 41 7Q44 19 31 25Q25 37 13 32Q1 35-3 22Q-15 20-8 10Z" fill={paint('wash')} />
+      <path d="M-35 22Q-35 14-27 14Q-17 15-18 24Q-20 34-28 32Q-37 30-35 22Z" fill={paint('wash')} />
+      <path d="M23-28q4-8 11-4q7 4 1 10q-8 4-12-6M1 37q6-4 9 2q1 5-5 6q-6-1-4-8" fill={paint('wash')} />
+    </>}
   </g>;
 }
 
