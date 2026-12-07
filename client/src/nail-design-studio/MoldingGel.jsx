@@ -4,6 +4,7 @@ export const gelAsset = { id: 'molded-gel-v1', name: 'Molding Gel', tool: '3d-ob
 export const gelTools = [
   { name: 'Push / Pull', tip: 'M17 7H29V12Q25 15 17 12Z' },
   { name: 'Pinch edge', tip: 'M17 7H29L22 14Q19 15 17 12Z' },
+  { name: 'Move bead', tip: 'M18 10L23 5L29 10L23 15Z' },
   { name: 'Smooth', tip: 'M17 7H28Q34 10 28 13H17Z' },
 ];
 
@@ -66,12 +67,12 @@ export function GelSurface({ gel }) {
     <path d={outline} fill={'url(#'+id+')'}/></g>;
 }
 
-export function SculptSurface({ bounds, path, clip, draft, setDraft, mode, color, size, shape }) {
+export function SculptSurface({ bounds, path, clip, draft, setDraft, onEdit, mode, color, size, shape }) {
   const owner = useRef(null);
   const scale = bounds.width * gelAsset.size * size / 8400;
   const tool = gelTools.find(item => item.name === mode);
   const cursorSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36"><g transform="rotate(-44 30 10)"><path d="M1 8H13V12H1Z" fill="#b66195"/><path d="M11 7H18V13H11Z" fill="#cbd2df"/><path d="${tool.tip}" fill="#f3d8ea" stroke="#704467" stroke-width="1.2"/></g></svg>`;
-  const cursor = `url("data:image/svg+xml,${encodeURIComponent(cursorSvg)}") 29 10, crosshair`;
+  const cursor = !draft ? `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="10" fill="none" stroke="#231620" stroke-width="3"/><circle cx="16" cy="16" r="10" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="16" cy="16" r="2" fill="#ff75c7"/></svg>')}") 16 16, crosshair` : mode === "Move bead" ? "grab" : `url("data:image/svg+xml,${encodeURIComponent(cursorSvg)}") 29 10, crosshair`;
   const position = e => new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse());
   const center = draft && { x: bounds.x + bounds.width*draft.x, y: bounds.y + bounds.height*draft.y };
   const local = point => ({ x:(point.x-center.x)/scale, y:(point.y-center.y)/scale });
@@ -82,14 +83,27 @@ export function SculptSurface({ bounds, path, clip, draft, setDraft, mode, color
         if (e.button !== 0 || owner.current || e.shiftKey || e.ctrlKey || e.metaKey) return;
         e.currentTarget.closest('[data-testid="nail-slot"]')?.focus({ preventScroll: true });
         e.stopPropagation();const pt=position(e);
-        if(!draft){ setDraft({color,radii:bead(shape),x:(pt.x-bounds.x)/bounds.width,y:(pt.y-bounds.y)/bounds.height}); return; }
-        owner.current={id:e.pointerId,last:local(pt),original:draft}; e.currentTarget.setPointerCapture(e.pointerId);
+        if(!draft){ onEdit(null); setDraft({color,radii:bead(shape),x:(pt.x-bounds.x)/bounds.width,y:(pt.y-bounds.y)/bounds.height}); return; }
+        owner.current={id:e.pointerId,last:local(pt), start: pt, original:draft}; e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={e=>{
         const drag=owner.current;if(!drag || drag.id!==e.pointerId)return;
-        const next=local(position(e)),prev=drag.last;drag.last=next;
+        const point = position(e);
+        if (mode === 'Move bead') {
+          const x = drag.original.x + (point.x - drag.start.x) / bounds.width;
+          const y = drag.original.y + (point.y - drag.start.y) / bounds.height;
+          const svg = e.currentTarget.ownerSVGElement;
+          const centerPoint = new DOMPoint(bounds.x + x * bounds.width, bounds.y + y * bounds.height);
+          if (!svg || (e.currentTarget.isPointInFill && !e.currentTarget.isPointInFill(centerPoint))) return;
+          if (x === drag.original.x && y === drag.original.y && !drag.moved) return;
+          drag.moved = true;
+          setDraft(value => value && ({ ...value, x, y }));
+          return;
+        }
+        const next=local(point),prev=drag.last;drag.last=next;
         const distance = Math.hypot(next.x - prev.x, next.y - prev.y);
         if (!distance) return;
+        drag.moved = true;
         const steps = Math.min(48, Math.ceil(distance / 3));
         const sample = i => ({
           x: prev.x + (next.x - prev.x) * i / steps,
@@ -102,7 +116,12 @@ export function SculptSurface({ bounds, path, clip, draft, setDraft, mode, color
           return { ...value, radii };
         });
       }}
-      onPointerUp={e=>{if(owner.current?.id===e.pointerId)owner.current=null;}}
+      onPointerUp={event => {
+        const drag = owner.current;
+        if (drag?.id !== event.pointerId) return;
+        owner.current = null;
+        if (drag.moved) onEdit(drag.original);
+      }}
       onLostPointerCapture={e=>{if(owner.current?.id===e.pointerId){const original = owner.current.original; owner.current = null; setDraft(value => value ? original : value);}}}/>
   </g>;
 }

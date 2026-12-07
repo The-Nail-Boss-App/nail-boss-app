@@ -13,7 +13,7 @@ export function CreativeColor({ label, value, onChange, hexValue = value, onHexC
 }
 
 export function CreativeModeSelector({ label, options, value, onChange }) {
-  return <div className="studio-creative-mode" role="group" aria-label={label}>{options.map(({ value: optionValue, label: optionLabel }) => <button type="button" key={optionValue} aria-pressed={value === optionValue} onClick={() => onChange(optionValue)}><span>{optionLabel}</span><i aria-hidden="true" /></button>)}</div>;
+  return <div className="studio-creative-mode" role="group" aria-label={label}>{options.map(({ value: optionValue, label: optionLabel }) => <button type="button" key={optionValue} value={optionValue} aria-pressed={value === optionValue} onClick={() => onChange(optionValue)}><span>{optionLabel}</span><i aria-hidden="true" /></button>)}</div>;
 }
 
 export function CreativeDirectionSelector({ label, options, value, onChange, colors = ['#FF2DA0', '#39E6F2'] }) {
