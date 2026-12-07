@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { GelChamber, inclusions } from './Encapsulation';
+import { GelChamber, inclusions, validShellTint } from './Encapsulation';
 
 export const AquariumPreview = createContext(null);
 const particleCount = 32;
@@ -7,7 +7,7 @@ const validArrangement = value => typeof value === 'string' && /^[a-f0-9]{128}$/
 export const aquariumApplication = {
   kind:'anitaset.liquid-aquarium', version:1, name:'Liquid Aquarium', maxWidth:100, maxTrackWidth:100,
   validSettings:s=>Number.isInteger(s.seed) && s.seed>=0 && s.seed<=0xffffffff &&
-    ['Teal','Clear'].includes(s.tint) && Number.isFinite(s.tilt) && Math.abs(s.tilt)<=55 && validArrangement(s.arrangement),
+    validShellTint(s.tint) && Number.isFinite(s.tilt) && Math.abs(s.tilt)<=55 && validArrangement(s.arrangement),
   tracks:stroke=>[{...stroke,aquarium:true}],
 };
 
@@ -43,15 +43,25 @@ export function fillChamber(seed,contains){
 // clearance leaves visible layers of glitter above the lower shell edge.
 export function settleTargets(points,tilt,aspect,contains){
   const angle=tilt*Math.PI/180,dx=Math.sin(angle)*.006,dy=Math.cos(angle)*.006/aspect;
-  return points.map((p,i)=>{
-    let x=p.x,y=p.y;
-    const clearance=.018+(i%5)*.005;
-    for(let j=0;j<1800;j++){
-      const nx=x+dx,ny=y+dy;
-      if(!contains(nx+Math.sin(angle)*clearance,ny+Math.cos(angle)*clearance/aspect))break;
-      x=nx;y=ny;
+  const turns = [0, .66, -.66, 1.26, -1.26];
+  const steps = turns.map(turn => ({
+    x: Math.sin(angle + turn) * .006,
+    y: Math.cos(angle + turn) * .006 / aspect,
+  }));
+  return points.map((p, i) => {
+    let { x, y } = p;
+    const clearance = .018 + (i % 5) * .005;
+    for (let j = 0; j < 1800; j++) {
+      const step = steps.find(step => {
+        const nx = x + step.x;
+        const ny = y + step.y;
+        return contains(nx, ny) && contains(nx + dx * clearance / .006, ny + dy * clearance / .006);
+      });
+      if (!step) break;
+      x += step.x;
+      y += step.y;
     }
-    return {x,y};
+    return { x, y };
   });
 }
 

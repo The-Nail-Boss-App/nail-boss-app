@@ -17,6 +17,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let root;
 const click = async (element) => act(async () => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const effectButton = name => container.querySelector(`[aria-label="Effect"] button[value="${name}"]`);
+const chooseEffect = name => click(effectButton(name));
 const keyDown = async (element, key) => act(async () => element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
 const type = async (input, value) => act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
@@ -361,11 +363,7 @@ describe('DS-03 Polish Studio repair', () => {
     };
     try {
       await click(container.querySelector('#nail-tool-effects'));
-      const selector = container.querySelector('[aria-label="Effect"]');
-      await act(async () => {
-        selector.value = 'Chrome';
-        selector.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await chooseEffect('Chrome');
       const nail = container.querySelector('[data-testid="stage-nail"]');
       const hit = nail.querySelector('.studio-detail-brush-hit');
       const marks = () => container.querySelectorAll('[data-brush-marks] polyline');
@@ -527,7 +525,7 @@ describe('DS-03 Polish Studio repair', () => {
       await click(container.querySelector('#nail-tool-technique'));
       await click(button('+ Add French Tip'));
       await click(container.querySelector('#nail-tool-effects'));
-      await select('Effect', 'Embossing');
+      await chooseEffect('Embossing');
       const hit = container.querySelector('.studio-detail-brush-hit');
       hit.getScreenCTM = () => ({ inverse: () => ({}) });
       hit.setPointerCapture = () => {};
@@ -596,11 +594,7 @@ describe('DS-03 Polish Studio repair', () => {
   it('updates an encapsulation shell in place with selected inclusions', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     await click(container.querySelector('#nail-tool-effects'));
-    const effect = container.querySelector('[aria-label="Effect"]');
-    await act(async () => {
-      effect.value = 'Encapsulation';
-      effect.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await chooseEffect('Encapsulation');
     await click(button('Apply Encapsulation'));
     expect(container.querySelector('[data-gel-chamber="Teal"] [data-inclusion="Opal foil"]')).toBeTruthy();
     await click(button('Clear'));
@@ -616,6 +610,10 @@ describe('DS-03 Polish Studio repair', () => {
     expect(shells[0].querySelector('[data-inclusion="Microbeads"]')).toBeTruthy();
     await click(container.querySelector('[aria-label="Undo"]'));
     expect(container.querySelector('[data-gel-chamber="Teal"]')).toBeTruthy();
+    const before = container.querySelectorAll('[data-inclusion]').length;
+    await click(button('Fill Encapsulation'));
+    expect(container.querySelectorAll('[data-inclusion]').length).toBeGreaterThan(before);
+    expect(container.querySelectorAll('[data-gel-chamber]')).toHaveLength(1);
   });
 
   it('resizes and deletes draft and cured molding gel', async () => {
@@ -636,6 +634,21 @@ describe('DS-03 Polish Studio repair', () => {
       const original = mark().parentElement.getAttribute('transform');
       await type(container.querySelector('[aria-label="Gel bead size"]'), '200');
       expect(mark().parentElement.getAttribute('transform')).not.toBe(original);
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(mark().parentElement.getAttribute('transform')).toBe(original);
+      await click(container.querySelector('[aria-label="Redo"]'));
+      const resized = mark().parentElement.getAttribute('transform');
+      expect(resized).not.toBe(original);
+      await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Move bead'));
+      surface.setPointerCapture = () => {};
+      await place();
+      await act(async () => surface.dispatchEvent(new MouseEvent('pointermove', {
+        bubbles: true, clientX: 108, clientY: 235,
+      })));
+      await act(async () => surface.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })));
+      expect(mark().parentElement.getAttribute('transform')).not.toBe(resized);
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(mark().parentElement.getAttribute('transform')).toBe(resized);
       await keyDown(surface, 'Delete');
       expect(mark()).toBeNull();
 
@@ -663,10 +676,7 @@ describe('DS-03 Polish Studio repair', () => {
     const marks = () => container.querySelectorAll('[data-blooming-gel]');
     try {
       await click(container.querySelector('#nail-tool-effects'));
-      await act(async () => {
-        control('Effect').value = 'BloomingGel';
-        control('Effect').dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await chooseEffect('BloomingGel');
       await type(control('Bloom Color HEX'), '#C52768');
       await type(control('Bloom Spread'), '82');
       const hit = container.querySelector('.studio-detail-brush-hit');
@@ -1109,8 +1119,7 @@ describe('DS-03 Polish Studio repair', () => {
   });
   it('keeps the real FX-R01F relationship, resolved Flow transform, and detached frame across nail switching and save', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     await click(container.querySelector('input[value="full"]'));
     await click([...container.querySelectorAll('[aria-label="Marble workspace mode"] button')].find((button) => button.textContent === 'Set'));
     await click([...container.querySelectorAll('[aria-label="Marble Set Style"] button')].find((button) => button.textContent === 'Flow'));
@@ -1144,8 +1153,7 @@ describe('DS-03 Polish Studio repair', () => {
   });
   it('initializes shared ancestry on Coordinated to Flow and randomizes persisted continuation immediately', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     await click(container.querySelector('input[value="full"]'));
     await click([...container.querySelectorAll('[aria-label="Marble workspace mode"] button')].find((button) => button.textContent === 'Set'));
     await click([...container.querySelectorAll('.nail-design-studio__marble-set button')].find((button) => button.textContent === 'Coordinate From This Nail'));
@@ -1163,8 +1171,7 @@ describe('DS-03 Polish Studio repair', () => {
   });
   it.each(['Coordinated', 'Flow'])('hands off the %s source without changing the neighbor frame and persists ownership', async (mode) => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     await click(container.querySelector('input[value="full"]'));
     await click([...container.querySelectorAll('[aria-label="Marble workspace mode"] button')].find((button) => button.textContent === 'Set'));
     await click([...container.querySelectorAll('[aria-label="Marble Set Style"] button')].find((button) => button.textContent === mode));
@@ -1190,8 +1197,7 @@ describe('DS-03 Polish Studio repair', () => {
   });
   it('presents the simplified Marble appearance and progressively disclosed set workflow', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const effects = container.querySelector('[aria-label="Effects Studio"]');
     expect(effects.querySelector('.polish-bottle-figure')).toBeNull();
     expect(effects.querySelector('input[aria-label="Base Color picker"]')).toBeNull();
@@ -1218,8 +1224,7 @@ describe('DS-03 Polish Studio repair', () => {
 
   it('presents Ombré state on a downward-facing nail result', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Gradient'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Gradient');
     const preview = container.querySelector('.nail-design-studio__ombre-preview');
     expect(preview.dataset.tipOrientation).toBe('down');
     expect(preview.getAttribute('aria-label')).toMatch(/Color A #[0-9A-F]{6} into Color B #[0-9A-F]{6} at \d+ degrees/i);
@@ -1228,8 +1233,7 @@ describe('DS-03 Polish Studio repair', () => {
 
   it('keeps a non-source shared Flow drag exact through pointer-up, rerender, save, and remount', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     await click(container.querySelector('input[value="full"]'));
     await click([...container.querySelectorAll('[aria-label="Marble workspace mode"] button')].find((button) => button.textContent === 'Set'));
     await click([...container.querySelectorAll('[aria-label="Marble Set Style"] button')].find((button) => button.textContent === 'Flow'));
@@ -1655,11 +1659,7 @@ describe('DS-03 Polish Studio repair', () => {
       .find(item => item.parentElement.textContent === 'Full Set'));
     await click(button('Apply Polish'));
     await click(container.querySelector('#nail-tool-effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => {
-      effect.value = 'Gradient';
-      effect.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await chooseEffect('Gradient');
     await click(container.querySelector('#nail-tool-polish'));
     expect(container.querySelectorAll('[data-design-layer="polish"][data-hero-effect="Gradient"]')).toHaveLength(10);
   });
@@ -1986,8 +1986,7 @@ describe('DS-TK01A French Tip integration', () => {
     const creamDepthOpacity = container.querySelector('[data-hero-lighting-layer="full-surface-depth"]').getAttribute('opacity');
 
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const veinColor = container.querySelector('input[aria-label="Selected Vein Color"]');
     await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(veinColor, '#D4AF37'); veinColor.dispatchEvent(new Event('change', { bubbles: true })); });
 
@@ -2017,8 +2016,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('keeps every transformed, softened, and metallic Marble component inside the stationary Hero clip', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const veinColor = container.querySelector('input[aria-label="Selected Vein Color"]');
     await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(veinColor, '#D4AF37'); veinColor.dispatchEvent(new Event('change', { bubbles: true })); });
 
@@ -2048,8 +2046,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('synchronizes direct Marble selection and local formulation/taper controls without painting hit targets', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const hit = container.querySelector('[data-marble-hit-target="primary-1"]');
     expect(hit.getAttribute('stroke')).toBe('transparent'); expect(hit.getAttribute('fill')).toBe('none');
     await act(async () => hit.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
@@ -2071,8 +2068,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('adds, duplicates, hides, and deletes independently persisted Marble streams', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     await click([...container.querySelectorAll('.nail-design-studio__marble-add button')].find((button) => button.textContent.includes('Secondary')));
     const selected = container.querySelector('[role="option"][aria-selected="true"]'); expect(selected.textContent).toContain('Custom Secondary');
     const customId = selected.closest('button').getAttribute('key') || container.querySelector('[data-stream-id^="custom-secondary-"]').dataset.streamId;
@@ -2088,7 +2084,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('removes deleted generated veins from active selection while keeping Hide reversible', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]'); await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     await act(async () => container.querySelector('[data-marble-hit-target="primary-1"]').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
     await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Hide Vein'));
     expect([...container.querySelectorAll('[role="option"]')].some((option) => option.textContent.includes('Primary 2') && option.textContent.includes('Off'))).toBe(true);
@@ -2102,8 +2098,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('moves one selected vein and edits the authoritative width profile in Marble coordinates', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const identity = { inverse: () => identity };
     const originalMatrix = window.SVGElement.prototype.getScreenCTM; const originalPoint = window.SVGSVGElement.prototype.createSVGPoint;
     window.SVGElement.prototype.getScreenCTM = () => identity;
@@ -2137,8 +2132,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('lists only rendered veins plus intentional hidden/custom streams', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const listed = () => [...container.querySelectorAll('[aria-label="Marble Veins"] [role="option"]')];
     const renderedIds = new Set([...container.querySelectorAll('[data-effect-layer="marble"]:not(:has([data-marble-hit-target])) [data-stream-id]')].map((node) => node.dataset.streamId));
     expect(listed()).toHaveLength(renderedIds.size);
@@ -2152,8 +2146,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('projects width drags through the unrotated Marble group coordinate space', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const scale = container.querySelector('input[aria-label="Marble Scale"]');
     const rotation = container.querySelector('input[aria-label="Marble Rotation"]');
     await type(scale, '2'); await type(rotation, '60');
@@ -2203,8 +2196,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('gives Move Marble precedence over the direct vein editing overlay and restores editing afterward', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const pointer = (type, pointerId, clientX, clientY) => {
       const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
       Object.defineProperty(event, 'pointerId', { value: pointerId });
@@ -2255,8 +2247,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('composes selected-vein opacity once across every localized material child', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const finish = container.querySelector('select[aria-label="Selected Vein Finish"]');
     const opacity = container.querySelector('input[aria-label="Selected Vein Opacity"]');
     const initialPath = container.querySelector('[data-stream-id="primary-0"] [data-vein-component="variable-width-ribbon"]').getAttribute('d');
@@ -2280,8 +2271,7 @@ describe('DS-TK01A French Tip integration', () => {
 
   it('generates deterministic Glitter populations from independent ribbon-local bounds', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
-    const effect = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { effect.value = 'Marble'; effect.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Marble');
     const makeGlitter = async () => { const finish = container.querySelector('select[aria-label="Selected Vein Finish"]'); await act(async () => { finish.value = 'Glitter'; finish.dispatchEvent(new Event('change', { bubbles: true })); }); };
     await makeGlitter();
     const first = container.querySelector('[data-stream-id="primary-0"]');
@@ -2342,7 +2332,7 @@ describe('adaptive Nail Desk', () => {
 
   it('places Nail Shape immediately before the existing Nail Desk view controls', async () => {
     const controls = container.querySelector('[aria-label="Nail Desk view controls"]');
-    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', '−', '100%', '+', 'Focus Mode']);
+    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
     expect(container.querySelector('[data-testid="nail-design-studio-command-bar"] button[aria-haspopup="listbox"]')).toBeNull();
 
     await click(button('Nail Shape'));
@@ -2376,10 +2366,9 @@ describe('adaptive Nail Desk', () => {
     const documentId = polish.dataset.heroDocumentId;
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
-    const finish = effects.querySelector('select[aria-label="Effect"]');
-    await act(async () => { finish.value = 'Gradient'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('Gradient');
     expect(effects.dataset.heroDocumentId).toBe(documentId);
-    expect(effects.querySelector('select[aria-label="Effect"]').value).toBe('Gradient');
+    expect(effectButton('Gradient').getAttribute('aria-pressed')).toBe('true');
     expect(effects.querySelector('input[aria-label="Direction"]')).toBeTruthy();
     expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('Gradient');
   });
@@ -2392,14 +2381,13 @@ describe('adaptive Nail Desk', () => {
 
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
-    const selector = effects.querySelector('select[aria-label="Effect"]');
-    expect([...selector.options].map((option) => option.textContent)).toEqual(['Choose an effect', 'Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
+    expect([...effects.querySelectorAll('[aria-label="Effect"] button')].map(button => button.textContent)).toEqual(['Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
 
     for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Sponge Width'], ['Cat Eye', 'Stripe strength']].entries()) {
-      await act(async () => { selector.value = value; selector.dispatchEvent(new Event('change', { bubbles: true })); });
+      await chooseEffect(value);
       expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value === 'Chrome' ? 'Marble' : value);
       expect(effects.querySelector(`[aria-label="${expectedControl}"]`)).toBeTruthy();
       if (value === 'Marble') {
@@ -2420,7 +2408,7 @@ describe('adaptive Nail Desk', () => {
       }
     }
 
-    await act(async () => { selector.value = 'ColorBlock'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('ColorBlock');
     expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('ColorBlock');
     expect(effects.querySelector('input[aria-label="Color A"]')).toBeTruthy();
     expect(effects.querySelector('input[aria-label="Color B"]')).toBeTruthy();
@@ -2457,8 +2445,7 @@ describe('adaptive Nail Desk', () => {
     const paletteCount = container.querySelectorAll('[data-testid="project-palette-swatch"]').length;
     const recentCount = container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]').length;
     await click(button('Effects'));
-    const selector = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { selector.value = 'NegativeSpace'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('NegativeSpace');
 
     const nail = container.querySelector('svg[data-testid="stage-nail"]');
     expect(nail.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('NegativeSpace');
@@ -2484,8 +2471,7 @@ describe('adaptive Nail Desk', () => {
 
   it('keeps incomplete Color Block HEX drafts out of effect state for both regions', async () => {
     await click(button('Effects'));
-    const selector = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { selector.value = 'ColorBlock'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
+    await chooseEffect('ColorBlock');
     const primaryPicker = container.querySelector('input[aria-label="Color A"]');
     const secondaryPicker = container.querySelector('input[aria-label="Color B"]');
     const primaryHex = container.querySelector('input[aria-label="Color A HEX"]');
@@ -2524,9 +2510,8 @@ describe('adaptive Nail Desk', () => {
     const paletteCount = container.querySelectorAll('[data-testid="project-palette-swatch"]').length;
     const recentCount = container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]').length;
     await click(button('Effects'));
-    const selector = container.querySelector('select[aria-label="Effect"]');
-    await act(async () => { selector.value = 'Aura'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(selector.value).toBe('Aura');
+    await chooseEffect('Aura');
+    expect(effectButton('Aura').getAttribute('aria-pressed')).toBe('true');
     expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('Aura');
     const aura = container.querySelector('[data-effect-layer="aura"]');
     expect(aura).toBeTruthy();

@@ -227,7 +227,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, chainStyle, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, chainStyle, chainSnap, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -238,7 +238,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     const drag = {
-      id: event.pointerId, layerId: record.id, start, transform: record.transform,
+      id: event.pointerId, layerId: record.id, start, transform: record.transform, snap: chainSnap && record.stroke?.kind === chainApplication.kind,
       target: event.currentTarget, matrix: event.currentTarget.getScreenCTM().toString(),
     };
     artworkDrag.current = drag;
@@ -250,9 +250,10 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     if (!drag || drag.id !== event.pointerId) return;
     event.stopPropagation();
     const point = sample(event, bounds);
+    const snap = value => drag.snap ? Math.round(value / .05) * .05 : value;
     const position = point && {
-      x: Math.max(-1, Math.min(1, (drag.transform?.x ?? 0) + point.x - drag.start.x)),
-      y: Math.max(-1, Math.min(1, (drag.transform?.y ?? 0) + point.y - drag.start.y)),
+      x: snap(Math.max(-1, Math.min(1, (drag.transform?.x ?? 0) + point.x - drag.start.x))),
+      y: snap(Math.max(-1, Math.min(1, (drag.transform?.y ?? 0) + point.y - drag.start.y))),
     };
     if (!finish) {
       if (position) setMovingArtwork({ id: drag.layerId, position });
@@ -405,6 +406,17 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         active.lastTravel = now;
       }
       points = [...points, point];
+    }
+    if (chainSnap && active.application === chainApplication) {
+      const first = points[0];
+      const dx = (point.x - first.x) * bounds.width;
+      const dy = (point.y - first.y) * bounds.height;
+      const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+      const distance = Math.hypot(dx, dy);
+      points = [first, {
+        x: first.x + Math.cos(angle) * distance / bounds.width,
+        y: first.y + Math.sin(angle) * distance / bounds.height,
+      }];
     }
     const stroke = { ...active.stroke, points };
     if (active.application === fanApplication || active.application === angledApplication || active.application === marbleBrushApplication) {

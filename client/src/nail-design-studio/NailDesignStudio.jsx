@@ -1,5 +1,5 @@
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
-import { defaultInclusions, encapsulationMaterials, readInclusions, shellApplication } from './Encapsulation';
+import { defaultInclusions, encapsulationMaterials, holidayInclusions, maxShellFills, readInclusions, shellApplication } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
 import { gelAsset, gelTools, GelToolTip, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
@@ -15,7 +15,7 @@ import { isArtworkColor } from './artworkColor';
 import { chromeApplication, chromeColor, ChromeSample } from './ChromeSponge';
 import { angledApplication } from './angledBrush';
 import { brushApplications, detailApplication, polishBrushApplication } from './creativeApplication';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useReducer, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useReducer, useState } from 'react';
 import {
   applyHeroEffectToSurface, applyHeroLightingToEffect, createHeroDesignDocument, createHeroSurfaceInput, HeroDesignEventBus,
   HeroEngineRegistry, HeroLocalStoragePersistenceAdapter, HeroSurfaceRenderingEngine, createMarbleVeinModel, deformMarbleControlPoints, nearestMarbleCenterlinePoint, marbleWidthBoundsForClass, CUSTOM_MARBLE_STREAM_LIMITS, marbleRibbonBounds, marbleRibbonParticleBounds, marbleRibbonPath, initialHeroDesignState,
@@ -558,6 +558,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const aquariumFrame=useRef(null);
   const [shellSelected,setShellSelected]=useState(false);
   const [shellTint,setShellTint]=useState('Teal');
+  const [holiday, setHoliday] = useState('Christmas');
+  const [anglePreview, setAnglePreview] = useState(false);
+  const [previewAngle, setPreviewAngle] = useState(26);
+  const [chainSnap, setChainSnap] = useState(false);
   const [shellMaterials, setShellMaterials] = useState(defaultInclusions);
   const shellActive=activeToolId==='effects' && shellSelected;
   const [embossSelected, setEmbossSelected] = useState(false);
@@ -638,6 +642,27 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [gelShape, setGelShape] = useState('ball');
   const [gelSize, setGelSize] = useState(100);
   const [gelDraft,setGelDraft] = useState(null);
+  const [draftHistory, setDraftHistory] = useState({ past: [], future: [] });
+  const rememberGelDraft = useCallback(draft => {
+    setDraftHistory(history => ({ past: [...history.past, { draft, size: gelSize }], future: [] }));
+  }, [gelSize]);
+  const resetGelDraft = () => {
+    setGelDraft(null);
+    setDraftHistory({ past: [], future: [] });
+  };
+  const stepGelDraft = direction => {
+    const previous = draftHistory[direction].at(-1);
+    if (!previous) return false;
+    const other = direction === 'past' ? 'future' : 'past';
+    setDraftHistory(history => ({
+      [direction]: history[direction].slice(0, -1),
+      [other]: [...history[other], { draft: gelDraft, size: gelSize }],
+    }));
+    setGelDraft(previous.draft);
+    setGelSize(previous.size);
+    if (previous.draft) setGelColor(previous.draft.color);
+    return true;
+  };
   const [sculpting,setSculpting] = useState(true);
   const currentNail = brushNailId(activeNailIndex);
   const artworkByNail = useMemo(() => artworkStacks(layers), [layers]);
@@ -667,13 +692,13 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         target !== document.body && !studioRoot.current?.contains(target)
       )) return;
       event.preventDefault();
-      if (hasGelDraft) setGelDraft(null);
+      if (hasGelDraft) { rememberGelDraft(gelDraft); setGelDraft(null); }
       else dispatchBrush({ type: 'remove-artwork', nailId: currentNail, id: removableArtworkId });
     };
     window.addEventListener('keydown', removeSelectedArtwork);
     return () => window.removeEventListener('keydown', removeSelectedArtwork);
-  }, [currentNail, removableArtworkId, hasGelDraft]);
-  const usePlacementHistory = shellActive || molding || (placementTool && !chainActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
+  }, [currentNail, removableArtworkId, hasGelDraft, gelDraft, rememberGelDraft]);
+  const usePlacementHistory = aquariumActive || shellActive || molding || (placementTool && !chainActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
   const artworkHistory = chainActive || aquariumActive || shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
@@ -724,7 +749,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const scale = gelAsset.size * gelSize / 100;
     Object.assign(layer.transform, { x: gelDraft.x, y: gelDraft.y, scaleX: scale, scaleY: scale });
     placeSticker(layer);
-    setGelDraft(null);
+    resetGelDraft();
     setSculpting(addAnother);
     setManagingLayers(!addAnother);
     setRightPanelOpen(true);
@@ -1183,7 +1208,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const selectActiveNail = (index) => {
     if (index === activeNailIndex) return;
     if (heroDocument.nail.effect.id === 'Marble') setMarbleNailStates((states) => ({ ...states, [`nail-${activeNailIndex}`]: { ...heroDocument.nail.effect.parameters, marbleSetCoordination: undefined } }));
-    setGelDraft(null);
+    resetGelDraft();
     setPlayingId(null);
     setActiveNailIndex(index);
     if (index !== activeNailIndex && activeToolId === 'polish' && showActivePolishPreview && !isBare(activeNailIndex) && !nailPolishes[activeNailIndex]) {
@@ -1333,7 +1358,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
   const activateTool = toolId => {
     setSelectedArtworkId('');
-    setGelDraft(null);
+    resetGelDraft();
     if (toolId === '3d-objects') {
       setSculpting(!stickersByNail[currentNail]?.some(layer => layer.payload.assetId === gelAsset.id));
     }
@@ -1476,6 +1501,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     return () => window.clearTimeout(timer);
   }, [autosaveReady, autosaveVersion, layers]);
   const undo = () => {
+    if (molding && sculpting && stepGelDraft('past')) return;
     if (artworkHistory) { dispatchBrush({ type: usePlacementHistory ? 'undo-placement' : 'undo', nailId: currentNail }); return; }
     if (polishPast.length) {
       const previous = polishPast[polishPast.length - 1];
@@ -1487,6 +1513,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDesignName(previous); setDirty(true);
   };
   const redo = () => {
+    if (molding && sculpting && stepGelDraft('future')) return;
     if (artworkHistory) { dispatchBrush({ type: usePlacementHistory ? 'redo-placement' : 'redo', nailId: currentNail }); return; }
     if (polishFuture.length) {
       const next = polishFuture[0];
@@ -1528,18 +1555,37 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const aquariumLayer = nailLayers.find(layer=>layer.id===selectedArtworkId && layer.payload.kind===aquariumApplication.kind)
     ?? nailLayers.find(layer=>layer.visible && !layer.locked && layer.payload.kind===aquariumApplication.kind);
   const previewSurface=nailSurfaces[activeNailIndex];
+  const gelShellControls = <>
+    <CreativeAction aria-pressed={shellTint === 'Clear'} onClick={() => setShellTint('Clear')}>Clear</CreativeAction>
+    <CreativeAction aria-pressed={shellTint === 'Teal'} onClick={() => setShellTint('Teal')}>Teal</CreativeAction>
+    <label>Shell tint <input type="color" aria-label="Shell tint" value={shellTint.startsWith('#') ? shellTint : '#00776f'}
+      onChange={event => setShellTint(event.target.value.toUpperCase())} /></label>
+  </>;
   const containment=useMemo(()=>{
-    if(!aquariumLayer || composition!=='spread')return null;
+    if (!aquariumLayer || (!aquariumActive && composition !== 'spread')) return null;
     const region=aquariumLayer.payload.target===FRENCH_TIP_TARGET?frenchTipTargetRegion(activeFrenchTip,previewSurface):null;
     if(aquariumLayer.payload.target===FRENCH_TIP_TARGET && !region)return null;
     return chamberContains(previewSurface,region);
-  },[aquariumLayer,composition,previewSurface,activeFrenchTip]);
-  const isPlaying=Boolean(containment && aquariumLayer && playingId===aquariumLayer.id);
+  },[aquariumLayer,aquariumActive,composition,previewSurface,activeFrenchTip]);
+  const isPlaying=Boolean(containment && aquariumLayer && !aquariumLayer.locked && playingId===aquariumLayer.id);
   const shownTilt=isPlaying?tilt:aquariumLayer?.payload.settings?.tilt ?? 0;
   const startAquarium=(angle)=>{
     if(!aquariumLayer || aquariumLayer.locked)return;
     if(!isPlaying)aquariumFrame.current=aquariumLayer.payload.settings.arrangement;
     setTilt(angle);setPlayingId(aquariumLayer.id);
+  };
+  const applyEncapsulation = addFill => {
+    const settings = { tint: shellTint, materials: shellMaterials.join('|'),
+      fills: activeShell ? (activeShell.payload.settings.fills ?? 1) + Number(addFill) : 1,
+      seed: activeShell?.payload.settings.seed ?? Math.floor(Math.random() * 0x100000000) };
+    if (activeShell) {
+      dispatchBrush({ type: 'edit-artwork', nailId: currentNail, id: activeShell.id, stroke: { settings } });
+      return;
+    }
+    const layer = createStroke(currentNail, {
+      points: [{ x: .5, y: .5 }], color: '#168E85', width: 100, target: applicationTarget, settings,
+    }, uid('encapsulation'), shellApplication);
+    if (layer) dispatchBrush({ type: 'upsert-artwork', layer });
   };
   const scopeControl = <label className="nail-design-studio__geometry-scope">Apply to
     <select value={geometryScope} onChange={event => setGeometryScope(event.target.value)}>
@@ -1645,7 +1691,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
         <section className="nail-design-studio__command-group nail-design-studio__command-group--edit" aria-label="Edit">
           <h2>Edit</h2><div className="nail-design-studio__command-row">
-            {command('Undo', 'undo', undo, { disabled: !history.length && (artworkHistory || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !future.length && (artworkHistory || !polishFuture.length) })}
+            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !history.length && (artworkHistory || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && !future.length && (artworkHistory || !polishFuture.length) })}
           </div>
         </section>
         <section className="nail-design-studio__command-group nail-design-studio__command-group--publish" aria-label="Publish">
@@ -1722,6 +1768,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               .map(({ kind, name }) => ({ value: kind, label: name }))}
             onChange={kind => { setBrushKind(kind); setBrushMode('Pen'); setManagingLayers(false); }} />}
           {chainActive ? <>
+            <CreativeModeSelector label="Chain placement" value={chainSnap ? 'snap' : 'freehand'}
+              options={[{ value: 'freehand', label: 'Freehand' }, { value: 'snap', label: 'Place & Snap' }]}
+              onChange={mode => { setChainSnap(mode === 'snap'); setManagingLayers(false); }} />
+            <CreativeAction aria-pressed={managingLayers} onClick={() => { setManagingLayers(true); setRightPanelOpen(true); }}>Move Chain</CreativeAction>
             <ChainControls value={chain} onChange={setChain}/>
             {managingLayers && <CreativeAction onClick={() => setManagingLayers(false)}>Resume Chain Pen</CreativeAction>}
           </> : polishBrushActive ? <section className="nail-design-studio__effect-creative" aria-label="Polish Brush controls">
@@ -1735,19 +1785,19 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {brush.notice && <p role="status">{brush.notice}</p>}
           </section> : foilActive ? <TransferFoilLibrary foil={foilPattern} onFoil={selectFoil} sheets={foilSheets} settings={foilSelection} /> : topCoatActive ? <TopCoatControls finish={coatFinish} onFinish={setCoatFinish} width={coatWidth}
             onWidth={setCoatWidth} notice={brush.notice} /> : molding ? <section aria-label="3D Molding Gel"><h3>3D Molding Gel</h3>
-            <label>Bead color <input type="color" value={gelColor} onChange={e=>{setGelColor(e.target.value);if(gelDraft)setGelDraft({...gelDraft,color:e.target.value});}}/></label>
+            <label>Bead color <input type="color" value={gelColor} onChange={e=>{setGelColor(e.target.value);if (gelDraft) { rememberGelDraft(gelDraft); setGelDraft({ ...gelDraft, color:e.target.value }); }}}/></label>
             <p>{gelDraft ? 'Drag the bead edge to sculpt it.' : sculpting ? 'Tap the nail to place a bead.' : 'Select the cured gel to move or resize it.'}</p>
             {sculpting && <>
               {!gelDraft && <CreativeModeSelector label="Gel shape" value={gelShape} onChange={setGelShape}
                 options={[{ value: 'ball', label: 'Ball' }, { value: 'tube', label: 'Gel Tube' }]} />}
               <CreativeSlider label="Gel bead size" aria-label="Gel bead size" min={25} max={300}
-                value={gelSize} valueLabel={`${gelSize}%`} onChange={event => setGelSize(event.target.valueAsNumber)} />
+                value={gelSize} valueLabel={`${gelSize}%`} onChange={event => { if (gelDraft) rememberGelDraft(gelDraft); setGelSize(event.target.valueAsNumber); }} />
               <div role="group" aria-label="Silicone sculpting tools" className="studio-molding-tools">
                 {gelTools.map(tool => <button type="button" key={tool.name} aria-pressed={gelMode === tool.name}
                   onClick={() => setGelMode(tool.name)}><GelToolTip tool={tool}/><span>{tool.name}</span></button>)}
               </div>
             </>}
-            {gelDraft && <CreativeAction destructive onClick={() => setGelDraft(null)}>Delete Bead</CreativeAction>}
+            {gelDraft && <CreativeAction destructive onClick={() => { rememberGelDraft(gelDraft); setGelDraft(null); }}>Delete Bead</CreativeAction>}
             {!sculpting && curedGelSelected && <CreativeAction destructive disabled={selectedArtwork.locked}
               onClick={() => editArtwork('remove-artwork')}>Delete Gel</CreativeAction>}
             {sculpting && !gelDraft && activeStickers.some(layer => layer.payload.assetId === gelAsset.id) && <button type="button" onClick={()=>setSculpting(false)}>Select cured gel</button>}
@@ -1779,8 +1829,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && !['Chrome', 'Cat Eye', 'Aura', 'ColorBlock', 'NegativeSpace'].includes(activeFinish) && <label>Color / HEX<span className="nail-design-studio__color-row"><input aria-label="Base Color picker" type="color" value={activePolishColor} onChange={(event) => changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), event.target.value.toUpperCase())} /><input className="nail-design-studio__hex-input" aria-label="Base Color HEX" aria-invalid={hexInvalid} value={hexDraft} maxLength="7" onChange={(event) => { const value = event.target.value.toUpperCase(); if (/^#?[0-9A-F]{0,6}$/.test(value)) { setHexDraft(value); setHexInvalid(false); } }} onBlur={() => { if (/^#[0-9A-F]{6}$/.test(hexDraft)) changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), hexDraft); else { setHexInvalid(true); setHexDraft(activePolishColor); } }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></span></label>}
                 {activeTool.id === 'polish'
                   ? <label>Finish<select aria-label="Finish" value={activeFinish} onChange={(event) => changeFinish(event.target.value)}>{!VISIBLE_POLISH_FINISHES.includes(activeFinish) && <option hidden>{activeFinish}</option>}{VISIBLE_POLISH_FINISHES.map((finish) => <option key={finish}>{finish}</option>)}</select></label>
-                  : <label>Effect<select aria-label="Effect" value={aquariumActive ? 'LiquidAquarium' : shellActive ? 'Encapsulation' : bloomingGelActive ? 'BloomingGel' : embossActive ? 'Embossing' : chromeActive ? 'Chrome' : EFFECT_OPTIONS.some((option) => option.value === activeFinish) ? activeFinish : ''} onChange={(event) => {
-                    const effect = event.target.value;
+                  : <CreativeModeSelector label="Effect" options={EFFECT_OPTIONS}
+                    value={aquariumActive ? 'LiquidAquarium' : shellActive ? 'Encapsulation' : bloomingGelActive ? 'BloomingGel' : embossActive ? 'Embossing' : chromeActive ? 'Chrome' : EFFECT_OPTIONS.some((option) => option.value === activeFinish) ? activeFinish : ''} onChange={effect => {
                     setAquariumSelected(effect==='LiquidAquarium');
                     setShellSelected(effect==='Encapsulation');
                     setChromeSelected(effect === 'Chrome');
@@ -1788,7 +1838,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     setBloomingGelSelected(effect === 'BloomingGel');
                     if (effect === 'BloomingGel') setManagingLayers(false);
                     if (effect !== 'LiquidAquarium' && effect !== 'Encapsulation' && effect !== 'Chrome' && effect !== 'Embossing' && effect !== 'BloomingGel') changeFinish(effect, undefined, false);
-                  }}><option value="" disabled>Choose an effect</option>{EFFECT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
+                  }} />}
               </div>
             </div>
             <section className="nail-design-studio__material-properties" aria-label="Polish material properties" data-testid="polish-material-properties">
@@ -1807,39 +1857,36 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </section>}
             </>}
             {aquariumActive && <fieldset><legend>Liquid Aquarium</legend>
-              <label>Aquarium shell<select value={shellTint} onChange={e=>setShellTint(e.target.value)}><option>Teal</option><option>Clear</option></select></label>
+              {gelShellControls}
               <CreativeAction onClick={()=>{
-                const surface=nailSurfaces[activeNailIndex],seed=crypto.getRandomValues(new Uint32Array(1))[0];
+                const surface=nailSurfaces[activeNailIndex],seed=Math.floor(Math.random() * 0x100000000);
                 const region=applicationTarget===FRENCH_TIP_TARGET?frenchTipTargetRegion(activeFrenchTip,surface):null;
                 if(applicationTarget===FRENCH_TIP_TARGET && !region)return;
                 const arrangement=fillChamber(seed,chamberContains(surface,region));
                 if(!arrangement){setArtworkTargetNotice('Choose a larger chamber area.');return;}
                 const layer=createStroke(currentNail,{points:[{x:.5,y:.5}],color:'#168E85',width:100,target:applicationTarget,
                   settings:{tint:shellTint,seed,tilt:0,arrangement}},uid('aquarium'),aquariumApplication);
-                dispatchBrush({type:'commit',nailId:currentNail,layer});setSelectedArtworkId(layer.id);
-              }}>Fill Aquarium</CreativeAction><p>Use Preview to tilt the nail and settle the stars and glitter.</p></fieldset>}
+                if (layer) { dispatchBrush({ type: 'upsert-artwork', layer }); setSelectedArtworkId(layer.id); setPlayingId(null); }
+              }}>Fill Aquarium</CreativeAction>
+              <CreativeAction disabled={!containment} onClick={() => startAquarium(shownTilt)}>Preview Motion</CreativeAction>
+              <p>Fill the nail, then select Preview Motion and move the Nail Tilt slider to watch the particles settle.</p>
+            </fieldset>}
             {shellActive && <fieldset className="studio-encapsulation"><legend>Encapsulation</legend>
-              <CreativeModeSelector label="Gel shell" value={shellTint} onChange={setShellTint}
-                options={['Clear', 'Teal'].map(tint => ({ value: tint, label: tint }))} />
+              {gelShellControls}
+              <label>Holiday collection<select value={holiday} onChange={event => {
+                setHoliday(event.target.value);
+                setShellMaterials(current => current.filter(item => encapsulationMaterials.includes(item)));
+              }}>{Object.keys(holidayInclusions).map(name => <option key={name}>{name}</option>)}</select></label>
               <div className="studio-creative-mode" role="group" aria-label="Encapsulated materials">
-                {encapsulationMaterials.map(material => <button type="button" key={material}
+                {[...encapsulationMaterials, ...holidayInclusions[holiday]].map(material => <button type="button" key={material}
                   aria-pressed={shellMaterials.includes(material)} onClick={() => setShellMaterials(current =>
                     current.includes(material) ? current.filter(item => item !== material) : [...current, material])}>
                   <span>{material}</span><i aria-hidden="true" />
                 </button>)}
               </div>
-              <CreativeAction onClick={() => {
-                const settings = { tint: shellTint, materials: shellMaterials.join('|'),
-                  seed: activeShell?.payload.settings.seed ?? Math.floor(Math.random() * 0x100000000) };
-                if (activeShell) {
-                  dispatchBrush({ type: 'edit-artwork', nailId: currentNail, id: activeShell.id, stroke: { settings } });
-                  return;
-                }
-                const layer = createStroke(currentNail, {
-                  points: [{ x: .5, y: .5 }], color: '#168E85', width: 100, target: applicationTarget, settings,
-                }, uid('encapsulation'), shellApplication);
-                if (layer) dispatchBrush({ type: 'upsert-artwork', layer });
-              }}>{activeShell ? 'Update Encapsulation' : 'Apply Encapsulation'}</CreativeAction>
+              <CreativeAction onClick={() => applyEncapsulation(false)}>{activeShell ? 'Update Encapsulation' : 'Apply Encapsulation'}</CreativeAction>
+              <CreativeAction disabled={(activeShell?.payload.settings.fills ?? 0) >= maxShellFills} onClick={() => applyEncapsulation(true)}>Fill Encapsulation</CreativeAction>
+              <p>Keep selecting Fill Encapsulation until you reach the coverage you want, up to {maxShellFills} fills.</p>
             </fieldset>}
             {embossActive && <EmbossingControls mode={embossMode} onMode={mode => {
               setEmbossMode(mode);
@@ -1955,20 +2002,23 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             {(aquariumActive || shellActive || molding || foilActive || placementTool || chainActive || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
               target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
                 setArtworkTargetNotice('');
-                if (molding) setGelDraft(null);
+                if (molding) resetGelDraft();
                 setArtworkTarget(target);
               }} />}
-            {(placementTool || bloomingGelActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
-          {composition==='spread' && containment && <div className="nail-design-studio__view-controls" role="group" aria-label="Aquarium Preview">
-            <label>Nail tilt<input type="range" min="-55" max="55" value={shownTilt} onChange={e=>startAquarium(e.target.valueAsNumber)}/></label>
-            <button type="button" onClick={()=>{if(!isPlaying){startAquarium(shownTilt);return;}
+            {(placementTool || bloomingGelActive || aquariumActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
+          {containment && <div className="nail-design-studio__view-controls" role="group" aria-label="Aquarium Preview">
+            <label>Nail tilt<input type="range" min="-55" max="55" disabled={aquariumLayer.locked} value={shownTilt} onChange={e=>startAquarium(e.target.valueAsNumber)}/></label>
+            <CreativeAction disabled={aquariumLayer.locked} onClick={()=>{if(!isPlaying){startAquarium(shownTilt);return;}
               dispatchBrush({type:'edit-artwork',id:aquariumLayer.id,nailId:currentNail,stroke:{settings:{...aquariumLayer.payload.settings,tilt,arrangement:aquariumFrame.current}}});setPlayingId(null);
-            }}>{isPlaying?'Pause':'Play'}</button></div>}
+            }}>{isPlaying?'Pause':'Play'}</CreativeAction></div>}
             <label className="nail-design-studio__workspace-view">View<select aria-label="Workspace View selector" value={composition} onChange={(event) => changeComposition(event.target.value)}>{WORKSPACE_VIEWS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
             <div className="nail-design-studio__view-controls" aria-label="Nail Desk view controls">
               <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>
               <button type="button" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen((open) => !open)}>Nail Size</button>
               <button type="button" onClick={fitToView}>Fit to View</button>
+              <CreativeAction aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}>Angle Preview</CreativeAction>
+              {anglePreview && <label>View angle <input type="range" min="-55" max="55" value={previewAngle}
+                onChange={event => setPreviewAngle(event.target.valueAsNumber)} /></label>}
               <button type="button" onClick={() => changeZoom(-.25)} disabled={zoom === 1} aria-label="Zoom out">−</button>
               <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
               <button type="button" onClick={() => changeZoom(.25)} disabled={zoom === 2.5} aria-label="Zoom in">+</button>
@@ -2013,7 +2063,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <span className="nail-design-studio__hand-badge">{handClass === 'left' ? 'L' : 'R'}</span>
                     <span>{FINGER_NAMES[index % FINGER_NAMES.length]}</span>
                   </> : label}</span>
-                  <svg style={composition==='spread' && index===activeNailIndex && containment ? {transform:'rotate('+shownTilt+'deg)'} : undefined} className="nail-design-studio__hero-nail" data-testid="stage-nail" data-nail-shape={shape.id.toLowerCase()} data-nail-length={length}
+                  <svg style={index === activeNailIndex && (containment || anglePreview) ? {
+                    transform: `perspective(740px) rotateY(${anglePreview ? previewAngle : 0}deg) rotate(${containment ? shownTilt : 0}deg)`,
+                  } : undefined} className="nail-design-studio__hero-nail" data-testid="stage-nail" data-nail-shape={shape.id.toLowerCase()} data-nail-length={length}
                     data-active-polish-color={activePolishColor} data-applied-polish-color={nailPolishes[index]?.colorHex || ''} data-render-color={isBare(index) ? renderedSurface.materialStyle.baseTint : polishForNail(index).colorHex}
                     data-lighting-color-model={nailStageFinish(index) === 'Cream' ? 'neutral-achromatic' : 'hero-environment'} data-effect-overlay-count={appliedEffect.id === 'Solid' ? '0' : Math.max(0, appliedEffect.layers.length - 1)}
                     data-hero-renderer="Hero Surface Rendering Engine" data-hero-mask={renderedSurface.maskId} data-design-layer-parent="true"
@@ -2033,7 +2085,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-apex-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-primary-${index})`} style={{ mixBlendMode: 'screen' }} />
                     <path mask={topCoatLightingMask(index)} pointerEvents="none" d={renderedSurface.path} fill={`url(#hero-light-edge-${index})`} style={{ mixBlendMode: 'screen' }} />
-                    <DetailBrushLayer chainStyle={chain.style} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                    <DetailBrushLayer chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
@@ -2056,7 +2108,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                       clipId={`hero-effect-mask-${index}`} tipClipId={tipClipId} editable={!chainDrawing && (!paintingActive || drawingMode !== 'Pan')}
                       selectedArtwork={selectedArtworkId} constrainPosition={constrainTipPiece} onSelect={id => selectArtwork(index, id)} onChange={changeSticker} />}
                     {!isBare(index) && appliedEffect.id === 'Marble' && !moveMarble && activeTool.id === 'effects' && !aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && activeNailIndex === index && <MarbleVeins effect={marbleEffectForNail(index)} nailIdentity={`${legacyDesignId}:nail-${index}`} clipId={`hero-effect-mask-${index}`} selectedId={selectedStream?.id} interactionOnly onSelect={selectMarbleStream} onBodyDown={startVeinBodyDrag} onPointDown={startVeinPointDrag} onWidthDown={startVeinWidthDrag} />}
-                    {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} mode={gelMode} color={gelColor} size={gelSize} shape={gelShape}/></g>}
+                    {molding && sculpting && activeNailIndex === index && <g clipPath={`url(#hero-effect-mask-${index})`}><SculptSurface bounds={renderedSurface.bounds} path={applicationTarget===FRENCH_TIP_TARGET ? tipRegion?.path ?? '' : renderedSurface.path} clip={applicationTarget===FRENCH_TIP_TARGET ? tipClipId : 'hero-effect-mask-'+index} draft={gelDraft} setDraft={setGelDraft} onEdit={rememberGelDraft} mode={gelMode} color={gelColor} size={gelSize} shape={gelShape}/></g>}
                   </svg>
                 </button>
                 );

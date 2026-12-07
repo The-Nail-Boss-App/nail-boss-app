@@ -13,3 +13,10 @@ it('settles along the lower edge and restores the exact paused particles',()=>{
  expect(current.settings.arrangement).toBe(arrangement);
  expect(encodeArrangement(decodeArrangement(arrangement))).toBe(arrangement);
 });
+
+it('lets settled aquarium particles slide along the chamber after a second tilt', () => {
+  const contains = (x, y) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
+  const [first] = settleTargets([{ x: .5, y: .5 }], 0, 2, contains);
+  const [tilted] = settleTargets([first], 55, 2, contains);
+  expect(tilted.x).toBeGreaterThan(first.x + .2);
+});
