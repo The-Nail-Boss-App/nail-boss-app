@@ -6,7 +6,7 @@ import { airbrushTravelDabs } from './Airbrush';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import NailDesignStudio, { canScrollInWheelDirection, creamHeroSurfaceResponse, glitterHeroSurfaceResponse, initialNailDeskHeroState, jellyHeroSurfaceResponse, matteHeroSurfaceResponse, stageLightingOpacity, surfaceMaterialFinish } from './NailDesignStudio';
-import { heroEffectForPolish, normalizePersistedAuraEffect, normalizePolishForFinish } from './polishFinish';
+import { colorBlockEffect, heroEffectForPolish, normalizePersistedAuraEffect, normalizePolishForFinish } from './polishFinish';
 import { GLITTER_REFERENCE_BOUNDS, glitterParticleField, MATERIAL_PROFILES, materialProfile } from './MaterialRenderer';
 import { createHeroDesignDocument, createMarbleVeinModel } from '../hero-design/index.ts';
 import { loadFrenchTips } from './FrenchTip';
@@ -2601,6 +2601,23 @@ describe('adaptive Nail Desk', () => {
     await click(button('Polish'));
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]')).toHaveLength(paletteCount);
     expect(container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]')).toHaveLength(recentCount);
+  });
+
+  it('mounts saved legacy Color Block designs and stages new artwork from their original colors', async () => {
+    const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Color Block', shapeId: 'Almond', maskId: 'almond-mask' });
+    saved.nail.effect = colorBlockEffect({ primaryColor: '#123456', secondaryColor: '#ABCDEF', direction: 'diagonal', splitPosition: .34 });
+    window.localStorage.setItem('anitaset.hero-design.v1:nail-desk-hero', JSON.stringify(saved));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    const existing = container.querySelector('svg[data-testid="stage-nail"] [data-effect-layer="color-block"]');
+    expect(existing.dataset.splitPosition).toBe('0.34');
+    expect(existing.querySelector('[data-color-block-region="b"]').getAttribute('fill')).toBe('#ABCDEF');
+    await click(button('Effects'));
+    await chooseEffect('ColorBlock');
+    const draft = container.querySelector('[aria-label="Color Block controls"]');
+    expect(draft.querySelector('[aria-label="Color A HEX"]').value).toBe('#123456');
+    expect(draft.querySelector('[aria-label="Color B HEX"]').value).toBe('#ABCDEF');
   });
 
   it('applies crisp Color Block regions to nail and tip with layer order, history and reopening', async () => {

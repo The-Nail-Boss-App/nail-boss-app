@@ -1124,11 +1124,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   useEffect(() => { setHexDraft(activePolishColor); setHexInvalid(false); }, [activePolishColor]);
   useEffect(() => setOmbreFirstDraft(ombre.colorA), [ombre.colorA]);
   useEffect(() => setOmbreSecondDraft(ombre.colorB), [ombre.colorB]);
-  useEffect(() => {
-    if (heroDocument.nail.effect.id !== 'ColorBlock') return;
-    const { primaryColor, secondaryColor } = heroDocument.nail.effect.parameters;
-    setColorBlockDrafts({ primaryColor, secondaryColor });
-  }, [heroDocument.nail.effect.id, heroDocument.nail.effect.parameters.primaryColor, heroDocument.nail.effect.parameters.secondaryColor]);
 
   const selectSavedPolish = (polish) => {
     if (polishBrushActive && isArtworkColor(polish.colorHex)) {
