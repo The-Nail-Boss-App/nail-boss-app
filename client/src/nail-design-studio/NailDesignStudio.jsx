@@ -1,8 +1,8 @@
 import { OmbreColorFields, OmbrePreview } from './Ombre';
 import { ColorBlockRegions, surfaceEffectDraft, surfaceEffects, SurfaceEffectFields } from './SurfaceEffects';
 import { defaultRhinestoneBrush, rhinestoneApplication, RhinestoneControls } from './RhinestoneBrush';
-import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
-import { defaultInclusions, decodeInserts, encodeInserts, encapsulationMaterials, featuredInserts, holidayInclusions, maxShellFills, readInclusions, shellApplication, ShellViewAngle } from './Encapsulation';
+import { aquariumApplication, AquariumPreview, chamberContains, extraAquariumMaterials, fillChamber, readAquariumMaterials } from './LiquidAquarium';
+import { defaultInclusions, decodeInserts, encodeInserts, encapsulationMaterials, featuredInserts, holidayInclusions, InclusionMaterialPicker, maxShellFills, readInclusions, shellApplication, ShellViewAngle } from './Encapsulation';
 import { chainApplication, ChainControls } from './ChainPen';
 import { gelAsset, gelTools, GelToolTip, SculptSurface } from './MoldingGel';
 import { BloomingGelControls, bloomingGelApplication, defaultBloomingGel } from './BloomingGel';
@@ -558,6 +558,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [playingAquarium, setPlayingAquarium] = useState(false);
   const [tilt,setTilt]=useState(0);
   const aquariumFrames = useRef(new Map());
+  const [aquariumMaterials, setAquariumMaterials] = useState(undefined);
+  const [aquariumEditId, setAquariumEditId] = useState('');
+  const [aquariumHoliday, setAquariumHoliday] = useState('Christmas');
   const [shellSelected,setShellSelected]=useState(false);
   const [shellTint,setShellTint]=useState('Teal');
   const [holiday, setHoliday] = useState('Christmas');
@@ -1697,6 +1700,39 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     });
     setPlayingAquarium(false);
   };
+  const aquariumLayersOnNail = nailLayers.filter(layer => layer.payload.kind === aquariumApplication.kind);
+  const aquariumEditLayer = aquariumLayersOnNail.find(layer => layer.id === aquariumEditId);
+  const chooseAquariumMaterials = materials => {
+    const materialList = materials.join('|');
+    if (!aquariumEditLayer) {
+      setAquariumMaterials(materialList);
+      return;
+    }
+    dispatchBrush({ type: 'edit-artwork', nailId: currentNail, id: aquariumEditLayer.id, stroke: {
+      settings: { ...aquariumEditLayer.payload.settings, materials: materialList },
+    } });
+  };
+  const addAquarium = () => {
+    const surface = nailSurfaces[activeNailIndex];
+    const tipOnly = applicationTarget === FRENCH_TIP_TARGET;
+    const region = tipOnly ? frenchTipTargetRegion(activeFrenchTip, surface) : null;
+    if (tipOnly && !region) return;
+    const seed = Math.floor(Math.random() * 0x100000000);
+    const arrangement = fillChamber(seed, chamberContains(surface, region));
+    if (!arrangement) {
+      setArtworkTargetNotice('Choose a larger chamber area.');
+      return;
+    }
+    const settings = { tint: shellTint, seed, tilt: 0, arrangement,
+      ...(aquariumMaterials !== undefined && { materials: aquariumMaterials }) };
+    const layer = createStroke(currentNail, { points: [{ x: .5, y: .5 }], color: '#168E85',
+      width: 100, target: applicationTarget, settings }, uid('aquarium'), aquariumApplication);
+    if (!layer) return;
+    setArtworkTargetNotice('');
+    dispatchBrush({ type: 'upsert-artwork', layer });
+    setSelectedArtworkId(layer.id);
+    setPlayingAquarium(false);
+  };
   const applyEncapsulation = addFill => {
     const settings = { tint: shellTint, materials: shellMaterials.join('|'), inserts: encodeInserts(shellInserts),
       fills: activeShell ? (activeShell.payload.settings.fills ?? 1) + Number(addFill) : 1,
@@ -2016,34 +2052,40 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 {applicationTarget === FRENCH_TIP_TARGET ? 'Apply to Tip' : 'Apply Ombré'}
               </CreativeAction>
             </section>}
-            {aquariumActive && <fieldset><legend>Liquid Aquarium</legend>
-              {gelShellControls}
-              <CreativeAction onClick={()=>{
-                const surface=nailSurfaces[activeNailIndex],seed=Math.floor(Math.random() * 0x100000000);
-                const region=applicationTarget===FRENCH_TIP_TARGET?frenchTipTargetRegion(activeFrenchTip,surface):null;
-                if(applicationTarget===FRENCH_TIP_TARGET && !region)return;
-                const arrangement=fillChamber(seed,chamberContains(surface,region));
-                if(!arrangement){setArtworkTargetNotice('Choose a larger chamber area.');return;}
-                const layer=createStroke(currentNail,{points:[{x:.5,y:.5}],color:'#168E85',width:100,target:applicationTarget,
-                  settings:{tint:shellTint,seed,tilt:0,arrangement}},uid('aquarium'),aquariumApplication);
-                if (layer) { dispatchBrush({ type: 'upsert-artwork', layer }); setSelectedArtworkId(layer.id); setPlayingAquarium(false); }
-              }}>Fill Aquarium</CreativeAction>
+            {aquariumActive && <fieldset className="studio-encapsulation"><legend>Liquid Aquarium</legend>
+              {aquariumLayersOnNail.length > 0 && <label>Aquarium fill
+                <select aria-label="Aquarium fill" value={aquariumEditLayer?.id ?? ''} onChange={event => {
+                  const id = event.target.value;
+                  const layer = aquariumLayersOnNail.find(item => item.id === id);
+                  const materials = readAquariumMaterials(layer ? layer.payload.settings.materials : aquariumMaterials);
+                  const collection = Object.entries(holidayInclusions).find(([, options]) => options.some(item => materials.includes(item)));
+                  if (collection) setAquariumHoliday(collection[0]);
+                  setAquariumEditId(id);
+                  if (id) setSelectedArtworkId(id);
+                }}>
+                  <option value="">New fill</option>
+                  {[...aquariumLayersOnNail].reverse().map((layer, index) =>
+                    <option key={layer.id} value={layer.id} disabled={layer.locked}>
+                      Fill {index + 1} · {layer.payload.target === FRENCH_TIP_TARGET ? 'French tip' : 'Whole nail'}
+                    </option>)}
+                </select>
+              </label>}
+              <InclusionMaterialPicker label="Aquarium contents" extraMaterials={extraAquariumMaterials}
+                materials={readAquariumMaterials(aquariumEditLayer ? aquariumEditLayer.payload.settings.materials : aquariumMaterials)}
+                onChange={chooseAquariumMaterials} holiday={aquariumHoliday} onHolidayChange={setAquariumHoliday} />
+              {!aquariumEditLayer && <>{gelShellControls}
+                <CreativeAction onClick={addAquarium}>Fill Aquarium</CreativeAction>
+              </>}
               <CreativeAction disabled={!aquariumChambers.length} onClick={() => startAquarium(shownTilt)}>Preview Motion</CreativeAction>
               <p>Preview Motion moves the particles in every visible fill at its own pace. Use Nail Tilt to change their direction.</p>
             </fieldset>}
             {shellActive && <fieldset className="studio-encapsulation"><legend>Encapsulation</legend>
               {gelShellControls}
-              <label>Holiday collection<select value={holiday} onChange={event => {
-                setHoliday(event.target.value);
-                setShellMaterials(current => current.filter(item => encapsulationMaterials.includes(item)));
-              }}>{Object.keys(holidayInclusions).map(name => <option key={name}>{name}</option>)}</select></label>
-              <div className="studio-creative-mode" role="group" aria-label="Encapsulated materials">
-                {[...encapsulationMaterials, ...holidayInclusions[holiday]].map(material => <button type="button" key={material}
-                  aria-pressed={shellMaterials.includes(material)} onClick={() => setShellMaterials(current =>
-                    current.includes(material) ? current.filter(item => item !== material) : [...current, material])}>
-                  <span>{material}</span><i aria-hidden="true" />
-                </button>)}
-              </div>
+              <InclusionMaterialPicker label="Encapsulated materials" materials={shellMaterials} onChange={setShellMaterials}
+                holiday={holiday} onHolidayChange={collection => {
+                  setHoliday(collection);
+                  setShellMaterials(current => current.filter(item => encapsulationMaterials.includes(item)));
+                }} />
               <fieldset><legend>Place individual inserts</legend>
                 {shellInserts.map((insert, index) => {
                   const change = update => setShellInserts(items => items.map((item, i) =>

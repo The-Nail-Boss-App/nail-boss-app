@@ -737,6 +737,56 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('uses the encapsulation materials and holiday pieces in independently editable aquarium fills', async () => {
+    const priorPath = window.Path2D;
+    const context = jest.spyOn(window.HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ isPointInPath: () => true });
+    window.Path2D = class {};
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const fills = () => [...container.querySelectorAll('[data-aquarium-arrangement]')];
+    const items = index => [...new Set([...fills()[index].querySelectorAll('[data-aquarium-inclusion]')]
+      .map(piece => piece.dataset.aquariumInclusion))].sort();
+    try {
+      await click(container.querySelector('#nail-tool-effects'));
+      await chooseEffect('LiquidAquarium');
+      await click(button('Fill Aquarium'));
+      expect(items(0)).toEqual(['Gold foil', 'Star glitter']);
+      await click(button('Star glitter'));
+      await click(button('Gold foil'));
+      await click(button('Microbeads'));
+      await click(button('Pearl bead'));
+      await click(button('❄ Snowflake'));
+      await click(button('Fill Aquarium'));
+      expect(items(1)).toEqual(['Microbeads', 'Pearl bead', '❄ Snowflake']);
+      const original = fills()[0].dataset.aquariumArrangement;
+
+      const fillPicker = container.querySelector('select[aria-label="Aquarium fill"]');
+      await act(async () => {
+        fillPicker.value = fillPicker.options[1].value;
+        fillPicker.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await click(button('Opal foil'));
+      expect(items(0)).toEqual(['Gold foil', 'Opal foil', 'Star glitter']);
+      expect(items(1)).toEqual(['Microbeads', 'Pearl bead', '❄ Snowflake']);
+      expect(fills()[0].dataset.aquariumArrangement).toBe(original);
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(items(0)).toEqual(['Gold foil', 'Star glitter']);
+      await click(container.querySelector('[aria-label="Redo"]'));
+      expect(items(0)).toEqual(['Gold foil', 'Opal foil', 'Star glitter']);
+
+      await click(container.querySelector('[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(items(0)).toEqual(['Gold foil', 'Opal foil', 'Star glitter']);
+      expect(items(1)).toEqual(['Microbeads', 'Pearl bead', '❄ Snowflake']);
+      expect(fills()[0].dataset.aquariumArrangement).toBe(original);
+    } finally {
+      window.Path2D = priorPath;
+      context.mockRestore();
+    }
+  });
+
   it('updates an encapsulation shell in place with selected inclusions', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     await click(container.querySelector('#nail-tool-effects'));

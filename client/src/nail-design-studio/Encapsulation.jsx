@@ -10,7 +10,7 @@ export const holidayInclusions = {
   Thanksgiving: ['🍁 Maple leaf', '🦃 Turkey', '🌽 Corn', '🥧 Pie', '🍂 Fall leaves', '🍎 Apple'],
 };
 const holidayPieces = Object.values(holidayInclusions).flat();
-const validMaterials = [...encapsulationMaterials, ...holidayPieces];
+export const inclusionMaterials = [...encapsulationMaterials, ...holidayPieces];
 export const validShellTint = tint => ['Clear', 'Teal'].includes(tint) || /^#[a-f0-9]{6}$/i.test(tint);
 export const maxShellFills = 12;
 export const defaultInclusions = encapsulationMaterials.slice(0, 2);
@@ -43,7 +43,7 @@ export const shellApplication={
   validSettings:s=>Number.isInteger(s.seed)&&s.seed>=0&&s.seed<=0xffffffff&&validShellTint(s.tint) && (s.fills === undefined || Number.isInteger(s.fills) && s.fills >= 1 && s.fills <= maxShellFills) &&
     (s.inserts === undefined || typeof s.inserts === 'string' && decodeInserts(s.inserts) !== null) &&
     (s.materials === undefined || typeof s.materials === 'string' &&
-      readInclusions(s.materials).every(material => validMaterials.includes(material))),
+      readInclusions(s.materials).every(material => inclusionMaterials.includes(material))),
   tracks:stroke=>[{...stroke,shell:true}],
 };
 
@@ -75,6 +75,74 @@ export function GelChamber({bounds,tint,children}){
   </g>;
 }
 
+export function InclusionMaterialPicker({ materials, onChange, holiday, onHolidayChange, label, extraMaterials = [] }) {
+  const holidayMaterials = holidayInclusions[holiday] ?? [];
+  return <>
+    <label>Holiday collection
+      <select value={holiday} onChange={event => onHolidayChange(event.target.value)}>
+        {Object.keys(holidayInclusions).map(name => <option key={name}>{name}</option>)}
+      </select>
+    </label>
+    <div className="studio-creative-mode" role="group" aria-label={label}>
+      {[...extraMaterials, ...encapsulationMaterials, ...holidayMaterials].map(material =>
+        <button type="button" key={material} aria-pressed={materials.includes(material)} onClick={() =>
+          onChange(materials.includes(material) ? materials.filter(item => item !== material) : [...materials, material])}>
+          <span>{material}</span><i aria-hidden="true" />
+        </button>)}
+    </div>
+  </>;
+}
+
+export function InclusionPiece({ type, hue }) {
+  if (holidayPieces.includes(type)) {
+    return <text textAnchor="middle" dominantBaseline="central" fontSize="2.3">{type.split(' ')[0]}</text>;
+  }
+  if (type === 'Opal foil') {
+    return <>
+      <path d="M-1.5-.35 -.28-1 .83-.58 .65.33 -.5.82Z" fill={hue > .5 ? '#87ead7' : '#d2c1f4'} opacity=".72" />
+      <path d="M-1.5-.35 -.28-1 .65.33Z" fill="#dafff2" opacity=".55" />
+      <path d="M-.28-1 .83-.58 .65.33Z" fill="#7f98df" opacity=".46" />
+    </>;
+  }
+  if (type === 'Gold foil') {
+    return <>
+      <path d="M-.9-.12 -.43-.8 .7-.67 .94.1 -.15.72Z" fill="#a56c33" />
+      <path d="M-.9-.12 -.43-.8 .7-.67 -.12.12Z" fill="#fff0a1" />
+    </>;
+  }
+  if (type === 'Glitter') {
+    return <>
+      <path d="M-.75 0 -.35-.64 .35-.64 .75 0 .35.64 -.35.64Z" fill={hue > .5 ? '#b1baff' : '#8bf0da'} />
+      <path d="M-.75 0 -.35-.64 .35-.64 0 0Z" fill="#fff" opacity=".7" />
+    </>;
+  }
+  return <>
+    <circle r=".78" cy=".15" fill="#3b2b49" opacity=".56" />
+    <circle r=".69" fill="#dfbadf" />
+    <ellipse cx="-.24" cy="-.25" rx=".28" ry=".19" fill="#fff" opacity=".85" />
+  </>;
+}
+
+export function FeaturedPearlPaint({ id }) {
+  return <defs><radialGradient id={id} cx=".28" cy=".22">
+    <stop stopColor="#fff" /><stop offset=".48" stopColor="#f9e3ee" /><stop offset="1" stopColor="#88758c" />
+  </radialGradient></defs>;
+}
+
+export function FeaturedInsertArtwork({ name, pearlPaint }) {
+  if (name === 'Foil flake') {
+    return <>
+      <path d="M-.073-.023 -.019-.064 .069-.041 .057 .035 -.027 .052Z" fill="#8bcbd5" stroke="#eafff9" strokeWidth=".004" />
+      <path d="M-.073-.023 -.019-.064 .057 .035Z" fill="#f5d5fc" />
+      <path d="M-.019-.064 .069-.041 .057 .035Z" fill="#a4cdfc" />
+    </>;
+  }
+  return <>
+    <ellipse cy=".009" rx=".046" ry=".036" fill="#453051" opacity=".4" />
+    <circle r=".043" fill={`url(#${pearlPaint})`} />
+  </>;
+}
+
 export function EncapsulatedArtwork({ track, bounds }) {
   const { settings } = track;
   const angle = useContext(ShellViewAngle);
@@ -89,32 +157,14 @@ export function EncapsulatedArtwork({ track, bounds }) {
     })).filter(piece => materials.includes(piece.type))).flat();
   const inserts = decodeInserts(settings.inserts).filter(insert => insert.enabled).sort((a, b) => b.depth - a.depth);
   return <GelChamber bounds={bounds} tint={settings.tint}>
-    <defs><radialGradient id={id} cx=".28" cy=".22">
-      <stop stopColor="#fff"/><stop offset=".48" stopColor="#f9e3ee"/><stop offset="1" stopColor="#88758c"/>
-    </radialGradient></defs>
+    <FeaturedPearlPaint id={id} />
     {['deep', 'shallow'].map(depth => <g key={depth} data-inclusion-depth={depth}>
       {depth === 'shallow' && <rect width={bounds.width} height={bounds.height}
         fill={settings.tint === 'Teal' ? '#089b95' : '#d3e8ee'} opacity=".12" />}
       {pieces.filter(piece => piece.depth === depth).map((piece, index) => (
         <g key={index} data-inclusion={piece.type}
           transform={`translate(${piece.x * bounds.width} ${piece.y * bounds.height}) rotate(${piece.turn}) scale(${piece.size * bounds.width})`}>
-          {holidayPieces.includes(piece.type) ?
-            <text textAnchor="middle" dominantBaseline="central" fontSize="2.3">{piece.type.split(' ')[0]}</text>
-          : piece.type === 'Opal foil' ? <>
-            <path d="M-1.5-.35 -.28-1 .83-.58 .65.33 -.5.82Z" fill={piece.hue > .5 ? '#87ead7' : '#d2c1f4'} opacity=".72"/>
-            <path d="M-1.5-.35 -.28-1 .65.33Z" fill="#dafff2" opacity=".55"/>
-            <path d="M-.28-1 .83-.58 .65.33Z" fill="#7f98df" opacity=".46"/>
-          </> : piece.type === 'Gold foil' ? <>
-            <path d="M-.9-.12 -.43-.8 .7-.67 .94.1 -.15.72Z" fill="#a56c33"/>
-            <path d="M-.9-.12 -.43-.8 .7-.67 -.12.12Z" fill="#fff0a1"/>
-          </> : piece.type === 'Glitter' ? <>
-            <path d="M-.75 0 -.35-.64 .35-.64 .75 0 .35.64 -.35.64Z" fill={piece.hue > .5 ? '#b1baff' : '#8bf0da'}/>
-            <path d="M-.75 0 -.35-.64 .35-.64 0 0Z" fill="#fff" opacity=".7"/>
-          </> : <>
-            <circle r=".78" cy=".15" fill="#3b2b49" opacity=".56"/>
-            <circle r=".69" fill="#dfbadf"/>
-            <ellipse cx="-.24" cy="-.25" rx=".28" ry=".19" fill="#fff" opacity=".85"/>
-          </>}
+          <InclusionPiece type={piece.type} hue={piece.hue} />
         </g>
       ))}
     </g>)}
@@ -125,14 +175,7 @@ export function EncapsulatedArtwork({ track, bounds }) {
       return <g key={insert.name} data-featured-insert={insert.name}
         transform={`translate(${x} ${y}) rotate(${insert.angle}) scale(${bounds.width * (1 - depth * .13)})`}
         opacity={1 - depth * .30}>
-        {insert.name === 'Foil flake' ? <>
-          <path d="M-.073-.023 -.019-.064 .069-.041 .057 .035 -.027 .052Z" fill="#8bcbd5" stroke="#eafff9" strokeWidth=".004"/>
-          <path d="M-.073-.023 -.019-.064 .057 .035Z" fill="#f5d5fc"/>
-          <path d="M-.019-.064 .069-.041 .057 .035Z" fill="#a4cdfc"/>
-        </> : <>
-          <ellipse cy=".009" rx=".046" ry=".036" fill="#453051" opacity=".4"/>
-          <circle r=".043" fill={`url(#${id})`}/>
-        </>}
+        <FeaturedInsertArtwork name={insert.name} pearlPaint={id} />
       </g>;
     })}
   </GelChamber>;
