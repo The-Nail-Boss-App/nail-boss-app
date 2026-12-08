@@ -2106,40 +2106,59 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               if (event.target.closest('.nail-design-studio__desk-surface') && blockedClicks.current.delete(event.nativeEvent.pointerId)) { event.stopPropagation(); event.preventDefault(); }
             }} onLostPointerCapture={stopPan}>
           <div className="nail-design-studio__desk-toolbar">
-            <h2>Nail Desk</h2>
-            {(aquariumActive || shellActive || molding || foilActive || placementTool || chainActive || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
-              target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
-                setArtworkTargetNotice('');
-                if (molding) resetGelDraft();
-                setArtworkTarget(target);
-              }} />}
-            {copyStatus && <span role="status">{copyStatus}</span>}
-            {(placementTool || bloomingGelActive || aquariumActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
-          {containment && <div className="nail-design-studio__view-controls" role="group" aria-label="Aquarium Preview">
-            <label>Nail tilt<input type="range" min="-55" max="55" disabled={aquariumLayer.locked} value={shownTilt} onChange={e=>startAquarium(e.target.valueAsNumber)}/></label>
-            <CreativeAction disabled={aquariumLayer.locked} onClick={()=>{if(!isPlaying){startAquarium(shownTilt);return;}
-              dispatchBrush({type:'edit-artwork',id:aquariumLayer.id,nailId:currentNail,stroke:{settings:{...aquariumLayer.payload.settings,tilt,arrangement:aquariumFrame.current}}});setPlayingId(null);
-            }}>{isPlaying?'Pause':'Play'}</CreativeAction></div>}
-            <label className="nail-design-studio__workspace-view">View<select aria-label="Workspace View selector" value={composition} onChange={(event) => changeComposition(event.target.value)}>{WORKSPACE_VIEWS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
-            <div className="nail-design-studio__view-controls" aria-label="Nail Desk view controls">
-              <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>
-              <button type="button" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen((open) => !open)}>Nail Size</button>
-              <button type="button" onClick={fitToView}>Fit to View</button>
-              <CreativeAction onClick={copyNailDesign}>Copy Nail</CreativeAction>
-              <CreativeAction disabled={!copiedNail} onClick={pasteNailDesign}>Paste Nail</CreativeAction>
-              <CreativeAction aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}>Angle Preview</CreativeAction>
-              {anglePreview && <label>View angle <input type="range" min="-55" max="55" value={previewAngle}
-                onChange={event => setPreviewAngle(event.target.valueAsNumber)} /></label>}
-              <button type="button" onClick={() => changeZoom(-.25)} disabled={zoom === 1} aria-label="Zoom out">−</button>
-              <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
-              <button type="button" onClick={() => changeZoom(.25)} disabled={zoom === 2.5} aria-label="Zoom in">+</button>
-              <button type="button" aria-pressed={focusMode} onClick={() => setFocusMode((focused) => !focused)}>Focus Mode</button>
+            <div className="nail-design-studio__desk-heading">
+              <h2>Nail Desk</h2>
+              <label className="nail-design-studio__workspace-view">View
+                <select aria-label="Workspace View selector" value={composition} onChange={event => changeComposition(event.target.value)}>
+                  {WORKSPACE_VIEWS.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+              {composition === 'single' && <label className="nail-design-studio__workspace-view">Active nail
+                <select aria-label="Active nail" value={activeNailIndex} onChange={event => selectActiveNail(Number(event.target.value))}>
+                  {['Left', 'Right'].map((hand, handIndex) => <optgroup key={hand} label={hand + ' hand'}>
+                    {FINGER_NAMES.map((finger, fingerIndex) => <option key={finger} value={handIndex * FINGER_NAMES.length + fingerIndex}>{hand} {finger}</option>)}
+                  </optgroup>)}
+                </select>
+              </label>}
+              {(aquariumActive || shellActive || molding || foilActive || placementTool || chainActive || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
+                target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
+                  setArtworkTargetNotice('');
+                  if (molding) resetGelDraft();
+                  setArtworkTarget(target);
+                }} />}
             </div>
-              {composition === 'single' && <label>Active nail <select aria-label="Active nail" value={activeNailIndex} onChange={event => selectActiveNail(Number(event.target.value))}>
-                {['Left', 'Right'].map((hand, handIndex) => <optgroup key={hand} label={hand + ' hand'}>
-                  {FINGER_NAMES.map((finger, fingerIndex) => <option key={finger} value={handIndex * FINGER_NAMES.length + fingerIndex}>{hand} {finger}</option>)}
-                </optgroup>)}
-              </select></label>}
+            <div className="nail-design-studio__view-controls nail-design-studio__desk-actions" aria-label="Nail Desk view controls">
+              <button type="button" data-desk-action="shape" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen(open => !open)}>Nail Shape</button>
+              <button type="button" data-desk-action="size" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen(open => !open)}>Nail Size</button>
+              <button type="button" data-desk-action="fit" onClick={fitToView}>Fit to View</button>
+              <CreativeAction data-desk-action="copy" onClick={copyNailDesign}>Copy Nail</CreativeAction>
+              <CreativeAction data-desk-action="paste" disabled={!copiedNail} onClick={pasteNailDesign}>Paste Nail</CreativeAction>
+              <CreativeAction data-desk-action="angle" aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}>Angle Preview</CreativeAction>
+              <div className="nail-design-studio__desk-zoom" role="group" aria-label="Zoom">
+                <button type="button" data-desk-action="zoom-out" onClick={() => changeZoom(-.25)} disabled={zoom === 1} aria-label="Zoom out">−</button>
+                <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
+                <button type="button" data-desk-action="zoom-in" onClick={() => changeZoom(.25)} disabled={zoom === 2.5} aria-label="Zoom in">+</button>
+              </div>
+              <button type="button" data-desk-action="focus" aria-pressed={focusMode} onClick={() => setFocusMode(focused => !focused)}>Focus Mode</button>
+            </div>
+            {anglePreview && <label className="nail-design-studio__desk-slider">View angle
+              <input type="range" min="-55" max="55" value={previewAngle} onChange={event => setPreviewAngle(event.target.valueAsNumber)} />
+            </label>}
+            {containment && <div className="nail-design-studio__view-controls nail-design-studio__desk-actions" role="group" aria-label="Aquarium Preview">
+              <label className="nail-design-studio__desk-slider">Nail tilt
+                <input type="range" min="-55" max="55" disabled={aquariumLayer.locked} value={shownTilt} onChange={event => startAquarium(event.target.valueAsNumber)} />
+              </label>
+              <CreativeAction data-desk-action="aquarium" disabled={aquariumLayer.locked} onClick={() => {
+                if (!isPlaying) { startAquarium(shownTilt); return; }
+                dispatchBrush({ type: 'edit-artwork', id: aquariumLayer.id, nailId: currentNail,
+                  stroke: { settings: { ...aquariumLayer.payload.settings, tilt, arrangement: aquariumFrame.current } } });
+                setPlayingId(null);
+              }}>{isPlaying ? 'Pause' : 'Play'}</CreativeAction>
+            </div>}
+            <div className="nail-design-studio__desk-notices">
+              <span role="status">{copyStatus}</span>
+              {(placementTool || bloomingGelActive || aquariumActive) && artworkTargetNotice && <span role="status">{artworkTargetNotice}</span>}
+            </div>
             {nailShapeOpen && <div className="nail-design-studio__shape-menu">
               {scopeControl}
               <div className="nail-design-studio__shape-options" role="listbox" aria-label="Nail Shape options">
