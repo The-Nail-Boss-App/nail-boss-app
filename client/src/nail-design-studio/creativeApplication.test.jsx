@@ -137,12 +137,12 @@ test('foil opacity is captured per gesture and legacy transfers remain opaque', 
   expect(applicationTracks(transferFoilApplication, { ...foil, settings: { foil: 'gold', opacity: 101 } })).toEqual([]);
 });
 
-test('each founding shop offers 15 distinct artist prints that survive stroke decoding', () => {
+test('each founding shop offers 26 distinct artist prints that survive stroke decoding', () => {
   expect(heroArtistFoilCollections).toHaveLength(5);
   const identifiers = new Set();
   for (const { options } of heroArtistFoilCollections) {
     const artwork = new Set();
-    expect(options).toHaveLength(15);
+    expect(options).toHaveLength(26);
     for (const sheet of options) {
       const settings = foilSettings(sheet.value, [], { x: 0, y: 0, scale: 100, opacity: 45 });
       const layer = createStroke(left, { ...ink, settings }, sheet.value, transferFoilApplication);
@@ -154,9 +154,9 @@ test('each founding shop offers 15 distinct artist prints that survive stroke de
       identifiers.add(sheet.value);
       artwork.add(markup);
     }
-    expect(artwork.size).toBe(15);
+    expect(artwork.size).toBe(26);
   }
-  expect(identifiers.size).toBe(75);
+  expect(identifiers.size).toBe(130);
 });
 
 test('older foil sheets can be recolored and transfers retain their original settings', () => {
