@@ -1019,7 +1019,7 @@
   border-color: #d49bff;
   background: #39234d;
 }
-.studio-sticker-tray svg {
+.studio-sticker-tray button > svg {
   width: 36px;
   height: 36px;
 }
@@ -1423,3 +1423,14 @@
 
 .nail-design-studio__ombre-preview{display:block;width:100px;height:156px}
 .nail-design-studio__ombre-actions{display:flex;flex-wrap:wrap;gap:6px}
+
+
+.studio-sticker-tray button:has([data-hero-shop-artwork]) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 111px;
+}
+
+.studio-sticker-tray button:has([data-hero-shop-artwork]) > svg {
+  width: 45px;
+  height: 45px;
+}

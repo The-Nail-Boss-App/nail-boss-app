@@ -1,3 +1,5 @@
+import { HeroShopArtwork } from './HeroShopArtwork';
+import { heroCollectionCharms } from './HeroShopCollections';
 import { useId } from 'react';
 
 export const charmCollections = [
@@ -44,12 +46,14 @@ const makeCharm = (name, collection, zodiac) => {
 export const charmCatalog = [
   ...charmCollections.flatMap(([collection, names]) => names.map(name => makeCharm(name, collection))),
   ...Object.entries(zodiacPaths).map(([sign, path]) => makeCharm(sign, 'Celestial Metalwork', path)),
+  ...heroCollectionCharms,
 ];
 
 export const charmMetals = { Gold: '#d6a14c', Silver: '#bbc5d2' };
 
 export function CharmArtwork({ asset, metal }) {
   const gradient = useId();
+  if (asset.atlas) return <HeroShopArtwork atlas={asset.atlas} x={-40} y={-40} width={80} height={80} />;
   if (asset.image) {
     return <image href={asset.image} x="-40" y="-40" width="80" height="80" />;
   }

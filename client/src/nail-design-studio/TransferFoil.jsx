@@ -1,3 +1,5 @@
+import { HeroShopArtwork } from './HeroShopArtwork';
+import { heroCollectionFoils, heroCollectionShops, heroCollectionThemes } from './HeroShopCollections';
 import { isArtworkColor } from './artworkColor';
 import './FoilDrawers.css';
 import { useId, useState } from 'react';
@@ -64,9 +66,11 @@ const extendedTextures = new Set([
 const accentPrints = new Set([
   'urban-marker-tags', 'urban-torn-headlines', 'everyday-gold-constellation', 'everyday-silver-sprig',
   ...layeringPatterns.map(sheet => sheet.value), ...metallicTransfers.map(sheet => sheet.value),
+  ...heroCollectionFoils.filter(sheet => sheet.overlay).map(sheet => sheet.value),
 ]);
 const imageFoils = new Map(
-  [...realisticFoils, ...everydayPrints, ...urbanFoils, ...layeringPatterns, ...metallicTransfers].map(sheet => [sheet.value, sheet]),
+  [...realisticFoils, ...everydayPrints, ...urbanFoils, ...layeringPatterns, ...metallicTransfers, ...heroCollectionFoils]
+    .map(sheet => [sheet.value, sheet]),
 );
 const artistCards = heroArtistFoilCollections.flatMap(({ shopName, options }) =>
   options.map(sheet => ({ ...sheet, shopName })));
@@ -135,7 +139,10 @@ export function saveFoilSheet(sheet) {
 }
 
 export function SheetArtwork({ foil = floralFoilId, image, settings, imageSize }) {
-  const source = image ?? imageFoils.get(foil)?.src;
+  const print = imageFoils.get(foil);
+  if (print?.atlas) return <HeroShopArtwork atlas={print.atlas} width={imageSize?.width ?? 160}
+    height={imageSize?.height ?? 200} cover={!print.overlay} />;
+  const source = image ?? print?.src;
   if (imageSize) return <image href={source ?? heroArtistFoils.get(foil)?.src}
     width={imageSize.width} height={imageSize.height} preserveAspectRatio="xMidYMid slice" />;
   if (source) return <image href={source} width="160" height="200" preserveAspectRatio={['repeat', 'full-length'].includes(settings?.coverage) || settings?.continuous && settings.framing !== 'fit' ? "xMidYMid slice" : undefined} />;
@@ -155,7 +162,7 @@ export function SheetArtwork({ foil = floralFoilId, image, settings, imageSize }
 }
 
 function FoilDrawers({ foil, onFoil, sheets }) {
-  const heroPrints = artistCards.filter(sheet => sheet.src);
+  const heroPrints = [...artistCards.filter(sheet => sheet.src), ...heroCollectionFoils];
   const drawers = {
     hero: heroPrints,
     realistic: [...realisticFoils, ...everydayPrints, ...urbanFoils, ...heroPrints],
@@ -166,12 +173,18 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   const activeDrawer = Object.keys(drawers).find(key => drawers[key].some(sheet => sheet.value === foil));
   const [openedDrawer, setOpenedDrawer] = useState(null);
   const [search, setSearch] = useState('');
+  const [shopFilter, setShopFilter] = useState('');
+  const [themeFilter, setThemeFilter] = useState('');
+  const [coverageFilter, setCoverageFilter] = useState('');
   const drawer = openedDrawer ?? (foil === floralFoilId ? 'realistic' : activeDrawer) ?? 'realistic';
   const id = useId();
   const groups = {
     realistic: [{ cards: drawers.realistic }],
-    hero: heroArtistFoilCollections.map(({ shopName }) => ({
-      name: shopName, cards: heroPrints.filter(sheet => sheet.shopName === shopName),
+    hero: heroCollectionShops.filter(shop => !shopFilter || shop.id === shopFilter).map(shop => ({
+      name: shop.name,
+      cards: heroPrints.filter(sheet => sheet.shopName === shop.name &&
+        (!themeFilter || sheet.theme === themeFilter) &&
+        (!coverageFilter || sheet.atlas && sheet.overlay === (coverageFilter === 'overlay'))),
     })),
     patterns: [{ cards: drawers.patterns.slice(0, -layeringPatterns.length) },
       { name: 'Layering Patterns', cards: layeringPatterns }],
@@ -191,6 +204,26 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   })).filter(group => group.cards.length);
   return <>
     <CreativeModeSelector label="Foil Drawers" options={drawerOptions} value={drawer} onChange={setOpenedDrawer} />
+    {drawer === 'hero' && <div className="studio-collection-filters">
+      <label>Shop
+        <select aria-label="Foil shop" value={shopFilter} onChange={event => setShopFilter(event.target.value)}>
+          <option value="">All shops</option>
+          {heroCollectionShops.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+        </select>
+      </label>
+      <label>Theme
+        <select aria-label="Foil theme" value={themeFilter} onChange={event => setThemeFilter(event.target.value)}>
+          <option value="">All themes</option>
+          {heroCollectionThemes.map(theme => <option key={theme}>{theme}</option>)}
+        </select>
+      </label>
+      <label>Finish
+        <select aria-label="Foil finish" value={coverageFilter} onChange={event => setCoverageFilter(event.target.value)}>
+          <option value="">All finishes</option><option value="full">Full coverage</option>
+          <option value="overlay">Transparent overlay</option>
+        </select>
+      </label>
+    </div>}
     <input className="studio-library-search" type="search" aria-label="Search foils"
       placeholder="Search foils" value={search} onChange={event => setSearch(event.target.value)} />
     <div className="studio-foil-grid" role="group" aria-label={drawerOptions.find(option => option.value === drawer).label}>
@@ -209,6 +242,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
               </> : <SheetArtwork foil={sheet.template ?? sheet.value} image={sheet.image} />}
             </svg>
             <span>{sheet.label}</span>{sheet.shopName && <small>{sheet.shopName}</small>}
+            {sheet.atlas && <small>{sheet.overlay ? 'Transparent overlay' : 'Full coverage'}</small>}
           </button>;
         })}
       </div>)}
@@ -322,7 +356,8 @@ export function TransferFoilControls({ settings, onPosition, showingSheet, onSho
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
   const repeat = ['repeat', 'full-length'].includes(settings.coverage) && supportsCoverage(settings);
   const mirrored = settings.coverage === 'full-length' &&
-    (extendedTextures.has(settings.foil) || Boolean(heroArtistFoils.get(settings.foil)?.realisticReplacement));
+    (extendedTextures.has(settings.foil) || Boolean(heroArtistFoils.get(settings.foil)?.realisticReplacement) ||
+      imageFoils.get(settings.foil)?.overlay === false);
   const fitNail = settings.coverage === 'fit-nail' && supportsCoverage(settings);
   const showGaps = !guide && settings.coverage !== 'full-length' && !fitNail;
   const continuous = !repeat && settings.continuous === true && supportsCoverage(settings);

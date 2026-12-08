@@ -1,3 +1,4 @@
+import { heroCollectionShops, heroCollectionThemes } from './HeroShopCollections';
 import { isArtworkColor } from './artworkColor';
 import { hardwareCollection } from './MetalHardware';
 import { gelAsset, GelSurface, validGel } from './MoldingGel';
@@ -142,6 +143,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const [search, setSearch] = useState('');
   const [letteringBundle, setLetteringBundle] = useState(letteringBundles[0].id);
   const [charmCollection, setCharmCollection] = useState('');
+  const [charmShop, setCharmShop] = useState('');
   const [charmSearch, setCharmSearch] = useState('');
   const [gemCategory, setGemCategory] = useState('shapes');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
@@ -154,15 +156,16 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       asset.id.startsWith('florals-') ? 'florals flower petals' : asset.id.startsWith('hearts-') ? 'hearts romance love' : undefined].filter(Boolean).join(' ').toLowerCase().replace(/['’]/g, '');
     return terms.every(term => searchable.includes(term));
   });
-  const charmTerms = charmSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const charmTerms = charmSearch.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
   const results = isEmbellishment ? embellishments.filter(asset => {
     if (asset.tool !== tool) return false;
     if (tool === 'gems') return Boolean(asset.stones) === (gemCategory === 'clusters');
-    const keywords = [asset.name, asset.collection, asset.zodiac && 'astrology zodiac sign horoscope']
-      .filter(Boolean).join(' ').toLowerCase();
+    const keywords = [asset.name, asset.collection, asset.shopName, asset.shopOwner, asset.animal,
+      asset.zodiac && 'astrology zodiac sign horoscope']
+      .filter(Boolean).join(' ').toLowerCase().replace(/['’]/g, '');
     const reusedHardware = ['charm-gold-hoop','charm-silver-chrome-studs'].includes(asset.id);
     return (!charmCollection || asset.collection === charmCollection || charmCollection === hardwareCollection && reusedHardware) &&
-      charmTerms.every(term => keywords.includes(term));
+      (!charmShop || asset.shopId === charmShop) && charmTerms.every(term => keywords.includes(term));
   }) : decals;
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -316,11 +319,23 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
     </>}
     {isCharm && <>
       <CreativeAction aria-pressed={charmCollection === hardwareCollection}
-        onClick={() => {setCharmSearch('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</CreativeAction>
+        onClick={() => {setCharmSearch('');setCharmShop('');setCharmCollection(charmCollection === hardwareCollection ? '' : hardwareCollection);}}>{hardwareCollection}</CreativeAction>
+      <label className="studio-sticker-selection">Shop
+        <select aria-label="Charm shop" value={charmShop} onChange={event => {
+          const shop = event.target.value;
+          setCharmShop(shop);
+          if (shop && !heroCollectionThemes.includes(charmCollection)) setCharmCollection('');
+        }}>
+          <option value="">All shops</option>
+          {heroCollectionShops.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+        </select>
+      </label>
       <label className="studio-sticker-selection">Collection
-        <select value={charmCollection} onChange={event => setCharmCollection(event.target.value)}>
-          <option value="">All collections</option><option>{hardwareCollection}</option>
-          {charmCollections.map(([name]) => <option key={name}>{name}</option>)}
+        <select aria-label="Charm collection" value={charmCollection} onChange={event => setCharmCollection(event.target.value)}>
+          <option value="">All collections</option>
+          {!charmShop && <><option>{hardwareCollection}</option>
+            {charmCollections.map(([name]) => <option key={name}>{name}</option>)}</>}
+          {heroCollectionThemes.map(theme => <option key={theme}>{theme}</option>)}
         </select>
       </label>
       <input className="studio-library-search" type="search" aria-label="Search charms"
@@ -349,7 +364,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
         {asset.tool ? <svg viewBox="-42 -42 84 84" aria-hidden="true"><CatalogArtwork asset={asset} /></svg> :
           <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} tint={newTint ?? undefined} /></DecalPreview>}
         <span>{browsingLettering ? asset.character : asset.name}</span>
-        {isCharm && <small className="studio-decal-credit">{asset.collection}</small>}
+        {isCharm && <small className="studio-decal-credit">{asset.shopName ? <>{asset.shopName}<br /></> : null}{asset.collection}</small>}
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
     </div>
