@@ -2376,7 +2376,7 @@ describe('adaptive Nail Desk', () => {
 
   it('places Nail Shape immediately before the existing Nail Desk view controls', async () => {
     const controls = container.querySelector('[aria-label="Nail Desk view controls"]');
-    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Paste Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
+    expect([...controls.querySelectorAll('button, output')].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Paste Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
     expect(container.querySelector('[data-testid="nail-design-studio-command-bar"] button[aria-haspopup="listbox"]')).toBeNull();
 
     await click(button('Nail Shape'));
