@@ -2528,7 +2528,7 @@ describe('adaptive Nail Desk', () => {
 
     for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Sponge Width'], ['Cat Eye', 'Stripe strength']].entries()) {
       await chooseEffect(value);
-      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value === 'Chrome' ? 'Marble' : value === 'Gradient' ? 'Solid' : value);
+      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(['Chrome', 'Cat Eye'].includes(value) ? 'Marble' : value === 'Gradient' ? 'Solid' : value);
       expect(effects.querySelector(`[aria-label="${expectedControl}"]`)).toBeTruthy();
       if (value === 'Marble') {
         const marble = container.querySelector('[data-effect-layer="marble"]');
@@ -2541,7 +2541,7 @@ describe('adaptive Nail Desk', () => {
       }
       const effectColor = effects.querySelector('input[aria-label="Base Color picker"]');
       if (['Gradient', 'Marble', 'Chrome'].includes(value)) expect(effectColor).toBeNull();
-      else {
+      else if (value !== 'Cat Eye') {
         const color = `#${String(index + 1).repeat(6)}`;
         await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(effectColor, color); effectColor.dispatchEvent(new Event('change', { bubbles: true })); });
         expect(container.querySelector('svg[data-testid="stage-nail"]').dataset.activePolishColor).toBe(color);
@@ -2644,27 +2644,44 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelector('[data-effect-layer="color-block"]').dataset.splitPosition).toBe('0.25');
   });
 
-  it('ports legacy Aura into a clipped radial Hero effect without touching Polish history', async () => {
-    const applyPolish = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Apply Polish');
-    await click(applyPolish);
-    const paletteCount = container.querySelectorAll('[data-testid="project-palette-swatch"]').length;
-    const recentCount = container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]').length;
+  it('places and reopens Aura and Cat Eye with independent controls and live angle response', async () => {
+    const named = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const placed = effect => [...container.querySelectorAll('[data-brush-marks] [data-surface-effect]')]
+      .filter(node => node.dataset.surfaceEffect === effect);
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(named('+ Add French Tip'));
     await click(button('Effects'));
     await chooseEffect('Aura');
-    expect(effectButton('Aura').getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('Aura');
-    const aura = container.querySelector('[data-effect-layer="aura"]');
-    expect(aura).toBeTruthy();
-    expect(aura.getAttribute('clip-path')).toMatch(/hero-effect-mask/);
-    expect(aura.getAttribute('fill')).toMatch(/hero-finish/);
-    expect(container.querySelector('[data-gradient-mode="center-glow-aura-blend"]')).toBeTruthy();
-    await type(container.querySelector('input[aria-label="Aura softness"]'), '0.42');
-    await type(container.querySelector('input[aria-label="Aura intensity"]'), '0.51');
-    await act(async () => { const color = container.querySelector('input[aria-label="Aura color"]'); Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(color, '#AA3366'); color.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container.querySelector('[data-effect-layer="aura"]').getAttribute('opacity')).toBe('0.51');
-    await click(button('Polish'));
-    expect(container.querySelectorAll('[data-testid="project-palette-swatch"]')).toHaveLength(paletteCount);
-    expect(container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]')).toHaveLength(recentCount);
+    const controls = () => container.querySelector('[aria-label="Aura controls"]');
+    await type(controls().querySelector('[aria-label="Aura center horizontal"]'), '0.32');
+    await type(controls().querySelector('[aria-label="Aura size"]'), '0.72');
+    await type(controls().querySelector('[aria-label="Aura softness"]'), '0.42');
+    await click(named('Apply Aura'));
+    const gradient = () => placed('Aura')[0].querySelector('radialGradient');
+    expect(gradient().getAttribute('cx')).toBe('0.32');
+    expect(gradient().getAttribute('r')).toBe('0.72');
+    const manage = container.querySelector('[aria-label="Nail Layers"]');
+    await type(manage.querySelector('[aria-label="Aura center vertical"]'), '0.73');
+    expect(gradient().getAttribute('cy')).toBe('0.73');
+    await chooseEffect('Cat Eye');
+    const target = container.querySelector('[aria-label="Artwork application target"]');
+    await act(async () => { target.value = 'french-tip'; target.dispatchEvent(new Event('change', { bubbles: true })); });
+    const cat = container.querySelector('[aria-label="Cat Eye controls"]');
+    await type(cat.querySelector('[aria-label="Stripe direction"]'), '70');
+    await click(named('Apply to Tip'));
+    const shimmer = () => placed('Cat Eye')[0];
+    expect(shimmer().closest('[clip-path]').getAttribute('clip-path')).toContain('hero-artwork-tip');
+    await type(manage.querySelector('[aria-label="Stripe position"]'), '0.65');
+    expect(shimmer().dataset.magneticPosition).toBe('0.65');
+    await click(named('Angle Preview'));
+    expect(Number(shimmer().dataset.magneticAngle)).not.toBe(70);
+    expect(Number(shimmer().dataset.anglePreview)).not.toBe(0);
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(gradient().getAttribute('cy')).toBe('0.73');
+    expect(shimmer().dataset.magneticPosition).toBe('0.65');
   });
 
   it('normalizes persisted legacy Aura gradient data into the mounted contract', () => {

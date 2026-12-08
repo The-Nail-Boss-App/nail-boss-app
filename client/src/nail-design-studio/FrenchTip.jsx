@@ -98,6 +98,14 @@ export function tipArtworkPosition(tip, surface, position, previous) {
 }
 
 // French Tip remains the owner of the application region geometry.
+export function frenchTipArtworkBounds(tip, bounds) {
+  const { style, tipHeight } = normalizeFrenchTipData(tip);
+  const { y, height } = bounds;
+  if (style === 'reverse') return { ...bounds, height: height * tipHeight };
+  const reach = height * (tipHeight + (style === 'angled' ? .18 : 0));
+  return { ...bounds, y: y + height - reach, height: reach };
+}
+
 export function frenchTipTargetRegion(data, surface) {
   if (!data || !surface?.path || !surface?.bounds) return null;
   const normalized = normalizeFrenchTipData(data);

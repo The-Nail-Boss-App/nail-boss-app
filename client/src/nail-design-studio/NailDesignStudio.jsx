@@ -1,3 +1,4 @@
+import { surfaceEffectDraft, surfaceEffects, SurfaceEffectFields } from './SurfaceEffects';
 import { defaultRhinestoneBrush, rhinestoneApplication, RhinestoneControls } from './RhinestoneBrush';
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
 import { defaultInclusions, decodeInserts, encodeInserts, encapsulationMaterials, featuredInserts, holidayInclusions, maxShellFills, readInclusions, shellApplication, ShellViewAngle } from './Encapsulation';
@@ -27,7 +28,7 @@ import PolishBottle from '../design-studio/PolishBottle';
 import { MaterialLayers } from './MaterialRenderer';
 import { FINISH_DEFAULTS, VISIBLE_POLISH_FINISHES, colorBlockEffect, heroEffectForPolish, negativeSpaceEffect, normalizePersistedAuraEffect, normalizePolishForFinish, polishSignature } from './polishFinish';
 import { addProjectPolish, touchRecentPolish } from '../design-studio/polishWorkflow';
-import { ArtworkTargetControl, createFrenchTipLayer, isFrenchTipLayer, FRENCH_TIP_TARGET, FrenchTipControls, FrenchTipRegion, frenchTipTargetRegion, loadFrenchTips, tipArtworkPosition } from './FrenchTip';
+import { ArtworkTargetControl, createFrenchTipLayer, isFrenchTipLayer, FRENCH_TIP_TARGET, FrenchTipControls, FrenchTipRegion, frenchTipArtworkBounds, frenchTipTargetRegion, loadFrenchTips, tipArtworkPosition } from './FrenchTip';
 import { uid } from '../design-studio/blueprint';
 import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase, artworkStacks } from './brushHistory';
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
@@ -486,6 +487,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [moveMarble, setMoveMarble] = useState(false);
   const [selectedMarbleStream, setSelectedMarbleStream] = useState('primary-0');
   const [marbleHexDraft, setMarbleHexDraft] = useState('#8A405D');
+  const [surfaceEffect, setSurfaceEffect] = useState('');
+  const [surfaceEffectSettings, setSurfaceEffectSettings] = useState(null);
   const [ombreSelected, setOmbreSelected] = useState(false);
   const [ombre, setOmbre] = useState(() => {
     const effect = heroState.document.nail.effect;
@@ -717,7 +720,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const copyFuture = brush.placementFuture[currentNail]?.at(-1)?.nailCopy;
   const undoNailCopy = copyHistory && !brush.past[currentNail]?.length;
   const ombreActive = activeToolId === 'effects' && ombreSelected;
-  const usePlacementHistory = ombreActive || aquariumActive || shellActive || molding || (placementTool && !chainActive && !rhinestoneActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
+  const surfaceEffectActive = activeToolId === 'effects' && Boolean(surfaceEffect);
+  const usePlacementHistory = surfaceEffectActive || ombreActive || aquariumActive || shellActive || molding || (placementTool && !chainActive && !rhinestoneActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
   const artworkHistory = Boolean(undoNailCopy || copyFuture) || rhinestoneActive || chainActive || aquariumActive || shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
@@ -1201,6 +1205,19 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       target: applicationTarget,
       settings: { colorB, direction, opacity },
     }, uid('ombre'), ombreApplication);
+    if (!layer) return;
+    dispatchBrush({ type: 'upsert-artwork', layer });
+    setSelectedArtworkId(layer.id);
+    setRightPanelOpen(true);
+    setManagingLayers(true);
+  };
+
+  const applySurfaceEffect = () => {
+    const { baseColor, ...settings } = surfaceEffectSettings;
+    const application = surfaceEffects[surfaceEffect];
+    const layer = createStroke(currentNail, {
+      points: [{ x: .5, y: .5 }], color: baseColor, width: 12, target: applicationTarget, settings,
+    }, uid('surface-effect'), application);
     if (!layer) return;
     dispatchBrush({ type: 'upsert-artwork', layer });
     setSelectedArtworkId(layer.id);
@@ -1722,6 +1739,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 editArtwork('edit-artwork', { transform: sizing ? { scaleX: value, scaleY: value } : { [key]: value } });
               }} />;
           })}
+        {Object.values(surfaceEffects).some(effect => effect.kind === selectedArtwork.payload.kind) &&
+          <SurfaceEffectFields key={selectedArtwork.id} effect={selectedArtwork.name} editing
+            value={{ ...selectedArtwork.payload.settings, baseColor: selectedArtwork.payload.color }}
+            onChange={(key, value) => editArtwork('edit-artwork', { stroke: key === 'baseColor'
+              ? { color: value } : { settings: { ...selectedArtwork.payload.settings, [key]: value } },
+            })} />}
         {selectedArtwork.payload.kind === ombreApplication.kind && <>
           <CreativeColor label="Layer first color" value={selectedArtwork.payload.color}
             onChange={event => editArtwork('edit-artwork', { stroke: { color: event.target.value } })} />
@@ -1953,26 +1976,30 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
             </section> : activeTool.id === 'brush' ? <DetailBrushControls secondColor={brushSecondColor} onSecondColor={setBrushSecondColor} profile={brushProfile} spread={bristleSpread} onSpread={setBristleSpread} opacity={airbrushSelected ? airbrushFlow : brushOpacity} onOpacity={airbrushSelected ? setAirbrushFlow : setBrushOpacity} mode={brushMode} onMode={setBrushMode} notice={brush.notice} color={brushColor} width={currentBrushWidth} onColor={setBrushColor} onWidth={setCurrentBrushWidth}/> : activeTool.id === 'technique' ? <FrenchTipControls value={frenchTips[activeNailIndex]} geometry={renderedSurface} scope={applicationScope} onScopeChange={setApplicationScope} onChange={changeActiveFrenchTip} onApply={applyFrenchTip} notice={frenchTipNotice} /> : ['polish', 'effects'].includes(activeTool.id) ? <section className="nail-design-studio__polish-studio" aria-label={activeTool.id === 'polish' ? 'Polish Studio' : 'Effects Studio'} data-hero-material-engine="Hero Material Engine" data-hero-effect-engine="Hero Effect Engine" data-hero-lighting-engine="Hero Lighting Engine" data-hero-document-id={heroDocument.metadata.id}>
             <div className="nail-design-studio__active-polish" data-testid="active-polish-card" data-marble-simplified={activeTool.id === 'effects' && activeFinish === 'Marble' || undefined}>
               <div className="nail-design-studio__active-polish-heading"><span>{activeTool.id === 'effects' ? 'Active Effect' : 'Active Polish'}</span>{activeTool.id === 'polish' && <button type="button" className="nail-design-studio__polish-star" aria-label={activePolishSaved ? "Remove polish from Polish Rack" : "Save polish to Polish Rack"} aria-pressed={activePolishSaved} onClick={togglePolishSaved}>{activePolishSaved ? "★" : "☆"}</button>}</div>
-              {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !ombreActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
+              {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !ombreActive && !surfaceEffectActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && <div className="nail-design-studio__active-bottle"><PolishBottle size="medium" selected colorHex={activePolishColor} polishType={activeFinish} name={activePolishColor} opacity={appliedEffect.opacity} viscosity={appliedEffect.viscosity} shine={appliedEffect.shine} glitterDensity={activeFormulation.glitterDensity} shimmerIntensity={activeFormulation.shimmerIntensity} /></div>}
               <div className="nail-design-studio__active-details">
-                {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !ombreActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && !['Chrome', 'Cat Eye', 'Aura', 'ColorBlock', 'NegativeSpace'].includes(activeFinish) && <label>Color / HEX<span className="nail-design-studio__color-row"><input aria-label="Base Color picker" type="color" value={activePolishColor} onChange={(event) => changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), event.target.value.toUpperCase())} /><input className="nail-design-studio__hex-input" aria-label="Base Color HEX" aria-invalid={hexInvalid} value={hexDraft} maxLength="7" onChange={(event) => { const value = event.target.value.toUpperCase(); if (/^#?[0-9A-F]{0,6}$/.test(value)) { setHexDraft(value); setHexInvalid(false); } }} onBlur={() => { if (/^#[0-9A-F]{6}$/.test(hexDraft)) changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), hexDraft); else { setHexInvalid(true); setHexDraft(activePolishColor); } }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></span></label>}
+                {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && !ombreActive && !surfaceEffectActive && !(activeTool.id === 'effects' && activeFinish === 'Marble') && !['Chrome', 'Cat Eye', 'Aura', 'ColorBlock', 'NegativeSpace'].includes(activeFinish) && <label>Color / HEX<span className="nail-design-studio__color-row"><input aria-label="Base Color picker" type="color" value={activePolishColor} onChange={(event) => changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), event.target.value.toUpperCase())} /><input className="nail-design-studio__hex-input" aria-label="Base Color HEX" aria-invalid={hexInvalid} value={hexDraft} maxLength="7" onChange={(event) => { const value = event.target.value.toUpperCase(); if (/^#?[0-9A-F]{0,6}$/.test(value)) { setHexDraft(value); setHexInvalid(false); } }} onBlur={() => { if (/^#[0-9A-F]{6}$/.test(hexDraft)) changeFinishParameter(baseColorKey(heroDocument.nail.effect.id), hexDraft); else { setHexInvalid(true); setHexDraft(activePolishColor); } }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></span></label>}
                 {activeTool.id === 'polish'
                   ? <label>Finish<select aria-label="Finish" value={activeFinish} onChange={(event) => changeFinish(event.target.value)}>{!VISIBLE_POLISH_FINISHES.includes(activeFinish) && <option hidden>{activeFinish}</option>}{VISIBLE_POLISH_FINISHES.map((finish) => <option key={finish}>{finish}</option>)}</select></label>
                   : <CreativeModeSelector label="Effect" options={EFFECT_OPTIONS}
-                    value={ombreActive ? 'Gradient' : aquariumActive ? 'LiquidAquarium' : shellActive ? 'Encapsulation' : bloomingGelActive ? 'BloomingGel' : embossActive ? 'Embossing' : chromeActive ? 'Chrome' : EFFECT_OPTIONS.some((option) => option.value === activeFinish) ? activeFinish : ''} onChange={effect => {
+                    value={surfaceEffectActive ? surfaceEffect : ombreActive ? 'Gradient' : aquariumActive ? 'LiquidAquarium' : shellActive ? 'Encapsulation' : bloomingGelActive ? 'BloomingGel' : embossActive ? 'Embossing' : chromeActive ? 'Chrome' : EFFECT_OPTIONS.some((option) => option.value === activeFinish) ? activeFinish : ''} onChange={effect => {
                     setOmbreSelected(effect === 'Gradient');
+                    setSurfaceEffect(surfaceEffects[effect] ? effect : '');
+                    if (surfaceEffects[effect] && effect !== surfaceEffect) {
+                      setSurfaceEffectSettings(surfaceEffectDraft(effect, heroDocument.nail.effect));
+                    }
                     setAquariumSelected(effect==='LiquidAquarium');
                     setShellSelected(effect==='Encapsulation');
                     setChromeSelected(effect === 'Chrome');
                     setEmbossSelected(effect === 'Embossing');
                     setBloomingGelSelected(effect === 'BloomingGel');
                     if (effect === 'BloomingGel') setManagingLayers(false);
-                    if (!['Gradient', 'LiquidAquarium', 'Encapsulation', 'Chrome', 'Embossing', 'BloomingGel'].includes(effect)) changeFinish(effect, undefined, false);
+                    if (!surfaceEffects[effect] && !['Gradient', 'LiquidAquarium', 'Encapsulation', 'Chrome', 'Embossing', 'BloomingGel'].includes(effect)) changeFinish(effect, undefined, false);
                   }} />}
               </div>
             </div>
             <section className="nail-design-studio__material-properties" aria-label="Polish material properties" data-testid="polish-material-properties">
-            {!ombreActive && !aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
+            {!surfaceEffectActive && !ombreActive && !aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
             {activeFinish !== 'NegativeSpace' && <><CreativeSlider label="Opacity" valueLabel={`${Math.round(appliedEffect.opacity * 100)}%`} aria-label="Opacity" min="0" max="1" step=".01" value={appliedEffect.opacity} onChange={(event) => changeFinishParameter('opacity', Number(event.target.value))} />
             {activeFinish !== 'Marble' && <><CreativeSlider label="Shine" valueLabel={`${Math.round(appliedEffect.shine * 100)}%`} aria-label="Shine" min="0" max="1" step=".01" value={appliedEffect.shine} onChange={(event) => changeFinishParameter('shine', Number(event.target.value))} />
             <CreativeSlider label="Viscosity" valueLabel={`${Math.round(appliedEffect.viscosity * 100)}%`} aria-label="Viscosity" min="0" max="1" step=".01" value={appliedEffect.viscosity} onChange={(event) => changeFinishParameter('viscosity', Number(event.target.value))} /></>}</>}
@@ -2073,15 +2100,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <CreativeSlider label="Metallic Reflection" valueLabel={`${Math.round((activeFormulation.metallicReflection ?? .76) * 100)}%`} aria-label="Metallic Reflection" min="0" max="1" step=".01" value={activeFormulation.metallicReflection ?? .76} onChange={(event) => changeFinishParameter('metallicReflection', Number(event.target.value))} />
             </section>}
             {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
-            {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Cat Eye' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--cat-eye" aria-label="Cat Eye controls">
-              <header><small>Magnetic glow</small><h3>Cat Eye Beam</h3></header>
-              <div className="nail-design-studio__cat-eye-preview" style={{ '--effect-color': activePolishColor, '--stripe-angle': `${heroDocument.nail.effect.parameters.stripeDirection}deg`, '--stripe-width': `${6 + heroDocument.nail.effect.parameters.stripeWidth * 50}px`, '--stripe-strength': heroDocument.nail.effect.parameters.stripeStrength }} role="img" aria-label={`Magnetic highlight at ${heroDocument.nail.effect.parameters.stripeDirection} degrees`}><i /></div>
-              <CreativeColor label="Magnetic color" value={activePolishColor} hexValue={activePolishColor} colorAriaLabel="Base Color picker" hexAriaLabel="Base Color HEX" onChange={(event) => changeFinishParameter('baseColor', event.target.value.toUpperCase())} />
-              <CreativeSlider label="Stripe direction" valueLabel={`${heroDocument.nail.effect.parameters.stripeDirection}°`} aria-label="Stripe direction" min="0" max="360" value={heroDocument.nail.effect.parameters.stripeDirection} onChange={(event) => changeFinishParameter('stripeDirection', Number(event.target.value))} />
-              <CreativeSlider label="Stripe width" valueLabel={`${Math.round(heroDocument.nail.effect.parameters.stripeWidth * 100)}%`} aria-label="Stripe width" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.stripeWidth} onChange={(event) => changeFinishParameter('stripeWidth', Number(event.target.value))} />
-              <CreativeSlider label="Stripe strength" valueLabel={`${Math.round(heroDocument.nail.effect.parameters.stripeStrength * 100)}%`} aria-label="Stripe strength" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.stripeStrength} onChange={(event) => changeFinishParameter('stripeStrength', Number(event.target.value))} />
+            {surfaceEffectActive && <section className="nail-design-studio__effect-creative" aria-label={`${surfaceEffect} controls`}>
+              <h3>{surfaceEffect}</h3>
+              <SurfaceEffectFields key={surfaceEffect} effect={surfaceEffect} value={surfaceEffectSettings}
+                onChange={(key, value) => setSurfaceEffectSettings(settings => ({ ...settings, [key]: value }))} />
+              <CreativeAction onClick={applySurfaceEffect}>
+                {applicationTarget === FRENCH_TIP_TARGET ? 'Apply to Tip' : `Apply ${surfaceEffect}`}
+              </CreativeAction>
             </section>}
-            {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Marble' && <section className="nail-design-studio__marble-controls" aria-label="Marble controls">
+            {!surfaceEffectActive && !ombreActive && activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Marble' && <section className="nail-design-studio__marble-controls" aria-label="Marble controls">
               <header className="nail-design-studio__marble-title"><small>Geological composition</small><h3>Marble Atelier</h3><p>Sculpt color, mineral finish, and natural flow.</p></header>
               <CreativeModeSelector label="Marble workspace mode" value={marbleSetMode === 'independent' ? 'independent' : 'set'} onChange={changeMarbleWorkspaceMode} options={[{ value: 'independent', label: 'Independent' }, { value: 'set', label: 'Set' }]} />
               <p className="nail-design-studio__marble-direct-hint">Select a vein on the Nail Desk, then drag anywhere to sculpt it. Shift-drag moves the whole vein; handles stretch and taper.</p>
@@ -2104,13 +2131,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 </details>
                 <details className="nail-design-studio__marble-advanced"><summary>Vein options</summary><button type="button" onClick={resetSelectedVein}>Reset Selected Vein</button></details>
               </fieldset>}
-            </section>}
-            {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Aura' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--aura" aria-label="Aura controls">
-              <header><small>Atmospheric color</small><h3>Aura Glow</h3></header>
-              <div className="nail-design-studio__aura-preview" style={{ '--aura-base': activePolishColor, '--aura-center': heroDocument.nail.effect.parameters.centerColor, '--aura-color': heroDocument.nail.effect.parameters.auraColor, '--aura-softness': `${18 + heroDocument.nail.effect.parameters.softness * 34}%`, '--aura-intensity': heroDocument.nail.effect.parameters.intensity }} role="img" aria-label={`Aura preview using ${activePolishColor}, ${heroDocument.nail.effect.parameters.centerColor}, and ${heroDocument.nail.effect.parameters.auraColor}`}><i /></div>
-              <div className="nail-design-studio__effect-colors nail-design-studio__effect-colors--three"><CreativeColor label="Base" value={activePolishColor} hexValue={activePolishColor} colorAriaLabel="Base Color picker" hexAriaLabel="Base Color HEX" onChange={(event) => changeFinishParameter('baseColor', event.target.value.toUpperCase())} /><CreativeColor label="Center" value={heroDocument.nail.effect.parameters.centerColor} colorAriaLabel="Aura center color" onChange={(event) => changeFinishParameter('centerColor', event.target.value.toUpperCase())} /><CreativeColor label="Halo" value={heroDocument.nail.effect.parameters.auraColor} colorAriaLabel="Aura color" onChange={(event) => changeFinishParameter('auraColor', event.target.value.toUpperCase())} /></div>
-              <CreativeSlider label="Aura softness" valueLabel={`${Math.round(heroDocument.nail.effect.parameters.softness * 100)}%`} aria-label="Aura softness" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.softness} onChange={(event) => changeFinishParameter('softness', Number(event.target.value))} />
-              <CreativeSlider label="Aura intensity" valueLabel={`${Math.round(heroDocument.nail.effect.parameters.intensity * 100)}%`} aria-label="Aura intensity" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.intensity} onChange={(event) => changeFinishParameter('intensity', Number(event.target.value))} />
             </section>}
             {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'ColorBlock' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--color-block" aria-label="Color Block controls">
               <header><small>Editorial contrast</small><h3>Color Block</h3></header>
@@ -2162,7 +2182,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                   </optgroup>)}
                 </select>
               </label>}
-              {(ombreActive || aquariumActive || shellActive || molding || foilActive || placementTool || chainActive || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
+              {(surfaceEffectActive || ombreActive || aquariumActive || shellActive || molding || foilActive || placementTool || chainActive || embossActive || flockActive || marbleBrushActive || airbrushActive || bloomingGelActive) && <ArtworkTargetControl
                 target={applicationTarget} hasTip={hasActiveTip} onChange={target => {
                   setArtworkTargetNotice('');
                   if (molding) resetGelDraft();
@@ -2260,7 +2280,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                     <ShellViewAngle.Provider value={anglePreview && index === activeNailIndex ? previewAngle : 0}>
                     <DetailBrushLayer chainBending={chainActive && chainBending}
                       onBendChain={(id, points) => dispatchBrush({ type: 'edit-artwork', nailId: brushNailId(index), id, stroke: { points } })}
-                      rhinestoneSettings={rhinestoneBrush} chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
+                      rhinestoneSettings={rhinestoneBrush} chainStyle={chain.style} chainSnap={chainSnap} bloomingGelSpread={bloomingGel.spread} marbleBrushSettings={marbleBrush} flockSettings={flock} embossRelief={embossRelief} target={applicationTarget} tipClipId={tipClipId} tipBounds={tipRegion ? frenchTipArtworkBounds(frenchTips[index], renderedSurface.bounds) : undefined} chromeTint={chromeTints[brushNailId(index)]} secondColor={brushSecondColor} profile={paintingProfile} foilSelection={foilSelection} showFoilSheet={showFoilSheet && !managingLayers} coatFinish={coatFinish} spread={bristleSpread} opacity={polishBrushActive ? polishBrushOpacity : airbrushActive ? airbrushFlow : brushOpacity} enabled={paintingActive && activeNailIndex === index}
                       artworkStack={customStacks[brushNailId(index)]}
                       renderArtworkLayer={layer => isFrenchTipLayer(layer) ? tipArtwork : stickersByNail[brushNailId(index)]?.includes(layer) && <StickerLayer
                         key={layer.id} artworkId={layer.id} raised={stickerTool(layer) !== 'sticker-studio'}
