@@ -93,11 +93,21 @@ export const heroArtistFoilCollections = foundingArtists.flatMap(({ artistId, sh
   const collection = collections[artistId];
   if (!collection) return [];
   const { preview, palette, motifs } = collection;
+  const seasonal = heroShopNewFoils(artistId);
+  const print = (sheet, file) => ({
+    label: sheet.label, tags: sheet.tags, holiday: sheet.holiday, collection: sheet.collection,
+    src: `/assets/hero-shop-prints/${artistId}/${file}.webp`, realisticReplacement: true,
+  });
   const options = [
     ...preview.map((label, index) => ({ label, src: `/assets/hero-artist-foils/${artistId}-${index}.webp` })),
-    ...motifs.map(([label, path], index) => ({ label, path, palette, index })),
-    ...heroShopNewFoils(artistId).map((sheet, index) => ({ ...sheet, palette, index: index + motifs.length })),
-  ].map(sheet => ({ ...sheet, value: `artist-${artistId}-${sheet.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` }));
+    ...motifs.map(([label, path], index) => ({ label, path, palette, index, archived: label === 'Mix Tape' })),
+    ...seasonal.map((sheet, index) => ({ ...sheet, palette, index: index + motifs.length, archived: true })),
+    ...seasonal.map((sheet, index) => print(sheet, index)),
+    ...(artistId === 'ki-ki' ? [print({ label: 'Mix Tape', tags: 'cassette mixtape music' }, 'mix-tape')] : []),
+  ].map(sheet => ({
+    ...sheet,
+    value: `artist-${artistId}-${sheet.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${sheet.realisticReplacement ? '-realistic' : ''}`,
+  }));
   return [{ artistId, shopName, options }];
 });
 
@@ -108,7 +118,7 @@ const repeatPositions = [[25, 27], [87, 28], [142, 31], [52, 77], [113, 79],
   [24, 124], [86, 126], [141, 129], [54, 174], [115, 175]];
 
 export function HeroArtistFoilArtwork({ sheet, settings = {} }) {
-  if (sheet.src) return <image href={sheet.src} width="160" height="200" />;
+  if (sheet.src) return <image href={sheet.src} width="160" height="200" preserveAspectRatio="xMidYMid slice" />;
   const [paper, ...inks] = sheet.palette;
   return <>
     <rect width="160" height="200" fill={settings.ink0 ?? paper} />

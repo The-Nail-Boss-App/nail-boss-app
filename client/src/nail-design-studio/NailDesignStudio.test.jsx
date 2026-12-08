@@ -53,18 +53,22 @@ describe('DS-03 Polish Studio repair', () => {
       expect([...container.querySelectorAll('.studio-sticker-tray button span')].map(item => item.textContent).join(''))
         .toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
     }
+    await type(container.querySelector('[aria-label="Color for new stickers HEX"]'), '#3467AB');
     await click(container.querySelector('[aria-label="Add Luxury Serif 7"]'));
     await type(container.querySelector('[aria-label="Sticker horizontal position"]'), '72');
     await type(container.querySelector('[aria-label="Sticker size"]'), '39');
     await type(container.querySelector('[aria-label="Sticker rotation"]'), '35');
     await act(async () => { bundle.value = 'unifrakturmaguntia'; bundle.dispatchEvent(new Event('change', { bubbles: true })); });
     await click(container.querySelector('[aria-label="Add Old English A"]'));
+    await type(container.querySelector('[aria-label="Sticker color HEX"]'), '#B3285F');
     const artwork = () => [...container.querySelectorAll('[data-sticker-id]')].map(item =>
-      [item.dataset.stickerId, item.dataset.stickerTransform, item.querySelector('defs path')?.getAttribute('d')]);
+      [item.dataset.stickerId, item.dataset.stickerTransform, item.querySelector('defs path')?.getAttribute('d'),
+        item.querySelector('defs path')?.getAttribute('fill')]);
     const placed = artwork();
     expect(placed).toHaveLength(2);
     expect(placed[0][1]).toContain('rotate(35)');
     expect(placed.every(item => item[2]?.startsWith('M'))).toBe(true);
+    expect(placed.map(item => item[3])).toEqual(['#3467AB', '#B3285F']);
     await click(container.querySelector('[aria-label="Save Design"]'));
     await act(async () => root.unmount());
     root = createRoot(container);
@@ -532,17 +536,18 @@ describe('DS-03 Polish Studio repair', () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     expect(heroArtistFoilCollections).toHaveLength(5);
     for (const { options } of heroArtistFoilCollections) {
-      expect(options.filter(item => item.collection === 'Hero Shop Signature')).toHaveLength(5);
-      for (const [holiday] of foilHolidays) expect(options.filter(item => item.holiday === holiday)).toHaveLength(1);
+      expect(options.filter(item => item.realisticReplacement && item.collection === 'Hero Shop Signature')).toHaveLength(5);
+      for (const [holiday] of foilHolidays) expect(options.filter(item => item.realisticReplacement && item.holiday === holiday)).toHaveLength(1);
       expect(new Set(options.map(item => item.value)).size).toBe(options.length);
     }
     await click(container.querySelector('#nail-tool-technique'));
     await click(button('+ Add French Tip'));
     await click(container.querySelector('#nail-tool-transfer-foils'));
-    await click(button('Patterns'));
+    await click(button('Hero Shops'));
     await type(container.querySelector('[aria-label="Search foils"]'), 'velvet petal christmas');
     const cards = [...container.querySelectorAll('.studio-foil-card')];
     expect(cards.map(card => card.textContent)).toEqual(['Sugarplum RibbonsVelvet Petal Studio']);
+    expect(cards[0].querySelector('image').getAttribute('href')).toBe('/assets/hero-shop-prints/lani-petal/5.webp');
     await click(cards[0]);
     await click(button('Tile'));
     await click(button('Apply Foil to Nail'));
@@ -696,6 +701,39 @@ describe('DS-03 Polish Studio repair', () => {
       expect(presetMarks()[0].dataset.embossingColor).toBe('#193B59');
     } finally {
       window.DOMPoint = previousPoint;
+    }
+  });
+
+  it('animates and pauses every visible aquarium fill across nails', async () => {
+    const priorPath = window.Path2D;
+    const context = jest.spyOn(window.HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ isPointInPath: (_path, x, y) => x > 55 && x < 185 && y > 65 && y < 270 });
+    window.Path2D = class {};
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const frames = () => [...container.querySelectorAll('[data-aquarium-arrangement]')]
+      .map(node => node.dataset.aquariumArrangement);
+    try {
+      await click(container.querySelector('#nail-tool-effects'));
+      await chooseEffect('LiquidAquarium');
+      await click(button('Fill Aquarium'));
+      await click(button('Fill Aquarium'));
+      await click(container.querySelector('input[value="full"]'));
+      await click(container.querySelectorAll('[data-testid="nail-slot"]')[1]);
+      await click(button('Fill Aquarium'));
+      const initial = frames();
+      expect(initial).toHaveLength(3);
+      await click(button('Preview Motion'));
+      await type(container.querySelector('[aria-label="Aquarium Preview"] input'), '38');
+      for (let i = 0; i < 10 && frames().some((frame, index) => frame === initial[index]); i++) {
+        await act(async () => new Promise(resolve => setTimeout(resolve, 32)));
+      }
+      const settled = frames();
+      expect(settled.every((frame, index) => frame !== initial[index])).toBe(true);
+      await click(button('Pause'));
+      expect(frames()).toEqual(settled);
+    } finally {
+      window.Path2D = priorPath;
+      context.mockRestore();
     }
   });
 
@@ -1089,7 +1127,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(button('Apply Foil to Nail').closest('aside').id).toBe('design-properties-panel');
     expect(realistic.querySelectorAll('h4')).toHaveLength(0);
     expect(realistic.querySelectorAll('.studio-foil-collection')).toHaveLength(1);
-    expect(realistic.querySelectorAll('button')).toHaveLength(65);
+    expect(realistic.querySelectorAll('button')).toHaveLength(121);
     expect(realistic.textContent).toContain('Torn Headlines');
     const search = container.querySelector('[aria-label="Search foils"]');
     await type(search, 'OPAL smoke');
@@ -1097,7 +1135,7 @@ describe('DS-03 Polish Studio repair', () => {
     await type(search, 'no such print');
     expect(container.textContent).toContain('No foils match your search');
     await type(search, '');
-    expect(realistic.querySelectorAll('button')).toHaveLength(65);
+    expect(realistic.querySelectorAll('button')).toHaveLength(121);
     await click(button('Opal Smoke'));
     expect(container.querySelector('[data-foil-positioning-preview]')).toBeTruthy();
     await click(button('Apply Foil to Nail'));
@@ -1335,8 +1373,14 @@ describe('DS-03 Polish Studio repair', () => {
     await chooseEffect('Gradient');
     const preview = container.querySelector('.nail-design-studio__ombre-preview');
     expect(preview.dataset.tipOrientation).toBe('down');
-    expect(preview.getAttribute('aria-label')).toMatch(/Color A #[0-9A-F]{6} into Color B #[0-9A-F]{6} at \d+ degrees/i);
-    expect(preview.style.getPropertyValue('--ombre-direction')).toMatch(/deg$/);
+    expect(preview.getAttribute('aria-label')).toMatch(/selected nail, tip down/);
+    const path = () => container.querySelector('svg[data-testid="stage-nail"] clipPath path').getAttribute('d');
+    expect(preview.querySelector('path').getAttribute('d')).toBe(path());
+    await click([...container.querySelectorAll('button')].find(item => item.textContent === 'Nail Shape'));
+    const almond = path();
+    await click([...container.querySelectorAll('[role="option"]')].find(item => item.textContent === 'Stiletto'));
+    expect(path()).not.toBe(almond);
+    expect(preview.querySelector('path').getAttribute('d')).toBe(path());
   });
 
   it('applies separate whole-nail and tip Ombré layers, edits them and restores them on reopen', async () => {
@@ -1356,8 +1400,11 @@ describe('DS-03 Polish Studio repair', () => {
     expect(applied()).toHaveLength(1);
     const target = container.querySelector('[aria-label="Artwork application target"]');
     await act(async () => { target.value = 'french-tip'; target.dispatchEvent(new Event('change', { bubbles: true })); });
+    for (let i = 0; i < 3; i++) await click(button('Add color'));
+    expect(button('Add color').disabled).toBe(true);
     await click(button('Apply to Tip'));
     expect(applied()).toHaveLength(2);
+    expect(applied()[1].querySelectorAll('stop')).toHaveLength(5);
     expect(applied()[1].closest('[clip-path]').getAttribute('clip-path')).toContain('hero-artwork-tip');
     await type(container.querySelector('[aria-label="Layer first color HEX"]'), '#112233');
     expect(applied()[1].querySelector('stop').getAttribute('stop-color')).toBe('#112233');
@@ -1367,6 +1414,7 @@ describe('DS-03 Polish Studio repair', () => {
     await act(async () => root.render(<NailDesignStudio />));
     expect(applied()).toHaveLength(2);
     expect(applied()[1].querySelector('stop').getAttribute('stop-color')).toBe('#112233');
+    expect(applied()[1].querySelectorAll('stop')).toHaveLength(5);
   });
 
   it('keeps a non-source shared Flow drag exact through pointer-up, rerender, save, and remount', async () => {
@@ -2472,7 +2520,7 @@ describe('adaptive Nail Desk', () => {
 
   it('places Nail Shape immediately before the existing Nail Desk view controls', async () => {
     const controls = container.querySelector('[aria-label="Nail Desk view controls"]');
-    expect([...controls.querySelectorAll('button, output')].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Paste Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
+    expect([...controls.querySelectorAll('button, output')].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Paste Nail', 'Clear Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
     expect(container.querySelector('[data-testid="nail-design-studio-command-bar"] button[aria-haspopup="listbox"]')).toBeNull();
 
     await click(button('Nail Shape'));
@@ -2521,7 +2569,7 @@ describe('adaptive Nail Desk', () => {
 
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
-    expect([...effects.querySelectorAll('[aria-label="Effect"] button')].map(button => button.textContent)).toEqual(['Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Negative Space', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
+    expect([...effects.querySelectorAll('[aria-label="Effect"] button')].map(button => button.textContent)).toEqual(['Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Etching Tip', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
@@ -2574,33 +2622,82 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount + 1);
   });
 
-  it('reveals the Hero base surface through a clipped Negative Space mask without entering Polish history', async () => {
-    await click([...container.querySelectorAll('button')].find((item) => item.textContent === 'Apply Polish'));
-    const paletteCount = container.querySelectorAll('[data-testid="project-palette-swatch"]').length;
-    const recentCount = container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]').length;
-    await click(button('Effects'));
-    await chooseEffect('NegativeSpace');
-
-    const nail = container.querySelector('svg[data-testid="stage-nail"]');
-    expect(nail.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('NegativeSpace');
-    expect(nail.querySelector('[data-hero-base-surface="true"]')).toBeTruthy();
-    expect(nail.querySelector('[data-design-coverage="polish-and-effect"]').getAttribute('mask')).toMatch(/hero-negative-space/);
-    expect(nail.querySelector('mask path').getAttribute('fill')).toBe('white');
-    expect(nail.querySelector('[data-negative-space-region]').getAttribute('fill')).toBe('black');
-    expect(container.querySelector('input[aria-label="Base Color picker"]')).toBeNull();
-
-    const typeControl = container.querySelector('select[aria-label="Negative Space Type"]');
-    for (const [type, region] of [['vertical-band', 'vertical-band'], ['horizontal-band', 'horizontal-band'], ['diagonal-band', 'diagonal-band'], ['center-cutout', 'center-cutout']]) {
-      await act(async () => { typeControl.value = type; typeControl.dispatchEvent(new Event('change', { bubbles: true })); });
-      expect(container.querySelector(`[data-negative-space-region="${region}"]`)).toBeTruthy();
+  it('etches flock on one nail without creating an automatic stripe or cutting the polish beneath it', async () => {
+    const originalPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
+    };
+    const draw = async y => {
+      const hit = container.querySelector('.studio-detail-brush-hit');
+      hit.getScreenCTM = () => ({ inverse: () => ({}) });
+      hit.setPointerCapture = () => {};
+      hit.isPointInFill = () => true;
+      for (const [eventType, x] of [['pointerdown', 108], ['pointerup', 128]]) {
+        const event = new MouseEvent(eventType, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+        await act(async () => hit.dispatchEvent(event));
+      }
+    };
+    const nail = () => container.querySelector('svg[data-testid="stage-nail"]');
+    const cut = () => nail().querySelector('[data-flock-texture]').closest('[data-artwork-layer]').getAttribute('mask');
+    try {
+      await click(button('Apply Polish'));
+      await click(button('Brush'));
+      await click(button('Flock Brush'));
+      await draw(186);
+      await click(button('Effects'));
+      await chooseEffect('EtchingTip');
+      const tipWidth = container.querySelector('[aria-label="Etching Tip width"]');
+      expect(tipWidth.value).toBe('3');
+      await type(tipWidth, '6');
+      expect(tipWidth.value).toBe('6');
+      expect(nail().querySelector('[data-negative-space-region]')).toBeNull();
+      expect(cut()).toBeNull();
+      await draw(186);
+      expect(cut()).toMatch(/-erase-/);
+      expect(nail().querySelector('[data-design-layer="polish"]').closest('[data-design-coverage]')).toBeNull();
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(cut()).toBeNull();
+      await click(container.querySelector('[aria-label="Redo"]'));
+      expect(cut()).toMatch(/-erase-/);
+      await click(button('Full Nail Polish'));
+      await draw(170);
+      expect(nail().querySelector('[data-design-coverage]')).toBeTruthy();
+      await click(container.querySelector('[aria-label="Save Design"]'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      expect(cut()).toMatch(/-erase-/);
+      expect(nail().querySelector('[data-design-coverage]')).toBeTruthy();
+    } finally {
+      window.DOMPoint = originalPoint;
     }
-    await type(container.querySelector('input[aria-label="Negative Space Position"]'), '0.3');
-    await type(container.querySelector('input[aria-label="Negative Space Size"]'), '0.4');
-    expect(container.querySelector('[data-negative-space-region="center-cutout"]').getAttribute('cx')).not.toBeNull();
+  });
 
-    await click(button('Polish'));
-    expect(container.querySelectorAll('[data-testid="project-palette-swatch"]')).toHaveLength(paletteCount);
-    expect(container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]')).toHaveLength(recentCount);
+  it('clears only the active nail, restores its contents with Undo, and saves the bare default', async () => {
+    await click(button('Apply Polish'));
+    await click(button('Nail Shape'));
+    await click([...container.querySelectorAll('[role="option"]')].find(item => item.textContent === 'Stiletto'));
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(button('+ Add French Tip'));
+    const nail = () => container.querySelector('svg[data-testid="stage-nail"]');
+    expect(nail().dataset.nailShape).toBe('stiletto');
+    expect(nail().querySelector('[data-design-layer="polish"]')).toBeTruthy();
+    await click(button('Clear Nail'));
+    expect(nail().dataset.nailShape).toBe('almond');
+    expect(nail().querySelector('[data-design-layer="polish"]')).toBeNull();
+    expect(nail().querySelector('[data-french-tip]')).toBeNull();
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(nail().dataset.nailShape).toBe('stiletto');
+    expect(nail().querySelector('[data-design-layer="polish"]')).toBeTruthy();
+    await click(container.querySelector('[aria-label="Redo"]'));
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(nail().dataset.nailShape).toBe('almond');
+    expect(nail().querySelector('[data-design-layer="polish"]')).toBeNull();
   });
 
   it('mounts saved legacy Color Block designs and stages new artwork from their original colors', async () => {
