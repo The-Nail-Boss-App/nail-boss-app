@@ -2128,18 +2128,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 }} />}
             </div>
             <div className="nail-design-studio__view-controls nail-design-studio__desk-actions" aria-label="Nail Desk view controls">
-              <button type="button" data-desk-action="shape" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen(open => !open)}>Nail Shape</button>
-              <button type="button" data-desk-action="size" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen(open => !open)}>Nail Size</button>
-              <button type="button" data-desk-action="fit" onClick={fitToView}>Fit to View</button>
-              <CreativeAction data-desk-action="copy" onClick={copyNailDesign}>Copy Nail</CreativeAction>
-              <CreativeAction data-desk-action="paste" disabled={!copiedNail} onClick={pasteNailDesign}>Paste Nail</CreativeAction>
-              <CreativeAction data-desk-action="angle" aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}>Angle Preview</CreativeAction>
+              <button type="button" data-desk-action="shape" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen(open => !open)}><span>Nail</span>{' '}<span>Shape</span></button>
+              <button type="button" data-desk-action="size" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen(open => !open)}><span>Nail</span>{' '}<span>Size</span></button>
+              <button type="button" data-desk-action="fit" onClick={fitToView}><span>Fit to</span>{' '}<span>View</span></button>
+              <CreativeAction data-desk-action="copy" onClick={copyNailDesign}><span>Copy</span>{' '}<span>Nail</span></CreativeAction>
+              <CreativeAction data-desk-action="paste" disabled={!copiedNail} onClick={pasteNailDesign}><span>Paste</span>{' '}<span>Nail</span></CreativeAction>
+              <CreativeAction data-desk-action="angle" aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}><span>Angle</span>{' '}<span>Preview</span></CreativeAction>
               <div className="nail-design-studio__desk-zoom" role="group" aria-label="Zoom">
                 <button type="button" data-desk-action="zoom-out" onClick={() => changeZoom(-.25)} disabled={zoom === 1} aria-label="Zoom out">−</button>
                 <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
                 <button type="button" data-desk-action="zoom-in" onClick={() => changeZoom(.25)} disabled={zoom === 2.5} aria-label="Zoom in">+</button>
               </div>
-              <button type="button" data-desk-action="focus" aria-pressed={focusMode} onClick={() => setFocusMode(focused => !focused)}>Focus Mode</button>
+              <button type="button" data-desk-action="focus" aria-pressed={focusMode} onClick={() => setFocusMode(focused => !focused)}><span>Focus</span>{' '}<span>Mode</span></button>
             </div>
             {anglePreview && <label className="nail-design-studio__desk-slider">View angle
               <input type="range" min="-55" max="55" value={previewAngle} onChange={event => setPreviewAngle(event.target.valueAsNumber)} />

@@ -334,33 +334,32 @@
 }
 .nail-design-studio__view-controls button[aria-pressed="true"] { background: var(--studio-plum); color: #fff; }
 .nail-design-studio__desk-actions button[data-desk-action] {
+  --desk-button-outline: #ff2da0;
   flex: 0 0 auto;
   min-width: 30px;
-  min-height: 30px;
-  border: 1px solid transparent;
+  min-height: 34px;
+  border: 1px solid var(--desk-button-outline);
   border-radius: 8px;
-  padding: 5px 8px;
-  background: var(--desk-button-color);
-  color: #221325;
+  padding: 4px 8px;
+  background: #111013;
+  color: #fff;
   font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
   white-space: nowrap;
 }
-.nail-design-studio__desk-actions button[data-desk-action]:hover:not(:disabled) { filter: brightness(1.1); }
-.nail-design-studio__desk-actions button[data-desk-action]:disabled { opacity: .62; cursor: default; }
+.nail-design-studio__desk-actions button[data-desk-action] span { display: block; }
+.nail-design-studio__desk-actions button[data-desk-action]:hover:not(:disabled) { background: #301326; }
+.nail-design-studio__desk-actions button[data-desk-action]:disabled {
+  border-color: #77717d;
+  color: #afa7b1;
+  cursor: default;
+}
 .nail-design-studio__desk-actions button[data-desk-action]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .nail-design-studio__desk-actions button[data-desk-action]:is([aria-pressed="true"], [aria-expanded="true"]) {
-  box-shadow: inset 0 0 0 2px #221325;
+  box-shadow: inset 0 0 0 1px var(--desk-button-outline);
+  background: #301326;
 }
-.nail-design-studio__desk-actions [data-desk-action="shape"] { --desk-button-color: #ffaed8; }
-.nail-design-studio__desk-actions [data-desk-action="size"] { --desk-button-color: #ffc895; }
-.nail-design-studio__desk-actions [data-desk-action="fit"] { --desk-button-color: #ffe185; }
-.nail-design-studio__desk-actions [data-desk-action="copy"] { --desk-button-color: #a4ecc8; }
-.nail-design-studio__desk-actions [data-desk-action="paste"] { --desk-button-color: #94e4f1; }
-.nail-design-studio__desk-actions [data-desk-action="angle"] { --desk-button-color: #cdb8ff; }
-.nail-design-studio__desk-actions [data-desk-action="zoom-out"] { --desk-button-color: #a9b7df; }
-.nail-design-studio__desk-actions [data-desk-action="zoom-in"] { --desk-button-color: #9cc9ff; }
-.nail-design-studio__desk-actions [data-desk-action="focus"] { --desk-button-color: #ffaaa9; }
-.nail-design-studio__desk-actions [data-desk-action="aquarium"] { --desk-button-color: #d9eb98; }
 .nail-design-studio__view-controls output { min-width: 38px; font: 700 11px/1 'DM Sans', system-ui, sans-serif; text-align: center; }
 .nail-design-studio__shape-menu {
   position: absolute;
