@@ -2029,7 +2029,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 if (layer) { dispatchBrush({ type: 'upsert-artwork', layer }); setSelectedArtworkId(layer.id); setPlayingAquarium(false); }
               }}>Fill Aquarium</CreativeAction>
               <CreativeAction disabled={!aquariumChambers.length} onClick={() => startAquarium(shownTilt)}>Preview Motion</CreativeAction>
-              <p>Select Preview Motion to move the particles in every visible fill. Use Nail Tilt to change their direction.</p>
+              <p>Preview Motion moves the particles in every visible fill at its own pace. Use Nail Tilt to change their direction.</p>
             </fieldset>}
             {shellActive && <fieldset className="studio-encapsulation"><legend>Encapsulation</legend>
               {gelShellControls}

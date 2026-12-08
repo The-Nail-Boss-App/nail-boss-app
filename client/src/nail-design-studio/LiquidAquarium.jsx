@@ -65,6 +65,17 @@ export function settleTargets(points,tilt,aspect,contains){
   });
 }
 
+// A fill keeps its own flow rate across tilts and reopens. Copied fills have
+// different layer IDs, so identical glitter arrangements can still drift apart.
+function fillFlowRate(layerId, seed) {
+  let hash = 2166136261;
+  for (const character of `${seed}/${layerId}`) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  }
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  return .62 + ((hash ^ (hash >>> 16)) >>> 0) / 0xffffffff * .76;
+}
+
 export function AquariumArtwork({track,bounds,layerId}){
   const preview=useContext(AquariumPreview);
   const contains = preview?.chambers.get(layerId);
@@ -79,12 +90,15 @@ export function AquariumArtwork({track,bounds,layerId}){
     const moving=current.current || decodeArrangement(settings.arrangement);
     current.current=moving;
     const targets=settleTargets(moving,angle,bounds.height/bounds.width,contains);
+    const flowRate = fillFlowRate(layerId, settings.seed);
     let id,last=performance.now();
     const animate=now=>{
       const elapsed=Math.min(.06,(now-last)/1000);last=now;
       let settled=true;
       moving.forEach((p,i)=>{
-        const target=targets[i], rate=1-Math.exp(-elapsed*(i % 5 === 0 ? 2.05 + (i % 3) * .26 : .68 + (i % 6) * .13));
+        const target = targets[i];
+        const particleRate = i % 5 === 0 ? 2.05 + (i % 3) * .26 : .68 + (i % 6) * .13;
+        const rate = 1 - Math.exp(-elapsed * flowRate * particleRate);
         p.x+=(target.x-p.x)*rate;p.y+=(target.y-p.y)*rate;
         if(Math.hypot(target.x-p.x,target.y-p.y)>.001)settled=false;
       });
@@ -95,7 +109,7 @@ export function AquariumArtwork({track,bounds,layerId}){
     };
     id=requestAnimationFrame(animate);
     return ()=>cancelAnimationFrame(id);
-  },[active, angle, contains, bounds.height, bounds.width, settings.arrangement, snapshot, layerId]);
+  },[active, angle, contains, bounds.height, bounds.width, settings.arrangement, settings.seed, snapshot, layerId]);
   const positions=decodeArrangement(active?frame:settings.arrangement);
   const pieces=inclusions(settings.seed);
   return <GelChamber tint={settings.tint} bounds={bounds}>
