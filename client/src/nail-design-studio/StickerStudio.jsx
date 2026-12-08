@@ -9,13 +9,15 @@ import { STARTER_ASSETS } from '../design-studio/assets';
 import { loveNotes, DecalPreview } from './LoveNotes';
 import { artistFlorals } from './ArtistFlorals';
 import { artistHearts } from './ArtistHearts';
+import { letteringBundles } from './LetteringStickers';
 import { embellishments, EmbellishmentArtwork } from './Embellishments';
 import { charmCollections, charmMetals } from './CharmCatalog';
 import { CreativeAction, CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const allDecals = [...artistHearts, ...loveNotes, ...artistFlorals, ...stickers];
-const stickerCatalog = new Map([...allDecals, ...embellishments, gelAsset].map(asset => [asset.id, asset]));
+const letteringDecals = letteringBundles.flatMap(bundle => bundle.assets);
+const stickerCatalog = new Map([...allDecals, ...letteringDecals, ...embellishments, gelAsset].map(asset => [asset.id, asset]));
 export const stickerTool = layer => stickerCatalog.get(layer.payload.assetId)?.tool ?? 'sticker-studio';
 const kind = 'anitaset.sticker';
 const uploadedAssetId = 'uploaded-image';
@@ -136,12 +138,16 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const gem = stickerCatalog.get(selected?.payload.assetId);
   const [category, setCategory] = useState('hearts');
   const [search, setSearch] = useState('');
+  const [letteringBundle, setLetteringBundle] = useState(letteringBundles[0].id);
   const [charmCollection, setCharmCollection] = useState('');
   const [charmSearch, setCharmSearch] = useState('');
   const [gemCategory, setGemCategory] = useState('shapes');
   const terms = search.toLowerCase().replace(/['’]/g, '').trim().split(/\s+/).filter(Boolean);
   const categoryDecals = category === 'hearts' ? artistHearts : category === 'florals' ? artistFlorals : allDecals;
-  const decals = (terms.length ? allDecals : categoryDecals).filter(asset => {
+  const activeBundle = letteringBundles.find(bundle => bundle.id === letteringBundle);
+  const browsingLettering = category === 'lettering';
+  const catalog = browsingLettering ? activeBundle.assets : terms.length ? [...allDecals, ...letteringDecals] : categoryDecals;
+  const decals = catalog.filter(asset => {
     const searchable = [asset.name, asset.artist?.artistName, asset.artist?.shopName, asset.style?.tags,
       asset.id.startsWith('florals-') ? 'florals flower petals' : asset.id.startsWith('hearts-') ? 'hearts romance love' : undefined].filter(Boolean).join(' ').toLowerCase().replace(/['’]/g, '');
     return terms.every(term => searchable.includes(term));
@@ -237,8 +243,14 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
         <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
         <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
+        <button type="button" aria-pressed={browsingLettering} onClick={() => { setCategory('lettering'); setSearch(''); }}>Lettering</button>
         <button type="button" aria-pressed={category === 'all'} onClick={() => { setCategory('all'); setSearch(''); }}>All Decals</button>
       </div>
+      {browsingLettering && <label className="studio-sticker-selection">Lettering bundle
+        <select value={letteringBundle} onChange={event => { setLetteringBundle(event.target.value); setSearch(''); }}>
+          {letteringBundles.map(bundle => <option key={bundle.id} value={bundle.id}>{bundle.label}</option>)}
+        </select>
+      </label>}
       <input className="studio-library-search" type="search" aria-label="Search decals"
         value={search} onChange={event => setSearch(event.target.value)} placeholder="Search decals" />
       <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => fileInput.current.click()}>
@@ -330,7 +342,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
       {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
         {asset.tool ? <svg viewBox="-42 -42 84 84" aria-hidden="true"><CatalogArtwork asset={asset} /></svg> :
           <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview>}
-        <span>{asset.name}</span>
+        <span>{browsingLettering ? asset.character : asset.name}</span>
         {isCharm && <small className="studio-decal-credit">{asset.collection}</small>}
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
       </button>)}
@@ -381,6 +393,8 @@ function surfaceStrips(bounds, clipId) {
 }
 
 function CatalogArtwork({ asset, colors }) {
+  if (asset.lettering) return <path d={asset.lettering.path} fill={asset.lettering.fill}
+    stroke="#22192D" strokeWidth="1.5" strokeLinejoin="round" paintOrder="stroke" />;
   if (asset.tool) return <EmbellishmentArtwork asset={asset} colors={colors} />;
   return <image href={`/decals/${asset.id}.webp`} x="-42" y="-42" width="84" height="84" />;
 }
