@@ -38,6 +38,38 @@ describe('DS-03 Polish Studio repair', () => {
     await act(async () => root.render(<NailDesignStudio />));
   });
 
+  it('browses 36 items per lettering bundle and reopens independently transformed characters', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    await click(container.querySelector('#nail-tool-sticker-studio'));
+    await click(button('Lettering'));
+    const bundle = container.querySelector('[aria-label="Sticker Studio"] select');
+    expect([...bundle.options].map(option => option.textContent)).toEqual([
+      'Old English', 'Playful Fairytale Script', 'Varsity Block', 'Bold Rounded', 'Luxury Serif',
+    ]);
+    for (const option of bundle.options) {
+      await act(async () => { bundle.value = option.value; bundle.dispatchEvent(new Event('change', { bubbles: true })); });
+      expect([...container.querySelectorAll('.studio-sticker-tray button span')].map(item => item.textContent).join(''))
+        .toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+    }
+    await click(container.querySelector('[aria-label="Add Luxury Serif 7"]'));
+    await type(container.querySelector('[aria-label="Sticker horizontal position"]'), '72');
+    await type(container.querySelector('[aria-label="Sticker size"]'), '39');
+    await type(container.querySelector('[aria-label="Sticker rotation"]'), '35');
+    await act(async () => { bundle.value = 'unifrakturmaguntia'; bundle.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(container.querySelector('[aria-label="Add Old English A"]'));
+    const artwork = () => [...container.querySelectorAll('[data-sticker-id]')].map(item =>
+      [item.dataset.stickerId, item.dataset.stickerTransform, item.querySelector('defs path')?.getAttribute('d')]);
+    const placed = artwork();
+    expect(placed).toHaveLength(2);
+    expect(placed[0][1]).toContain('rotate(35)');
+    expect(placed.every(item => item[2]?.startsWith('M'))).toBe(true);
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(artwork()).toEqual(placed);
+  });
+
   it('edits a decal independently, duplicates it, and restores the flipped artwork and order after saving', async () => {
     const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
     const decals = () => [...container.querySelectorAll('[data-sticker-id]')];
