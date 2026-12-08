@@ -1275,6 +1275,36 @@ describe('DS-03 Polish Studio repair', () => {
     expect(preview.style.getPropertyValue('--ombre-direction')).toMatch(/deg$/);
   });
 
+  it('applies separate whole-nail and tip Ombré layers, edits them and restores them on reopen', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const applied = () => [...container.querySelectorAll('[data-effect-layer="ombre"]')];
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(button('+ Add French Tip'));
+    await click(container.querySelector('#nail-tool-effects'));
+    await chooseEffect('Gradient');
+    expect(applied()).toHaveLength(0);
+    await click(button('Apply Ombré'));
+    expect(applied()[0].querySelectorAll('stop')).toHaveLength(2);
+    expect(applied()[0].closest('[clip-path]').getAttribute('clip-path')).toContain('hero-effect-mask');
+    await click(button('Undo'));
+    expect(applied()).toHaveLength(0);
+    await click(button('Redo'));
+    expect(applied()).toHaveLength(1);
+    const target = container.querySelector('[aria-label="Artwork application target"]');
+    await act(async () => { target.value = 'french-tip'; target.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(button('Apply to Tip'));
+    expect(applied()).toHaveLength(2);
+    expect(applied()[1].closest('[clip-path]').getAttribute('clip-path')).toContain('hero-artwork-tip');
+    await type(container.querySelector('[aria-label="Layer first color HEX"]'), '#112233');
+    expect(applied()[1].querySelector('stop').getAttribute('stop-color')).toBe('#112233');
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(applied()).toHaveLength(2);
+    expect(applied()[1].querySelector('stop').getAttribute('stop-color')).toBe('#112233');
+  });
+
   it('keeps a non-source shared Flow drag exact through pointer-up, rerender, save, and remount', async () => {
     await click([...container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === 'Effects'));
     await chooseEffect('Marble');
@@ -1696,7 +1726,7 @@ describe('DS-03 Polish Studio repair', () => {
       .toEqual(Array(10).fill('#123456'));
   });
 
-  it('preserves Ombré across all painted nails when opening Polish', async () => {
+  it('applies Ombré to the current nail without replacing any base polish', async () => {
     const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
     await click(container.querySelector('input[name="composition"][value="full"]'));
     await click([...container.querySelectorAll('input[name="polish-scope"]')]
@@ -1704,8 +1734,10 @@ describe('DS-03 Polish Studio repair', () => {
     await click(button('Apply Polish'));
     await click(container.querySelector('#nail-tool-effects'));
     await chooseEffect('Gradient');
+    await click(button('Apply Ombré'));
     await click(container.querySelector('#nail-tool-polish'));
-    expect(container.querySelectorAll('[data-design-layer="polish"][data-hero-effect="Gradient"]')).toHaveLength(10);
+    expect(container.querySelectorAll('[data-design-layer="polish"][data-hero-effect="Solid"]')).toHaveLength(10);
+    expect(container.querySelectorAll('[data-effect-layer="ombre"]')).toHaveLength(1);
   });
 
   it('keeps the other thumb unchanged while previewing and applying scoped polish', async () => {
@@ -2414,7 +2446,7 @@ describe('adaptive Nail Desk', () => {
     expect(effects.dataset.heroDocumentId).toBe(documentId);
     expect(effectButton('Gradient').getAttribute('aria-pressed')).toBe('true');
     expect(effects.querySelector('input[aria-label="Direction"]')).toBeTruthy();
-    expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('Gradient');
+    expect(container.querySelector('[data-design-layer="polish"]')).toBeNull();
   });
 
   it('gives Effects exclusive ownership of existing treatments without changing polish history', async () => {
@@ -2432,7 +2464,7 @@ describe('adaptive Nail Desk', () => {
 
     for (const [index, [value, expectedControl]] of [['Gradient', 'Direction'], ['Marble', 'Selected Vein Opacity'], ['Chrome', 'Sponge Width'], ['Cat Eye', 'Stripe strength']].entries()) {
       await chooseEffect(value);
-      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value === 'Chrome' ? 'Marble' : value);
+      expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe(value === 'Chrome' ? 'Marble' : value === 'Gradient' ? 'Solid' : value);
       expect(effects.querySelector(`[aria-label="${expectedControl}"]`)).toBeTruthy();
       if (value === 'Marble') {
         const marble = container.querySelector('[data-effect-layer="marble"]');
@@ -2444,7 +2476,7 @@ describe('adaptive Nail Desk', () => {
         expect(marble.querySelector('[data-vein-component="mineral-fragments"]')).toBeTruthy();
       }
       const effectColor = effects.querySelector('input[aria-label="Base Color picker"]');
-      if (value === 'Marble' || value === 'Chrome') expect(effectColor).toBeNull();
+      if (['Gradient', 'Marble', 'Chrome'].includes(value)) expect(effectColor).toBeNull();
       else {
         const color = `#${String(index + 1).repeat(6)}`;
         await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(effectColor, color); effectColor.dispatchEvent(new Event('change', { bubbles: true })); });

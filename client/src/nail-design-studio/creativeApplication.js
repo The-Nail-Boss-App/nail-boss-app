@@ -48,8 +48,17 @@ export const polishBrushApplication = {
   tracks: stroke => [{ ...stroke, opacity: stroke.settings.opacity / 100 }],
 };
 
+export const ombreApplication = {
+  kind: 'anitaset.ombre',
+  version: 1,
+  name: 'Ombré',
+  validSettings: ({ colorB, direction, opacity }) =>
+    /^#[a-f0-9]{6}$/i.test(colorB) && direction >= 0 && direction <= 360 && opacity >= 0 && opacity <= 1,
+  tracks: stroke => [{ ...stroke, ombre: true }],
+};
+
 export const brushApplications = [detailApplication, fanApplication, angledApplication, airbrushApplication];
-export const artworkApplications = [...brushApplications, chainApplication, rhinestoneApplication, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, shellApplication, aquariumApplication, embossApplication, flockApplication, marbleBrushApplication, bloomingGelApplication];
+export const artworkApplications = [...brushApplications, ombreApplication, chainApplication, rhinestoneApplication, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, shellApplication, aquariumApplication, embossApplication, flockApplication, marbleBrushApplication, bloomingGelApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
