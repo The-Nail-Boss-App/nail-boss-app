@@ -1,4 +1,4 @@
-import { surfaceEffectDraft, surfaceEffects, SurfaceEffectFields } from './SurfaceEffects';
+import { ColorBlockRegions, surfaceEffectDraft, surfaceEffects, SurfaceEffectFields } from './SurfaceEffects';
 import { defaultRhinestoneBrush, rhinestoneApplication, RhinestoneControls } from './RhinestoneBrush';
 import { aquariumApplication, AquariumPreview, chamberContains, fillChamber } from './LiquidAquarium';
 import { defaultInclusions, decodeInserts, encodeInserts, encapsulationMaterials, featuredInserts, holidayInclusions, maxShellFills, readInclusions, shellApplication, ShellViewAngle } from './Encapsulation';
@@ -32,11 +32,13 @@ import { ArtworkTargetControl, createFrenchTipLayer, isFrenchTipLayer, FRENCH_TI
 import { uid } from '../design-studio/blueprint';
 import { brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase, artworkStacks } from './brushHistory';
 import { DetailBrushControls, DetailBrushLayer } from './DetailBrush';
-import { CreativeAction, CreativeColor, CreativeDirectionSelector, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
+import { CreativeAction, CreativeColor, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
 import { createSticker, duplicateSticker, stickerArtwork, stickerTool, StickerControls, StickerLayer } from './StickerStudio';
 import { waitForDeskPaint } from './deskPaint';
 import './NailDesignStudio.css';
+
+export { ColorBlockRegions } from './SurfaceEffects';
 
 export const canScrollInWheelDirection = (element, deltaY) => {
   if (!element || deltaY === 0) return false;
@@ -196,30 +198,6 @@ const interfaceFinish = (finish) => finish === 'Solid' ? 'Cream' : finish;
 export const surfaceMaterialFinish = (finish) => ['Solid', 'Marble'].includes(finish) ? 'Cream' : finish;
 const baseColorKey = (finish) => finish === 'Gradient' ? 'colorA' : finish === 'ColorBlock' ? 'primaryColor' : 'baseColor';
 const stageLightingColor = (finish, configuredColor) => surfaceMaterialFinish(finish) === 'Cream' ? '#FFFFFF' : configuredColor;
-
-export function ColorBlockRegions({ layer, bounds, clipId }) {
-  const { x, y, width, height } = bounds;
-  const position = Math.min(1, Math.max(0, Number(layer.position)));
-  let first; let second;
-  if (layer.direction === 'horizontal') {
-    const split = y + height * position;
-    first = `${x},${y} ${x + width},${y} ${x + width},${split} ${x},${split}`;
-    second = `${x},${split} ${x + width},${split} ${x + width},${y + height} ${x},${y + height}`;
-  } else if (layer.direction === 'diagonal') {
-    const top = x + width * Math.min(1, position * 2);
-    const bottom = x + width * Math.max(0, position * 2 - 1);
-    first = `${x},${y} ${top},${y} ${bottom},${y + height} ${x},${y + height}`;
-    second = `${top},${y} ${x + width},${y} ${x + width},${y + height} ${bottom},${y + height}`;
-  } else {
-    const split = x + width * position;
-    first = `${x},${y} ${split},${y} ${split},${y + height} ${x},${y + height}`;
-    second = `${split},${y} ${x + width},${y} ${x + width},${y + height} ${split},${y + height}`;
-  }
-  return <g data-effect-layer="color-block" data-block-direction={layer.direction} data-split-position={position} clipPath={`url(#${clipId})`} opacity={layer.opacity}>
-    <polygon data-color-block-region="a" points={first} fill={layer.colors[0]} />
-    <polygon data-color-block-region="b" points={second} fill={layer.colors[1]} />
-  </g>;
-}
 
 export function NegativeSpaceReveal({ layer, bounds }) {
   const { x, y, width, height } = bounds;
@@ -464,7 +442,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [artworkTargetNotice, setArtworkTargetNotice] = useState('');
   const [hexDraft, setHexDraft] = useState('#D94C70');
   const [hexInvalid, setHexInvalid] = useState(false);
-  const [colorBlockDrafts, setColorBlockDrafts] = useState({ primaryColor: '#D94C70', secondaryColor: '#F5E7EC' });
   const [savedDesignsOpen, setSavedDesignsOpen] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftDesignName, setDraftDesignName] = useState(designName);
@@ -1018,20 +995,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (activeTool.id === 'polish' && ['baseColor', 'colorA'].includes(key)) rememberPolish(next);
     const hero = heroEffectForPolish(next);
     changePaint((current) => updateHeroEffect(current, hero, heroEvents.current));
-  };
-  const changeColorBlockDraft = (key, rawValue) => {
-    const value = rawValue.toUpperCase();
-    if (!/^#?[0-9A-F]{0,6}$/.test(value)) return;
-    setColorBlockDrafts((drafts) => ({ ...drafts, [key]: value }));
-    if (/^#[0-9A-F]{6}$/.test(value)) changeFinishParameter(key, value);
-  };
-  const changeColorBlockPicker = (key, rawValue) => {
-    const value = rawValue.toUpperCase();
-    setColorBlockDrafts((drafts) => ({ ...drafts, [key]: value }));
-    changeFinishParameter(key, value);
-  };
-  const resetColorBlockDraft = (key) => {
-    if (!/^#[0-9A-F]{6}$/.test(colorBlockDrafts[key])) setColorBlockDrafts((drafts) => ({ ...drafts, [key]: heroDocument.nail.effect.parameters[key] }));
   };
   const changeMarbleTransform = (key, value) => changeFinishParameter('marbleTransform', { ...heroDocument.nail.effect.parameters.marbleTransform, [key]: value });
   const changeStreamOverride = (key, value) => {
@@ -2100,12 +2063,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <CreativeSlider label="Metallic Reflection" valueLabel={`${Math.round((activeFormulation.metallicReflection ?? .76) * 100)}%`} aria-label="Metallic Reflection" min="0" max="1" step=".01" value={activeFormulation.metallicReflection ?? .76} onChange={(event) => changeFinishParameter('metallicReflection', Number(event.target.value))} />
             </section>}
             {!aquariumActive && !shellActive && !chromeActive && !embossActive && !flockActive && !marbleBrushActive && !bloomingGelActive && <>
-            {surfaceEffectActive && <section className="nail-design-studio__effect-creative" aria-label={`${surfaceEffect} controls`}>
-              <h3>{surfaceEffect}</h3>
-              <SurfaceEffectFields key={surfaceEffect} effect={surfaceEffect} value={surfaceEffectSettings}
+            {surfaceEffectActive && <section className="nail-design-studio__effect-creative" aria-label={`${surfaceEffects[surfaceEffect].name} controls`}>
+              <h3>{surfaceEffects[surfaceEffect].name}</h3>
+              <SurfaceEffectFields key={surfaceEffect} effect={surfaceEffects[surfaceEffect].name} value={surfaceEffectSettings}
                 onChange={(key, value) => setSurfaceEffectSettings(settings => ({ ...settings, [key]: value }))} />
               <CreativeAction onClick={applySurfaceEffect}>
-                {applicationTarget === FRENCH_TIP_TARGET ? 'Apply to Tip' : `Apply ${surfaceEffect}`}
+                {applicationTarget === FRENCH_TIP_TARGET ? 'Apply to Tip' : `Apply ${surfaceEffects[surfaceEffect].name}`}
               </CreativeAction>
             </section>}
             {!surfaceEffectActive && !ombreActive && activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Marble' && <section className="nail-design-studio__marble-controls" aria-label="Marble controls">
@@ -2131,13 +2094,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 </details>
                 <details className="nail-design-studio__marble-advanced"><summary>Vein options</summary><button type="button" onClick={resetSelectedVein}>Reset Selected Vein</button></details>
               </fieldset>}
-            </section>}
-            {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'ColorBlock' && <section className="nail-design-studio__effect-creative nail-design-studio__effect-creative--color-block" aria-label="Color Block controls">
-              <header><small>Editorial contrast</small><h3>Color Block</h3></header>
-              <div className="nail-design-studio__color-block-preview" data-direction={heroDocument.nail.effect.parameters.direction} style={{ '--block-a': heroDocument.nail.effect.parameters.primaryColor, '--block-b': heroDocument.nail.effect.parameters.secondaryColor, '--block-split': `${heroDocument.nail.effect.parameters.splitPosition * 100}%` }} role="img" aria-label={`${heroDocument.nail.effect.parameters.direction} color block split at ${Math.round(heroDocument.nail.effect.parameters.splitPosition * 100)} percent`} />
-              <div className="nail-design-studio__effect-colors"><CreativeColor label="Region one" value={heroDocument.nail.effect.parameters.primaryColor} hexValue={colorBlockDrafts.primaryColor} colorAriaLabel="Color A" hexAriaLabel="Color A HEX" onChange={(event) => changeColorBlockPicker('primaryColor', event.target.value)} onHexChange={(event) => changeColorBlockDraft('primaryColor', event.target.value)} onHexBlur={() => resetColorBlockDraft('primaryColor')} /><CreativeColor label="Region two" value={heroDocument.nail.effect.parameters.secondaryColor} hexValue={colorBlockDrafts.secondaryColor} colorAriaLabel="Color B" hexAriaLabel="Color B HEX" onChange={(event) => changeColorBlockPicker('secondaryColor', event.target.value)} onHexChange={(event) => changeColorBlockDraft('secondaryColor', event.target.value)} onHexBlur={() => resetColorBlockDraft('secondaryColor')} /></div>
-              <div><h4>Block direction</h4><CreativeDirectionSelector label="Block Direction" value={heroDocument.nail.effect.parameters.direction} colors={[heroDocument.nail.effect.parameters.primaryColor, heroDocument.nail.effect.parameters.secondaryColor]} onChange={(value) => changeFinishParameter('direction', value)} options={[{ value: 'vertical', label: 'Vertical' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'diagonal', label: 'Diagonal' }]} /></div>
-              <CreativeSlider label="Split Position" valueLabel={`${Math.round(heroDocument.nail.effect.parameters.splitPosition * 100)}%`} aria-label="Split Position" aria-valuetext={`${Math.round(heroDocument.nail.effect.parameters.splitPosition * 100)}%`} min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.splitPosition} onChange={(event) => changeFinishParameter('splitPosition', Number(event.target.value))} />
             </section>}
             {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'NegativeSpace' && <><label>Negative Space Type<select aria-label="Negative Space Type" value={heroDocument.nail.effect.parameters.type} onChange={(event) => changeFinishParameter('type', event.target.value)}><option value="vertical-band">Vertical Band</option><option value="horizontal-band">Horizontal Band</option><option value="diagonal-band">Diagonal Band</option><option value="center-cutout">Center Cutout</option></select></label><label>Position <output>{Math.round(heroDocument.nail.effect.parameters.position * 100)}%</output><input aria-label="Negative Space Position" aria-valuetext={`${Math.round(heroDocument.nail.effect.parameters.position * 100)}%`} type="range" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.position} onChange={(event) => changeFinishParameter('position', Number(event.target.value))} /></label><label>Size <output>{Math.round(heroDocument.nail.effect.parameters.size * 100)}%</output><input aria-label="Negative Space Size" aria-valuetext={`${Math.round(heroDocument.nail.effect.parameters.size * 100)}%`} type="range" min=".08" max=".65" step=".01" value={heroDocument.nail.effect.parameters.size} onChange={(event) => changeFinishParameter('size', Number(event.target.value))} /></label>{heroDocument.nail.effect.parameters.type === 'diagonal-band' && <label>Rotation <output>{heroDocument.nail.effect.parameters.rotation}°</output><input aria-label="Negative Space Rotation" aria-valuetext={`${heroDocument.nail.effect.parameters.rotation} degrees`} type="range" min="0" max="180" step="5" value={heroDocument.nail.effect.parameters.rotation} onChange={(event) => changeFinishParameter('rotation', Number(event.target.value))} /></label>}</>}
             {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Jelly' && <label>Translucency <input aria-label="Translucency" type="range" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.translucency} onChange={(event) => changeFinishParameter('translucency', Number(event.target.value))} /></label>}

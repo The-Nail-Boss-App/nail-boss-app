@@ -2549,21 +2549,15 @@ describe('adaptive Nail Desk', () => {
     }
 
     await chooseEffect('ColorBlock');
-    expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('ColorBlock');
-    expect(effects.querySelector('input[aria-label="Color A"]')).toBeTruthy();
-    expect(effects.querySelector('input[aria-label="Color B"]')).toBeTruthy();
+    expect(container.querySelector('[data-design-layer="polish"]').dataset.heroEffect).toBe('Marble');
+    const block = effects.querySelector('[aria-label="Color Block controls"]');
+    expect(block.querySelector('input[aria-label="Color A"]')).toBeTruthy();
+    expect(block.querySelector('input[aria-label="Color B"]')).toBeTruthy();
     for (const direction of ['vertical', 'horizontal', 'diagonal']) {
-      await click([...effects.querySelectorAll('[role="group"][aria-label="Block Direction"] button')].find((button) => button.textContent.includes(direction.charAt(0).toUpperCase() + direction.slice(1))));
-      expect(container.querySelector('[data-effect-layer="color-block"]').dataset.blockDirection).toBe(direction);
+      await click([...block.querySelectorAll('[aria-label="Block Direction"] button')]
+        .find(control => control.textContent.startsWith(direction.charAt(0).toUpperCase() + direction.slice(1))));
+      expect(block.querySelector('[data-effect-layer="color-block"]').dataset.blockDirection).toBe(direction);
     }
-    await type(effects.querySelector('input[aria-label="Split Position"]'), '0.25');
-    expect(container.querySelector('[data-effect-layer="color-block"]').dataset.splitPosition).toBe('0.25');
-    expect(container.querySelector('[data-effect-layer="color-block"]').getAttribute('clip-path')).toMatch(/hero-effect-mask/);
-    await act(async () => { const color = effects.querySelector('input[aria-label="Color A"]'); Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(color, '#123456'); color.dispatchEvent(new Event('change', { bubbles: true })); });
-    await act(async () => { const color = effects.querySelector('input[aria-label="Color B"]'); Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(color, '#ABCDEF'); color.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container.querySelector('[data-color-block-region="a"]').getAttribute('fill')).toBe('#123456');
-    expect(container.querySelector('[data-color-block-region="b"]').getAttribute('fill')).toBe('#ABCDEF');
-    expect(container.querySelector('[data-effect-layer="color-block"] ~ path[style*="screen"]')).toBeTruthy();
 
     await click(button('Polish'));
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount);
@@ -2609,39 +2603,47 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('[data-testid="recently-used"] [role="listitem"]')).toHaveLength(recentCount);
   });
 
-  it('keeps incomplete Color Block HEX drafts out of effect state for both regions', async () => {
+  it('applies crisp Color Block regions to nail and tip with layer order, history and reopening', async () => {
+    const named = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    const painted = () => [...container.querySelectorAll('[data-brush-marks] [data-effect-layer="color-block"]')];
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(named('+ Add French Tip'));
     await click(button('Effects'));
     await chooseEffect('ColorBlock');
-    const primaryPicker = container.querySelector('input[aria-label="Color A"]');
-    const secondaryPicker = container.querySelector('input[aria-label="Color B"]');
-    const primaryHex = container.querySelector('input[aria-label="Color A HEX"]');
-    const secondaryHex = container.querySelector('input[aria-label="Color B HEX"]');
-    const initialPrimary = container.querySelector('[data-color-block-region="a"]').getAttribute('fill');
-    const initialSecondary = container.querySelector('[data-color-block-region="b"]').getAttribute('fill');
-
-    for (const draft of ['#', '#1', '#12', '#123', '#1234', '#12345']) {
-      await type(primaryHex, draft);
-      expect(primaryHex.value).toBe(draft);
-      expect(container.querySelector('[data-color-block-region="a"]').getAttribute('fill')).toBe(initialPrimary);
-    }
-    await type(secondaryHex, '#12345');
-    expect(secondaryHex.value).toBe('#12345');
-    expect(container.querySelector('[data-color-block-region="b"]').getAttribute('fill')).toBe(initialSecondary);
-
-    await type(primaryHex, '#123456');
-    await type(secondaryHex, '#ABCDEF');
-    expect(container.querySelector('[data-color-block-region="a"]').getAttribute('fill')).toBe('#123456');
-    expect(container.querySelector('[data-color-block-region="b"]').getAttribute('fill')).toBe('#ABCDEF');
-
-    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(primaryPicker, '#654321'); primaryPicker.dispatchEvent(new Event('change', { bubbles: true })); });
-    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(secondaryPicker, '#FEDCBA'); secondaryPicker.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container.querySelector('[data-color-block-region="a"]').getAttribute('fill')).toBe('#654321');
-    expect(container.querySelector('[data-color-block-region="b"]').getAttribute('fill')).toBe('#FEDCBA');
-
-    await click([...container.querySelectorAll('[aria-label="Block Direction"] button')].find((control) => control.textContent.includes('Diagonal')));
-    await type(container.querySelector('input[aria-label="Split Position"]'), '0.25');
-    expect(container.querySelector('[data-effect-layer="color-block"]').dataset.blockDirection).toBe('diagonal');
-    expect(container.querySelector('[data-effect-layer="color-block"]').dataset.splitPosition).toBe('0.25');
+    const block = container.querySelector('[aria-label="Color Block controls"]');
+    const hex = block.querySelector('[aria-label="Color A HEX"]');
+    const preview = block.querySelector('[data-effect-layer="color-block"]');
+    await type(hex, '#1234');
+    expect(preview.querySelector('[data-color-block-region="a"]').getAttribute('fill')).toBe('#D94C70');
+    await type(hex, '#123456');
+    await act(async () => hex.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    await type(block.querySelector('[aria-label="Color B"]'), '#abcdef');
+    await click([...block.querySelectorAll('[aria-label="Block Direction"] button')].find(control => control.textContent.startsWith('Diagonal')));
+    await type(block.querySelector('[aria-label="Split Position"]'), '0.25');
+    expect(painted()).toHaveLength(0);
+    await click(named('Apply Color Block'));
+    expect(painted()[0].dataset.blockDirection).toBe('diagonal');
+    expect(painted()[0].dataset.splitPosition).toBe('0.25');
+    expect(painted()[0].querySelector('[data-color-block-region="a"]').getAttribute('fill')).toBe('#123456');
+    expect(painted()[0].querySelector('[data-color-block-region="b"]').getAttribute('fill')).toBe('#ABCDEF');
+    const target = container.querySelector('[aria-label="Artwork application target"]');
+    await act(async () => { target.value = 'french-tip'; target.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(named('Apply to Tip'));
+    const tipClip = '[clip-path*="hero-artwork-tip"]';
+    const isTip = item => Boolean(item.closest(tipClip));
+    expect(painted().map(isTip)).toEqual([false, true]);
+    await click(named('Move Down'));
+    expect(painted().map(isTip)).toEqual([true, false]);
+    await click(named('Undo'));
+    expect(painted().map(isTip)).toEqual([false, true]);
+    await click(named('Redo'));
+    expect(painted().map(isTip)).toEqual([true, false]);
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(painted().map(isTip)).toEqual([true, false]);
+    expect(painted()[0].dataset.splitPosition).toBe('0.25');
   });
 
   it('places and reopens Aura and Cat Eye with independent controls and live angle response', async () => {

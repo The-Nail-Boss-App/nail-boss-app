@@ -1,8 +1,8 @@
 import { useContext, useId, useState } from 'react';
 import { isArtworkColor } from './artworkColor';
 import { ShellViewAngle } from './Encapsulation';
-import { CreativeColor, CreativeSlider } from './StudioPrimitives';
-import { FINISH_DEFAULTS } from './polishFinish';
+import { CreativeColor, CreativeDirectionSelector, CreativeSlider } from './StudioPrimitives';
+import { COLOR_BLOCK_DEFAULTS, FINISH_DEFAULTS } from './polishFinish';
 
 const between = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 
@@ -21,16 +21,32 @@ export const catEyeApplication = {
   tracks: stroke => [{ ...stroke, surfaceEffect: 'Cat Eye' }],
 };
 
-export const surfaceEffects = { Aura: auraApplication, 'Cat Eye': catEyeApplication };
+const blockDirections = [
+  { value: 'vertical', label: 'Vertical' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'diagonal', label: 'Diagonal' },
+];
+
+export const colorBlockApplication = {
+  kind: 'anitaset.color-block', version: 1, name: 'Color Block',
+  validSettings: ({ secondaryColor, direction, splitPosition, opacity }) =>
+    isArtworkColor(secondaryColor) && blockDirections.some(option => option.value === direction) &&
+    between(splitPosition, .05, .95) && between(opacity, 0, 1),
+  tracks: stroke => [{ ...stroke, surfaceEffect: 'Color Block' }],
+};
+
+export const surfaceEffects = { Aura: auraApplication, 'Cat Eye': catEyeApplication, ColorBlock: colorBlockApplication };
 
 export function surfaceEffectDraft(id, effect) {
+  if (id === 'ColorBlock') {
+    const settings = effect?.id === id ? { ...COLOR_BLOCK_DEFAULTS, ...effect.parameters } : COLOR_BLOCK_DEFAULTS;
+    return { ...settings, baseColor: settings.primaryColor, splitPosition: Math.min(.95, Math.max(.05, settings.splitPosition)) };
+  }
   const defaults = id === 'Aura' ? { centerX: .5, centerY: .46, size: .58 } : { stripePosition: .5 };
   return { ...defaults, ...FINISH_DEFAULTS[id], ...(effect?.id === id ? effect.parameters : {}) };
 }
 
-function EffectColor({ label, value, onChange, ariaLabel }) {
+function EffectColor({ label, value, onChange, ariaLabel, hexAriaLabel }) {
   const [draft, setDraft] = useState(null);
-  return <CreativeColor label={label} value={value} colorAriaLabel={ariaLabel} hexValue={draft ?? value}
+  return <CreativeColor label={label} value={value} colorAriaLabel={ariaLabel} hexAriaLabel={hexAriaLabel} hexValue={draft ?? value}
     onChange={event => { setDraft(null); onChange(event.target.value.toUpperCase()); }}
     onHexChange={event => { if (/^#?[0-9a-f]{0,6}$/i.test(event.target.value)) setDraft(event.target.value.toUpperCase()); }}
     onHexBlur={() => { if (isArtworkColor(draft)) onChange(draft); setDraft(null); }} />;
@@ -41,14 +57,22 @@ export function SurfaceEffectFields({ effect, value, onChange, editing = false }
     <CreativeSlider key={key} label={label} aria-label={label} min={min} max={max} step={step}
       value={value[key]} valueLabel={max === 360 ? `${value[key]}°` : `${Math.round(value[key] * 100)}%`}
       onChange={event => onChange(key, event.target.valueAsNumber)} />;
-  const color = (key, label, ariaLabel) =>
-    <EffectColor label={label} value={value[key]} ariaLabel={ariaLabel} onChange={color => onChange(key, color)} />;
+  const color = (key, label, ariaLabel, hexAriaLabel) =>
+    <EffectColor label={label} value={value[key]} ariaLabel={ariaLabel} hexAriaLabel={hexAriaLabel} onChange={color => onChange(key, color)} />;
   const isAura = effect === 'Aura';
+  const isBlock = effect === 'Color Block';
   return <>
     {!editing && <svg viewBox="0 0 60 100" width="60" height="100" role="img" aria-label={`${effect} preview`}>
       <SurfaceEffectMark effect={effect} color={value.baseColor} settings={value}
         bounds={{ x: 0, y: 0, width: 60, height: 100 }} rounded />
     </svg>}
+    {isBlock ? <>
+      {color('baseColor', 'Region one', 'Color A', 'Color A HEX')}
+      {color('secondaryColor', 'Region two', 'Color B', 'Color B HEX')}
+      <CreativeDirectionSelector label="Block Direction" options={blockDirections} value={value.direction}
+        colors={[value.baseColor, value.secondaryColor]} onChange={direction => onChange('direction', direction)} />
+      {control('splitPosition', 'Split Position', .05, .95)}
+    </> : <>
     {color('baseColor', isAura ? 'Aura base' : 'Magnetic color', 'Base Color picker')}
     {isAura ? <>
       {color('centerColor', 'Aura center', 'Aura center color')}
@@ -64,12 +88,18 @@ export function SurfaceEffectFields({ effect, value, onChange, editing = false }
       {control('stripeWidth', 'Stripe width')}
       {control('stripeStrength', 'Stripe strength')}
     </>}
+    </>}
   </>;
 }
 
 export function SurfaceEffectMark({ effect, color, settings, bounds, rounded = false }) {
   const id = useId();
   const angle = useContext(ShellViewAngle);
+  if (effect === 'Color Block') {
+    const layer = { direction: settings.direction, position: settings.splitPosition,
+      colors: [color, settings.secondaryColor], opacity: settings.opacity };
+    return <ColorBlockRegions layer={layer} bounds={bounds} />;
+  }
   const { x, y, width, height } = bounds;
   const isAura = effect === 'Aura';
   const { size, centerX, centerY, softness, intensity, centerColor, auraColor } = settings;
@@ -97,5 +127,26 @@ export function SurfaceEffectMark({ effect, color, settings, bounds, rounded = f
     </defs>
     <rect {...{ x, y, width, height, rx }} fill={color} />
     <rect {...{ x, y, width, height, rx }} fill={`url(#${id})`} />
+  </g>;
+}
+
+export function ColorBlockRegions({ layer, bounds, clipId }) {
+  const { x, y, width, height } = bounds;
+  const position = Math.min(1, Math.max(0, Number(layer.position)));
+  let first;
+  if (layer.direction === 'horizontal') {
+    const split = y + height * position;
+    first = `${x},${y} ${x + width},${y} ${x + width},${split} ${x},${split}`;
+  } else if (layer.direction === 'diagonal') {
+    const top = x + width * Math.min(1, position * 2);
+    const bottom = x + width * Math.max(0, position * 2 - 1);
+    first = `${x},${y} ${top},${y} ${bottom},${y + height} ${x},${y + height}`;
+  } else {
+    const split = x + width * position;
+    first = `${x},${y} ${split},${y} ${split},${y + height} ${x},${y + height}`;
+  }
+  return <g data-effect-layer="color-block" data-block-direction={layer.direction} data-split-position={position} clipPath={clipId ? `url(#${clipId})` : undefined} opacity={layer.opacity}>
+    <rect data-color-block-region="b" {...bounds} fill={layer.colors[1]} />
+    <polygon data-color-block-region="a" points={first} fill={layer.colors[0]} />
   </g>;
 }
