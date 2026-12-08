@@ -74,7 +74,7 @@ function boundedSettings(settings, profile) {
     const value = settings[key];
     return key.length > 0 && key.length <= 64 &&
       (typeof value === 'boolean' || Number.isFinite(value) ||
-        (typeof value === 'string' && value.length <= (key === 'image' ? profile.maxImageLength ?? 256 : 256)));
+        (typeof value === 'string' && value.length <= (profile.settingsStringLimits?.[key] ?? (key === 'image' ? profile.maxImageLength ?? 256 : 256))));
   });
 }
 

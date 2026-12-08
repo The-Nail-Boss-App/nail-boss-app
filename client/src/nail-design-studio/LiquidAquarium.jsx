@@ -1,13 +1,26 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { GelChamber, inclusions, validShellTint } from './Encapsulation';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { FeaturedInsertArtwork, featuredInserts, FeaturedPearlPaint, GelChamber, inclusionMaterials, InclusionPiece, inclusions, validShellTint } from './Encapsulation';
 
 export const AquariumPreview = createContext(null);
 const particleCount = 32;
+const aquariumStarGlitter = 'Star glitter';
+const insertNames = featuredInserts.map(insert => insert.name);
+export const extraAquariumMaterials = [aquariumStarGlitter, ...insertNames];
+const defaultAquariumMaterials = [aquariumStarGlitter, 'Gold foil'];
+const aquariumMaterials = new Set([...extraAquariumMaterials, ...inclusionMaterials]);
+export const readAquariumMaterials = value => value === undefined ? defaultAquariumMaterials : value ? value.split('|') : [];
+function validMaterials(value) {
+  if (value === undefined) return true;
+  if (typeof value !== 'string') return false;
+  const types = readAquariumMaterials(value);
+  return new Set(types).size === types.length && types.every(type => aquariumMaterials.has(type));
+}
 const validArrangement = value => typeof value === 'string' && /^[a-f0-9]{128}$/.test(value);
 export const aquariumApplication = {
   kind:'anitaset.liquid-aquarium', version:1, name:'Liquid Aquarium', maxWidth:100, maxTrackWidth:100,
+  settingsStringLimits: { materials: [...aquariumMaterials].join('|').length },
   validSettings:s=>Number.isInteger(s.seed) && s.seed>=0 && s.seed<=0xffffffff &&
-    validShellTint(s.tint) && Number.isFinite(s.tilt) && Math.abs(s.tilt)<=55 && validArrangement(s.arrangement),
+    validShellTint(s.tint) && Number.isFinite(s.tilt) && Math.abs(s.tilt)<=55 && validArrangement(s.arrangement) && validMaterials(s.materials),
   tracks:stroke=>[{...stroke,aquarium:true}],
 };
 
@@ -76,8 +89,14 @@ function fillFlowRate(layerId, seed) {
   return .62 + ((hash ^ (hash >>> 16)) >>> 0) / 0xffffffff * .76;
 }
 
+function StarGlitter({ index }) {
+  return <path d="M0-1 .25-.32 .95-.3 .4.14 .6.86 0 .45 -.6.86 -.4.14 -.95-.3 -.25-.32Z"
+    fill={index % 2 ? '#b8fbef' : '#eed1ff'} stroke="#fff6cd" strokeWidth=".12" />;
+}
+
 export function AquariumArtwork({track,bounds,layerId}){
   const preview=useContext(AquariumPreview);
+  const pearlPaint = useId();
   const contains = preview?.chambers.get(layerId);
   const active = Boolean(contains && preview.playing);
   const angle=active?preview.angle:0;
@@ -110,14 +129,34 @@ export function AquariumArtwork({track,bounds,layerId}){
     id=requestAnimationFrame(animate);
     return ()=>cancelAnimationFrame(id);
   },[active, angle, contains, bounds.height, bounds.width, settings.arrangement, settings.seed, snapshot, layerId]);
-  const positions=decodeArrangement(active?frame:settings.arrangement);
-  const pieces=inclusions(settings.seed);
+  const arrangement = active ? frame : settings.arrangement;
+  const positions = decodeArrangement(arrangement);
+  const pieces = inclusions(settings.seed);
+  const materials = readAquariumMaterials(settings.materials);
+  // Always keep the original star and foil mix when reopening earlier designs.
+  const originalMix = settings.materials === undefined;
+  const count = materials.length ? Math.max(positions.length, materials.length) : 0;
   return <GelChamber tint={settings.tint} bounds={bounds}>
-    <g data-aquarium-arrangement={active?frame:settings.arrangement}>
-      {positions.map((p,i)=><g key={i} transform={`translate(${p.x*bounds.width} ${p.y*bounds.height}) rotate(${pieces[i].turn + (p.x - .5) * (i % 5 === 0 ? 245 : 105)}) scale(${bounds.width*(i%5===0?.048:.018)})`}>
-        {i%5===0?<path d="M0-1 .25-.32 .95-.3 .4.14 .6.86 0 .45 -.6.86 -.4.14 -.95-.3 -.25-.32Z" fill={i%2?'#b8fbef':'#eed1ff'} stroke="#fff6cd" strokeWidth=".12"/>:
-          <path d="M-.8-.5 .3-.75 .95.05 .2.76 -.78.4Z" fill={i%2?'#ffe398':'#ce9b45'}/>}
-      </g>)}
+    {materials.includes('Pearl bead') && <FeaturedPearlPaint id={pearlPaint} />}
+    <g data-aquarium-arrangement={arrangement}>
+      {Array.from({ length: count }, (_, index) => {
+        // A crowded fill can share a particle trail so every selected piece is visible.
+        const particleIndex = index % positions.length;
+        const position = positions[particleIndex];
+        const offset = index >= positions.length ? bounds.width * .025 : 0;
+        const type = originalMix ? (index % 5 === 0 ? aquariumStarGlitter : 'Gold foil') : materials[index % materials.length];
+        const isStar = type === aquariumStarGlitter;
+        const size = originalMix ? (isStar ? .048 : .018) : isStar ? .039 : .021 + pieces[index].hue * .014;
+        const rotation = pieces[index].turn + (position.x - .5) * (isStar ? 245 : 105);
+        return <g key={index} data-aquarium-inclusion={type}
+          transform={`translate(${position.x * bounds.width + offset} ${position.y * bounds.height - offset}) rotate(${rotation}) scale(${bounds.width * size})`}>
+          {isStar ? <StarGlitter index={index} /> : originalMix ?
+            <path d="M-.8-.5 .3-.75 .95.05 .2.76 -.78.4Z" fill={index % 2 ? '#ffe398' : '#ce9b45'} /> :
+            insertNames.includes(type) ? <g transform="scale(20)">
+              <FeaturedInsertArtwork name={type} pearlPaint={pearlPaint} />
+            </g> : <InclusionPiece type={type} hue={pieces[index].hue} />}
+        </g>;
+      })}
     </g>
   </GelChamber>;
 }
