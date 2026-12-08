@@ -77,6 +77,7 @@ const drawerOptions = [
 
 const patternPalette = foil => basicsFoilPalettes[foil] ?? heroArtistFoils.get(foil)?.palette;
 const hasImage = settings => !!(settings.image || imageFoils.has(settings.foil) || heroArtistFoils.get(settings.foil)?.src);
+const supportsCoverage = settings => hasImage(settings) || Boolean(heroArtistFoils.get(settings.foil)?.tags);
 const minPrintScale = 10;
 const maxPrintScale = 250;
 const inkKeys = Array.from({ length: 7 }, (_, index) => `ink${index}`);
@@ -109,7 +110,7 @@ export function foilSettings(id, sheets, position) {
   const custom = sheets.find(sheet => sheet.id === id);
   return custom ? { ...position, foil: custom.src ? customFoilKind : floralFoilId,
     ...(custom.src ? { image: custom.src, vivid: true, continuous: true, framing: 'fit' } : {}) } :
-    builtInPrints.has(id) ? { foil: id, ...(hasImage({ foil: id }) ? { coverage: accentPrints.has(id) ? 'single' : 'fit-nail', vivid: true, continuous: true, framing: 'fit' } : {}), ...position } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
+    builtInPrints.has(id) ? { foil: id, ...(supportsCoverage({ foil: id }) ? { coverage: accentPrints.has(id) ? 'single' : 'fit-nail', vivid: true, continuous: true, framing: 'fit' } : {}), ...position } : { foil: id, opacity: position.opacity, ...(position.tint ? { tint: position.tint } : {}) };
 }
 
 export function loadFoilSheets() {
@@ -175,7 +176,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   const results = groups.map(group => ({
     ...group,
     cards: group.cards.filter(sheet => {
-      const searchable = [sheet.label, sheet.shopName, sheet.collection, group.name, sheet.value].join(' ').toLowerCase();
+      const searchable = [sheet.label, sheet.shopName, sheet.collection, sheet.tags, group.name, sheet.value].join(' ').toLowerCase();
       return terms.every(term => searchable.includes(term));
     }),
   })).filter(group => group.cards.length);
@@ -285,7 +286,7 @@ export function TransferFoilControls({ settings, onPosition, showingSheet, onSho
   return <section className="nail-design-studio__effect-creative studio-foil-settings" aria-label="Transfer Foils controls">
     {printedFoil(settings) && <>
       <label><input type="checkbox" checked={showingSheet} onChange={event => onShowSheet(event.target.checked)} /> Positioning Preview</label>
-      {hasImage(settings) && <CreativeModeSelector label="Coverage" options={[
+      {supportsCoverage(settings) && <CreativeModeSelector label="Coverage" options={[
         { value: 'fit-nail', label: 'Full Nail' }, { value: 'single', label: 'Single Print' }, { value: 'full-length', label: 'Tile' },
       ]} value={settings.coverage === 'repeat' ? 'full-length' : settings.coverage ?? 'single'} onChange={value => onPosition('coverage', value)} />}
       {[
@@ -310,11 +311,11 @@ export function TransferFoilControls({ settings, onPosition, showingSheet, onSho
 }
 
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
-  const repeat = ['repeat', 'full-length'].includes(settings.coverage) && hasImage(settings);
+  const repeat = ['repeat', 'full-length'].includes(settings.coverage) && supportsCoverage(settings);
   const mirrored = settings.coverage === 'full-length' && extendedTextures.has(settings.foil);
-  const fitNail = settings.coverage === 'fit-nail' && hasImage(settings);
+  const fitNail = settings.coverage === 'fit-nail' && supportsCoverage(settings);
   const showGaps = !guide && settings.coverage !== 'full-length' && !fitNail;
-  const continuous = !repeat && settings.continuous === true && hasImage(settings);
+  const continuous = !repeat && settings.continuous === true && supportsCoverage(settings);
   const width = continuous ? bounds.width : bounds.width * settings.scale / 100 * (repeat ? .9 : 1);
   const height = continuous ? bounds.height : width * 1.25;
   const fitted = continuous && settings.framing === 'fit';
@@ -326,7 +327,7 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
     (height - 200 * scale) * (1 - settings.y / 100) / 2;
   const tintId = `${id}-tint`;
   return <defs>
-    <pattern id={id} patternUnits="userSpaceOnUse" width={mirrored ? width * 2 : width} height={mirrored ? height * 2 : height}
+    <pattern id={id} data-foil-coverage={settings.coverage ?? 'single'} patternUnits="userSpaceOnUse" width={mirrored ? width * 2 : width} height={mirrored ? height * 2 : height}
       viewBox={continuous ? `0 0 ${width} ${height}` : mirrored ? '0 0 320 400' : '0 0 160 200'}
       x={continuous ? bounds.x : bounds.x + bounds.width * settings.x / 100}
       y={continuous ? bounds.y : bounds.y + bounds.height * settings.y / 100}>
@@ -335,8 +336,8 @@ export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
           d="M0 0H160V200H0Z M29 31l7-2 3 5-6 4Z M72 59l8-4 4 6-4 4Z M106 97l7 2-3 7-6-3Z M45 131l8-3 2 7-7 2Z M130 147l8-3 1 6-5 4Z M24 183l10-4 2 5-7 4Z" />
       </clipPath>}
       <g id={mirrored ? `${id}-tile` : undefined} clipPath={showGaps ? `url(#${id}-gaps)` : undefined}>
-        <g transform={continuous ? `translate(${left} ${top}) scale(${scale})` : undefined}>
-          <PrintArtwork id={tintId} settings={settings} imageSize={fitNail ? bounds : undefined} />
+        <g transform={continuous ? `translate(${left} ${top}) scale(${fitNail && !hasImage(settings) ? `${scale * width / 160} ${scale * height / 200}` : scale})` : undefined}>
+          <PrintArtwork id={tintId} settings={settings} imageSize={fitNail && hasImage(settings) ? bounds : undefined} />
         </g>
       </g>
       {mirrored && <>

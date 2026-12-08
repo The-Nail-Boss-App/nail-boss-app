@@ -1,3 +1,5 @@
+import { heroArtistFoilCollections } from './HeroArtistFoils';
+import { foilHolidays } from './HeroShopSeasonalFoils';
 import { bloomingGelApplication } from './BloomingGel';
 import { createStroke } from './brushHistory';
 import { airbrushTravelDabs } from './Airbrush';
@@ -524,6 +526,36 @@ describe('DS-03 Polish Studio repair', () => {
       window.DOMPoint = previousPoint;
       localStorage.removeItem('anitaset.custom-foils.v1');
     }
+  });
+
+  it('finds seasonal Hero Shop foils and applies distinct tiled and untiled layers to nail and tip', async () => {
+    const button = name => [...container.querySelectorAll('button')].find(item => item.textContent === name);
+    expect(heroArtistFoilCollections).toHaveLength(5);
+    for (const { options } of heroArtistFoilCollections) {
+      expect(options.filter(item => item.collection === 'Hero Shop Signature')).toHaveLength(5);
+      for (const [holiday] of foilHolidays) expect(options.filter(item => item.holiday === holiday)).toHaveLength(1);
+      expect(new Set(options.map(item => item.value)).size).toBe(options.length);
+    }
+    await click(container.querySelector('#nail-tool-technique'));
+    await click(button('+ Add French Tip'));
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    await click(button('Patterns'));
+    await type(container.querySelector('[aria-label="Search foils"]'), 'velvet petal christmas');
+    const cards = [...container.querySelectorAll('.studio-foil-card')];
+    expect(cards.map(card => card.textContent)).toEqual(['Sugarplum RibbonsVelvet Petal Studio']);
+    await click(cards[0]);
+    await click(button('Tile'));
+    await click(button('Apply Foil to Nail'));
+    const applied = () => [...container.querySelectorAll('[data-brush-marks] [data-printed-transfer]')];
+    expect(applied()).toHaveLength(1);
+    expect(applied()[0].querySelector('pattern').dataset.foilCoverage).toBe('full-length');
+    await click(button('Single Print'));
+    const target = container.querySelector('[aria-label="Artwork application target"]');
+    await act(async () => { target.value = 'french-tip'; target.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(button('Apply Foil to Tip'));
+    expect(applied()).toHaveLength(2);
+    expect(applied()[1].querySelector('pattern').dataset.foilCoverage).toBe('single');
+    expect(applied()[1].closest('[clip-path]').getAttribute('clip-path')).toContain('hero-artwork-tip');
   });
 
   it('moves foil over a gem and preserves visual order through undo, redo and reopening', async () => {

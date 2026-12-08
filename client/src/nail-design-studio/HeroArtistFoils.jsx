@@ -1,3 +1,4 @@
+import { heroShopNewFoils } from './HeroShopSeasonalFoils';
 import { foundingArtists } from '../artist-district/artistDistrictData';
 
 const collections = {
@@ -95,6 +96,7 @@ export const heroArtistFoilCollections = foundingArtists.flatMap(({ artistId, sh
   const options = [
     ...preview.map((label, index) => ({ label, src: `/assets/hero-artist-foils/${artistId}-${index}.webp` })),
     ...motifs.map(([label, path], index) => ({ label, path, palette, index })),
+    ...heroShopNewFoils(artistId).map((sheet, index) => ({ ...sheet, palette, index: index + motifs.length })),
   ].map(sheet => ({ ...sheet, value: `artist-${artistId}-${sheet.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` }));
   return [{ artistId, shopName, options }];
 });
