@@ -282,9 +282,46 @@
   overflow: hidden;
 }
 
-.nail-design-studio__desk-toolbar,
-.nail-design-studio__view-controls { display: flex; align-items: center; gap: 8px; }
-.nail-design-studio__desk-toolbar { position: relative; justify-content: space-between; min-width: 0; }
+.nail-design-studio__desk-toolbar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.nail-design-studio__desk-heading,
+.nail-design-studio__view-controls,
+.nail-design-studio__desk-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nail-design-studio__desk-heading,
+.nail-design-studio__desk-actions { flex-wrap: wrap; }
+.nail-design-studio__desk-heading h2 { flex: 1 0 auto; white-space: nowrap; }
+.nail-design-studio__desk-heading select { max-width: 100%; }
+.nail-design-studio__desk-zoom { flex: 0 0 auto; gap: 3px; }
+.nail-design-studio__desk-slider {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+.nail-design-studio__desk-slider input { max-width: 100%; accent-color: #cdb8ff; }
+.nail-design-studio__desk-notices {
+  color: #ead6e7;
+  font: 600 11px/1.4 'DM Sans', system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.nail-design-studio__desk-notices span { display: block; }
+.nail-design-studio__desk-notices:not(:has(span:not(:empty))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .nail-design-studio__view-controls button,
 .nail-design-studio__properties select {
   border: 1px solid rgba(74,32,59,.22);
@@ -296,12 +333,39 @@
   cursor: pointer;
 }
 .nail-design-studio__view-controls button[aria-pressed="true"] { background: var(--studio-plum); color: #fff; }
+.nail-design-studio__desk-actions button[data-desk-action] {
+  --desk-button-outline: #ff2da0;
+  flex: 0 0 auto;
+  min-width: 30px;
+  min-height: 34px;
+  border: 1px solid var(--desk-button-outline);
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: #111013;
+  color: #fff;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+  white-space: nowrap;
+}
+.nail-design-studio__desk-actions button[data-desk-action] span { display: block; }
+.nail-design-studio__desk-actions button[data-desk-action]:hover:not(:disabled) { background: #301326; }
+.nail-design-studio__desk-actions button[data-desk-action]:disabled {
+  border-color: #77717d;
+  color: #afa7b1;
+  cursor: default;
+}
+.nail-design-studio__desk-actions button[data-desk-action]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.nail-design-studio__desk-actions button[data-desk-action]:is([aria-pressed="true"], [aria-expanded="true"]) {
+  box-shadow: inset 0 0 0 1px var(--desk-button-outline);
+  background: #301326;
+}
 .nail-design-studio__view-controls output { min-width: 38px; font: 700 11px/1 'DM Sans', system-ui, sans-serif; text-align: center; }
 .nail-design-studio__shape-menu {
   position: absolute;
   z-index: 4;
   top: calc(100% + 6px);
-  right: 270px;
+  left: 0;
   display: grid;
   min-width: 112px;
   padding: 6px;
@@ -339,7 +403,9 @@
 .nail-design-studio__color-row { display: grid; grid-template-columns: 38px 1fr; gap: 7px; }
 .nail-design-studio__color-row input[type="color"] { width: 38px; height: 32px; padding: 2px; border: 1px solid rgba(92,35,72,.24); border-radius: 7px; background: #fff; }
 .nail-design-studio__size-panel {
-  right: 180px;
+  right: auto;
+  left: 0;
+  max-width: 100%;
   color-scheme: dark;
   color: #fff4fb;
   background: linear-gradient(145deg, #241726, #151018);
@@ -514,7 +580,6 @@
   .nail-design-studio__workspace--right-closed { grid-template-columns: minmax(170px, 210px) minmax(0, 1fr); }
   .nail-design-studio__workspace--left-closed.nail-design-studio__workspace--right-closed { grid-template-columns: minmax(0, 1fr); }
   .nail-design-studio__desk { padding: 10px; }
-  .nail-design-studio__desk-toolbar { align-items: flex-start; flex-direction: column; }
   .nail-design-studio__view-controls { flex-wrap: wrap; }
 }
 
@@ -1311,9 +1376,6 @@
   font: inherit;
 }
 
-.nail-design-studio__desk-toolbar:has(.studio-artwork-target) {
-  flex-wrap: wrap;
-}
 
 .studio-artwork-target select {
   width: auto;
