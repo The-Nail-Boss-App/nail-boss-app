@@ -112,6 +112,23 @@ function EmbossHitArea({ tracks, bounds, preset }) {
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, layerId, chromePaint, clipId, markId }) {
   return tracks.map((track, index) => {
+    if (track.ombre) {
+      const id = `${clipId}-ombre-${markId}-${index}`;
+      const { direction, colorB, opacity } = track.settings;
+      const angle = direction * Math.PI / 180;
+      const horizontal = Math.sin(angle);
+      const vertical = -Math.cos(angle);
+      const span = Math.abs(horizontal) + Math.abs(vertical);
+      return <g key={index} data-effect-layer="ombre">
+        <defs><linearGradient id={id}
+          x1={.5 - horizontal * span / 2} y1={.5 - vertical * span / 2}
+          x2={.5 + horizontal * span / 2} y2={.5 + vertical * span / 2}>
+          <stop offset="0" stopColor={track.color} />
+          <stop offset="1" stopColor={colorB} />
+        </linearGradient></defs>
+        <rect {...bounds} fill={`url(#${id})`} opacity={opacity} />
+      </g>;
+    }
     if (track.airbrush) return <AirbrushMist key={index} track={track} bounds={bounds}
       id={`${clipId}-airbrush-${markId}-${index}`} />;
     if (track.marble) return <MarbleBrushMark key={index} track={track} bounds={bounds}
