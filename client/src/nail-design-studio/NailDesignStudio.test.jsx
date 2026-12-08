@@ -237,7 +237,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(piece().getAttribute('pointer-events')).toBe('visiblePainted');
   });
 
-  it('browses 71 charms and restores a zodiac finish and sculpted charm after saving', async () => {
+  it('browses charms and restores a zodiac finish and sculpted charm after saving', async () => {
     await click(container.querySelector('#nail-tool-charm-studio'));
     const panel = container.querySelector('[aria-label="Charm Studio"]');
     const tiles = () => panel.querySelectorAll('.studio-sticker-tray button');
@@ -246,10 +246,10 @@ describe('DS-03 Polish Studio repair', () => {
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(tiles()).toHaveLength(71);
+    expect(tiles()).toHaveLength(246);
     await click([...panel.querySelectorAll('button')].find(b => b.textContent === 'Studs, Rivets & Hoops'));
     expect(tiles()).toHaveLength(7);
-    const collection = panel.querySelector('select');
+    const collection = panel.querySelector('select[aria-label="Charm collection"]');
     await change(collection, 'Antique Gothic');
     expect(tiles()).toHaveLength(15);
     await change(collection, 'Soft Sculpture');
@@ -276,6 +276,44 @@ describe('DS-03 Polish Studio repair', () => {
     expect(placed()).toHaveLength(2);
     expect(placed()[0].querySelector('image').getAttribute('href')).toBe('/charms/axolotl.webp');
     expect(placed()[1].querySelector('stop[offset=".47"]').getAttribute('stop-color')).toBe('#bbc5d2');
+  });
+
+  it('filters Hero Shop charms and foils and reopens both artworks', async () => {
+    const change = (label, value) => act(async () => {
+      const field = container.querySelector(`select[aria-label="${label}"]`);
+      field.value = value;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const button = label => [...container.querySelectorAll('button')].find(item => item.textContent === label);
+    await click(container.querySelector('#nail-tool-charm-studio'));
+    await change('Charm shop', 'nails-by-meka');
+    await change('Charm collection', 'Animal Print');
+    expect(container.querySelectorAll('.studio-sticker-tray button')).toHaveLength(5);
+    await type(container.querySelector('[aria-label="Search charms"]'), 'meka deer');
+    await click(container.querySelector('[aria-label="Add Latte Fawn"]'));
+    const charmArt = () => container.querySelector('[data-sticker-id] [data-hero-shop-artwork]');
+    expect(charmArt()?.getAttribute('data-hero-shop-artwork')).toBe('20');
+    expect(charmArt()?.querySelector('image').getAttribute('href')).toContain('nails-by-meka-charm.webp');
+
+    await click(container.querySelector('#nail-tool-transfer-foils'));
+    await click(button('Hero Shops'));
+    await change('Foil shop', 'nail-haven');
+    await change('Foil theme', 'Butterflies');
+    expect(container.querySelectorAll('.studio-foil-card')).toHaveLength(5);
+    await change('Foil finish', 'overlay');
+    expect(container.querySelectorAll('.studio-foil-card')).toHaveLength(2);
+    await click([...container.querySelectorAll('.studio-foil-card')].find(card => card.textContent.includes('Sunstone Glasswing')));
+    await click(button('Apply Foil to Nail'));
+    const foilArt = () => container.querySelector('[data-printed-transfer] [data-hero-shop-artwork]');
+    expect(foilArt()?.closest('pattern').dataset.foilCoverage).toBe('single');
+    expect(foilArt()?.querySelector('image').getAttribute('href')).toContain('nail-haven-foil-overlay.webp');
+
+    await click(container.querySelector('[aria-label="Save Design"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<NailDesignStudio />));
+    expect(charmArt()?.querySelector('image').getAttribute('href')).toContain('nails-by-meka-charm.webp');
+    expect(foilArt()?.querySelector('image').getAttribute('href')).toContain('nail-haven-foil-overlay.webp');
   });
 
   it('deletes selected artwork using either key, preserves text editing and supports undo', async () => {
@@ -1177,7 +1215,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(button('Apply Foil to Nail').closest('aside').id).toBe('design-properties-panel');
     expect(realistic.querySelectorAll('h4')).toHaveLength(0);
     expect(realistic.querySelectorAll('.studio-foil-collection')).toHaveLength(1);
-    expect(realistic.querySelectorAll('button')).toHaveLength(121);
+    expect(realistic.querySelectorAll('button')).toHaveLength(296);
     expect(realistic.textContent).toContain('Torn Headlines');
     const search = container.querySelector('[aria-label="Search foils"]');
     await type(search, 'OPAL smoke');
@@ -1185,7 +1223,7 @@ describe('DS-03 Polish Studio repair', () => {
     await type(search, 'no such print');
     expect(container.textContent).toContain('No foils match your search');
     await type(search, '');
-    expect(realistic.querySelectorAll('button')).toHaveLength(121);
+    expect(realistic.querySelectorAll('button')).toHaveLength(296);
     await click(button('Opal Smoke'));
     expect(container.querySelector('[data-foil-positioning-preview]')).toBeTruthy();
     await click(button('Apply Foil to Nail'));

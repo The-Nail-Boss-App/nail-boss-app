@@ -1,3 +1,6 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { heroCollectionShops, heroCollectionThemes, heroCollectionFoils, heroCollectionCharms } from './HeroShopCollections';
 import { marbleBrushApplication } from './marbleBrushGeometry';
 import { heroArtistFoilCollections } from './HeroArtistFoils';
 import { foilSettings, PrintedFoilPaint, transferFoilApplication } from './TransferFoil';
@@ -157,6 +160,35 @@ test('realistic and archived artist prints remain distinct and survive stroke de
     expect(artwork.size).toBe(options.length);
   }
   expect(identifiers.size).toBe(186);
+});
+
+test('every Hero Shop has five packaged pieces per theme in each library', () => {
+  expect(heroCollectionShops).toHaveLength(7);
+  const slots = new Set();
+  for (const collection of [heroCollectionFoils, heroCollectionCharms]) {
+    for (const shop of heroCollectionShops) {
+      for (const theme of heroCollectionThemes) {
+        const assets = collection.filter(asset => asset.shopId === shop.id && asset.theme === theme);
+        expect(assets).toHaveLength(5);
+        if (theme === 'Animal Print') {
+          expect(assets.map(asset => asset.animal)).toEqual(['Deer', 'Zebra', 'Tiger', 'Snake', 'Cheetah']);
+        } else if (collection === heroCollectionFoils) {
+          expect(assets.filter(asset => asset.overlay)).toHaveLength(2);
+        }
+        for (const { atlas } of assets) {
+          const signature = `${atlas.src}#${atlas.index}`;
+          expect(slots.has(signature)).toBe(false);
+          slots.add(signature);
+        }
+      }
+    }
+  }
+  const filenames = new Set([...heroCollectionFoils, ...heroCollectionCharms].map(asset => asset.atlas.src));
+  expect(filenames.size).toBe(21);
+  for (const filename of filenames) {
+    const bytes = readFileSync(join(__dirname, '../../public', filename));
+    expect(bytes.toString('ascii', 8, 12)).toBe('WEBP');
+  }
 });
 
 test('older foil sheets can be recolored and transfers retain their original settings', () => {
