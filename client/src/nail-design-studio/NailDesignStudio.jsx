@@ -2129,6 +2129,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
                 <details className="nail-design-studio__marble-advanced"><summary>Vein options</summary><button type="button" onClick={resetSelectedVein}>Reset Selected Vein</button></details>
               </fieldset>}
             </section>}
+            {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Jelly' && <label>Translucency <input aria-label="Translucency" type="range" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.translucency} onChange={(event) => changeFinishParameter('translucency', Number(event.target.value))} /></label>}
+            </>}
             {etchActive && <fieldset aria-label="Etching Tip controls">
               <legend>Etching Tip</legend>
               <p>Brush on flock for snow. Drag the tip through it to write or draw and reveal the layer underneath.</p>
@@ -2138,8 +2140,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <CreativeSlider label="Tip width" aria-label="Etching Tip width" min={1} max={12} step={1}
                 value={etchWidth} valueLabel={etchWidth + '%'} onChange={event => setEtchWidth(event.target.valueAsNumber)} />
             </fieldset>}
-            {activeTool.id === 'effects' && heroDocument.nail.effect.id === 'Jelly' && <label>Translucency <input aria-label="Translucency" type="range" min="0" max="1" step=".01" value={heroDocument.nail.effect.parameters.translucency} onChange={(event) => changeFinishParameter('translucency', Number(event.target.value))} /></label>}
-            </>}
             {activeFinish === 'Jelly' && <label>Jelly Transparency <input aria-label="Jelly Transparency" type="range" min="0" max="1" step=".01" value={activeFormulation.translucency ?? .52} onChange={(event) => changeFinishParameter('translucency', Number(event.target.value))} /></label>}
             {activeFinish === 'Matte' && <label>Matte Softness <input aria-label="Matte Softness" type="range" min="0" max="1" step=".01" value={activeFormulation.matteSoftness ?? .72} onChange={(event) => changeFinishParameter('matteSoftness', Number(event.target.value))} /></label>}
             {activeFinish === 'Glass' && <label>Glass Clarity <input aria-label="Glass Clarity" type="range" min="0" max="1" step=".01" value={activeFormulation.glassClarity ?? .78} onChange={(event) => changeFinishParameter('glassClarity', Number(event.target.value))} /></label>}

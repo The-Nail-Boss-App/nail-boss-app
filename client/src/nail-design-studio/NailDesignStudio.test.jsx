@@ -2648,6 +2648,10 @@ describe('adaptive Nail Desk', () => {
       await draw(186);
       await click(button('Effects'));
       await chooseEffect('EtchingTip');
+      const tipWidth = container.querySelector('[aria-label="Etching Tip width"]');
+      expect(tipWidth.value).toBe('3');
+      await type(tipWidth, '6');
+      expect(tipWidth.value).toBe('6');
       expect(nail().querySelector('[data-negative-space-region]')).toBeNull();
       expect(cut()).toBeNull();
       await draw(186);
@@ -2657,11 +2661,15 @@ describe('adaptive Nail Desk', () => {
       expect(cut()).toBeNull();
       await click(container.querySelector('[aria-label="Redo"]'));
       expect(cut()).toMatch(/-erase-/);
+      await click(button('Full Nail Polish'));
+      await draw(170);
+      expect(nail().querySelector('[data-design-coverage]')).toBeTruthy();
       await click(container.querySelector('[aria-label="Save Design"]'));
       await act(async () => root.unmount());
       root = createRoot(container);
       await act(async () => root.render(<NailDesignStudio />));
       expect(cut()).toMatch(/-erase-/);
+      expect(nail().querySelector('[data-design-coverage]')).toBeTruthy();
     } finally {
       window.DOMPoint = originalPoint;
     }
