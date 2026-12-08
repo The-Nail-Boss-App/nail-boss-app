@@ -1,3 +1,4 @@
+import { SurfaceEffectMark } from './SurfaceEffects';
 import { rhinestoneApplication, RhinestoneMarks } from './RhinestoneBrush';
 import { AquariumArtwork } from './LiquidAquarium';
 import { EncapsulatedArtwork } from './Encapsulation';
@@ -110,8 +111,10 @@ function EmbossHitArea({ tracks, bounds, preset }) {
     height={Math.max(...ys) - top + padding * 2} />;
 }
 
-export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, layerId, chromePaint, clipId, markId }) {
+export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, layerId, chromePaint, clipId, markId, tipBounds }) {
   return tracks.map((track, index) => {
+    if (track.surfaceEffect) return <SurfaceEffectMark key={index} effect={track.surfaceEffect} color={track.color}
+      settings={track.settings} bounds={tipBounds ?? bounds} />;
     if (track.ombre) {
       const id = `${clipId}-ombre-${markId}-${index}`;
       const { direction, colorB, opacity } = track.settings;
@@ -246,7 +249,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, onMoveArtwork, onBendChain, chainBending, chainStyle, chainSnap, rhinestoneSettings, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, tipBounds, onMoveArtwork, onBendChain, chainBending, chainStyle, chainSnap, rhinestoneSettings, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -606,7 +609,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
         style={draggable ? { cursor: 'grab', touchAction: 'none' } : undefined}
         pointerEvents={selecting ? 'visiblePainted' : undefined}>
         {draggable && <EmbossHitArea tracks={renderTracks} bounds={bounds} preset={preset} />}
-        <ApplicationMarks layerId={record.id} tracks={renderTracks} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i}/>
+        <ApplicationMarks layerId={record.id} tracks={renderTracks} bounds={bounds} chromePaint={chromePaint} clipId={clipId} markId={i} tipBounds={tipOnly ? tipBounds : undefined}/>
         </g></g>
       </g>;
     })}</g>
