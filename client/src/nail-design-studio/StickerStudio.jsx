@@ -1,3 +1,4 @@
+import { isArtworkColor } from './artworkColor';
 import { hardwareCollection } from './MetalHardware';
 import { gelAsset, GelSurface, validGel } from './MoldingGel';
 import { createPortal } from 'react-dom';
@@ -12,7 +13,7 @@ import { artistHearts } from './ArtistHearts';
 import { letteringBundles } from './LetteringStickers';
 import { embellishments, EmbellishmentArtwork } from './Embellishments';
 import { charmCollections, charmMetals } from './CharmCatalog';
-import { CreativeAction, CreativeSlider } from './StudioPrimitives';
+import { CreativeAction, CreativeColor, CreativeSlider } from './StudioPrimitives';
 
 const stickers = STARTER_ASSETS.filter(asset => asset.category === 'decals');
 const allDecals = [...artistHearts, ...loveNotes, ...artistFlorals, ...stickers];
@@ -85,11 +86,11 @@ async function removeStickerBackground(src) {
 
 const clampPosition = value => Math.round(Math.min(.98, Math.max(.02, value)) * 1000) / 1000;
 
-export function createSticker(asset, nailId, id) {
+export function createSticker(asset, nailId, id, tint) {
   return {
     id, name: asset.name, type: 'sticker', visible: true, locked: false, blendMode: 'normal', opacity: 1,
     transform: { x: .5, y: asset.placementY ?? .46, scaleX: asset.size ?? .44, scaleY: asset.size ?? .44, rotation: 0 },
-    payload: { kind, version: 1, assetId: asset.id, nailId, ...(asset.src ? { src: asset.src } : {}) },
+    payload: { kind, version: 1, assetId: asset.id, nailId, ...(asset.src ? { src: asset.src } : {}), ...(isArtworkColor(tint) && !asset.tool ? { tint } : {}) },
   };
 }
 
@@ -137,6 +138,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   const selectedIndex = layers.indexOf(selected);
   const gem = stickerCatalog.get(selected?.payload.assetId);
   const [category, setCategory] = useState('hearts');
+  const [newTint, setNewTint] = useState(null);
   const [search, setSearch] = useState('');
   const [letteringBundle, setLetteringBundle] = useState(letteringBundles[0].id);
   const [charmCollection, setCharmCollection] = useState('');
@@ -219,6 +221,9 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
     </label>}
     {tool !== 'gems' && selectPlacedPiece}
     {selected && <section className="studio-sticker-adjust" aria-label={`Adjust ${item}`}>
+      {!isEmbellishment && <StickerColor key={selected.id} label="Sticker color"
+        value={selected.payload.tint ?? gem?.lettering?.fill}
+        onChange={tint => onEdit(selected.id, { tint })} customized={Boolean(selected.payload.tint)} />}
       <div className="studio-sticker-position">
         <CreativeSlider label="Horizontal" aria-label={`${itemLabel} horizontal position`} min={2} max={98} step={1} value={Math.round(selected.transform.x * 100)} onChange={event => onChange(selected.id, { x: event.target.valueAsNumber / 100 })} />
         <CreativeSlider label="Vertical" aria-label={`${itemLabel} vertical position`} min={2} max={98} step={1} value={Math.round(selected.transform.y * 100)} onChange={event => onChange(selected.id, { y: event.target.valueAsNumber / 100 })} />
@@ -240,6 +245,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
   </>;
   return <section className="studio-stickers" aria-label={panelName}>
     {!isEmbellishment && <>
+      <StickerColor label="Color for new stickers" value={newTint} onChange={setNewTint} />
       <div className="studio-sticker-browse" role="group" aria-label="Browse stickers">
         <button type="button" aria-pressed={category === 'hearts'} onClick={() => { setCategory('hearts'); setSearch(''); }}>Hearts &amp; Romance</button>
         <button type="button" aria-pressed={category === 'florals'} onClick={() => { setCategory('florals'); setSearch(''); }}>Florals</button>
@@ -263,7 +269,7 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
           {removingBackground ? 'Removing background…' : candidate.cutout ? 'Restore background' : 'Remove background'}
         </button>
         <button className="studio-sticker-upload" type="button" disabled={busy} onClick={() => {
-          onAdd({ ...candidate.asset, src: candidate.cutout ?? candidate.asset.src });
+          onAdd({ ...candidate.asset, src: candidate.cutout ?? candidate.asset.src }, newTint);
           setCandidate(null);
           setUploadError('');
         }}>Place sticker</button>
@@ -339,9 +345,9 @@ export function StickerControls({ tool = 'sticker-studio', layers, selected, onA
         onClick={() => onEdit(selected.id, { gemColor: null })}>Reset Gem Colors</button>}
     </fieldset>}
     <div className="studio-sticker-tray">
-      {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset)}>
+      {results.map(asset => <button type="button" key={asset.id} aria-label={'Add ' + asset.name} onClick={() => onAdd(asset, isEmbellishment ? null : newTint)}>
         {asset.tool ? <svg viewBox="-42 -42 84 84" aria-hidden="true"><CatalogArtwork asset={asset} /></svg> :
-          <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} /></DecalPreview>}
+          <DecalPreview polish={asset.style?.polish}><CatalogArtwork asset={asset} tint={newTint ?? undefined} /></DecalPreview>}
         <span>{browsingLettering ? asset.character : asset.name}</span>
         {isCharm && <small className="studio-decal-credit">{asset.collection}</small>}
         {asset.artist && <small className="studio-decal-credit">{asset.artist.artistName}<br />{asset.artist.shopName}</small>}
@@ -392,8 +398,37 @@ function surfaceStrips(bounds, clipId) {
   });
 }
 
-function CatalogArtwork({ asset, colors }) {
-  if (asset.lettering) return <path d={asset.lettering.path} fill={asset.lettering.fill}
+function StickerColor({ label, value, onChange, customized = Boolean(value) }) {
+  const display = value ?? '#FFFFFF';
+  const [draft, setDraft] = useState(display);
+  useEffect(() => setDraft(display), [display]);
+  return <div className="studio-sticker-position">
+    <CreativeColor label={label} value={display} hexValue={draft} colorAriaLabel={label}
+      onChange={event => onChange(event.target.value.toUpperCase())}
+      onHexChange={event => {
+        const next = event.target.value.toUpperCase();
+        if (/^#?[0-9A-F]{0,6}$/.test(next)) setDraft(next);
+        if (isArtworkColor(next)) onChange(next);
+      }} onHexBlur={() => setDraft(display)} />
+    {customized && <CreativeAction onClick={() => { setDraft(display); onChange(null); }}>Reset color</CreativeAction>}
+  </div>;
+}
+
+function StickerTint({ id, color, children }) {
+  if (!isArtworkColor(color)) return children;
+  return <>
+    <filter id={id} colorInterpolationFilters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="luminance" />
+      <feFlood floodColor={color} result="tint" />
+      <feBlend in="luminance" in2="tint" mode="multiply" result="colored" />
+      <feComposite in="colored" in2="SourceAlpha" operator="in" />
+    </filter>
+    <g filter={`url(#${id})`}>{children}</g>
+  </>;
+}
+
+function CatalogArtwork({ asset, colors, tint }) {
+  if (asset.lettering) return <path d={asset.lettering.path} fill={tint ?? asset.lettering.fill}
     stroke="#22192D" strokeWidth="1.5" strokeLinejoin="round" paintOrder="stroke" />;
   if (asset.tool) return <EmbellishmentArtwork asset={asset} colors={colors} />;
   return <image href={`/decals/${asset.id}.webp`} x="-42" y="-42" width="84" height="84" />;
@@ -482,8 +517,10 @@ function Sticker({ layer, bounds, editable, onSelect, onChange, strips, clipId, 
         : undefined}><CatalogArtwork asset={asset} colors={layer.payload.gemColors} /></g>
     </> : <>
       <defs><g id={artworkId} transform={artworkTransform}>
-        {asset ? <CatalogArtwork asset={asset} /> :
-          <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
+        <StickerTint id={artworkId + '-tint'} color={asset?.lettering ? null : layer.payload.tint}>
+          {asset ? <CatalogArtwork asset={asset} tint={isArtworkColor(layer.payload.tint) ? layer.payload.tint : undefined} /> :
+            <image href={layer.payload.src} x="-42" y="-42" width="84" height="84" preserveAspectRatio="xMidYMid meet" />}
+        </StickerTint>
       </g></defs>
       {strips.filter(strip => strip.x + strip.width >= centerX - radius && strip.x <= centerX + radius).map(strip =>
         <g key={strip.id} transform={strip.transform} data-sticker-surface-strip="">

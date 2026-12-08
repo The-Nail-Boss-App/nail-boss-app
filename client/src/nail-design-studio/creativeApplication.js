@@ -1,3 +1,4 @@
+import { isArtworkColor } from './artworkColor';
 import { auraApplication, catEyeApplication, colorBlockApplication } from './SurfaceEffects';
 import { rhinestoneApplication } from './RhinestoneBrush';
 import { aquariumApplication } from './LiquidAquarium';
@@ -53,8 +54,11 @@ export const ombreApplication = {
   kind: 'anitaset.ombre',
   version: 1,
   name: 'Ombré',
-  validSettings: ({ colorB, direction, opacity }) =>
-    /^#[a-f0-9]{6}$/i.test(colorB) && direction >= 0 && direction <= 360 && opacity >= 0 && opacity <= 1,
+  validSettings: ({ colorB, colorC, colorD, colorE, direction, opacity }) =>
+    isArtworkColor(colorB) && [colorC, colorD, colorE].every((color, index, extras) =>
+      color === undefined || isArtworkColor(color) && (index === 0 || extras[index - 1] !== undefined)) &&
+    Number.isFinite(direction) && direction >= 0 && direction <= 360 &&
+    Number.isFinite(opacity) && opacity >= 0 && opacity <= 1,
   tracks: stroke => [{ ...stroke, ombre: true }],
 };
 

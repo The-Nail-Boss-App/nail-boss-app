@@ -1,3 +1,4 @@
+import { OmbreGradient } from './Ombre';
 import { SurfaceEffectMark } from './SurfaceEffects';
 import { rhinestoneApplication, RhinestoneMarks } from './RhinestoneBrush';
 import { AquariumArtwork } from './LiquidAquarium';
@@ -17,7 +18,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
 import './DetailBrush.css';
 import { eraseTargets } from './brushErase';
-import { MAX_POINTS } from './brushHistory';
+import { BASE_POLISH_ETCH, MAX_POINTS } from './brushHistory';
 
 import { applicationTracks, detailApplication, normalizePoint, polishBrushApplication } from './creativeApplication';
 import { canonicalFanPoints, fanApplication, fanCursorWidth } from './fanBrush';
@@ -93,6 +94,16 @@ function BrushMark({ stroke, bounds }) {
   </>;
 }
 
+export function BasePolishEtchMask({ id, surface, cuts, preview, children }) {
+  const { bounds, path } = surface;
+  return <mask id={id} maskUnits="userSpaceOnUse" {...bounds}>
+    <path d={path} fill="white" />
+    {children}
+    {cuts.map(cut => <BrushMark key={cut.id} stroke={{ ...cut.payload, color: 'black' }} bounds={bounds} />)}
+    {preview && <BrushMark stroke={{ ...preview, color: 'black' }} bounds={bounds} />}
+  </mask>;
+}
+
 function EmbossHitArea({ tracks, bounds, preset }) {
   const padding = Math.max(8, bounds.width * .07);
   if (!preset) {
@@ -117,19 +128,9 @@ export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds,
       settings={track.settings} bounds={tipBounds ?? bounds} />;
     if (track.ombre) {
       const id = `${clipId}-ombre-${markId}-${index}`;
-      const { direction, colorB, opacity } = track.settings;
-      const angle = direction * Math.PI / 180;
-      const horizontal = Math.sin(angle);
-      const vertical = -Math.cos(angle);
-      const span = Math.abs(horizontal) + Math.abs(vertical);
       return <g key={index} data-effect-layer="ombre">
-        <defs><linearGradient id={id}
-          x1={.5 - horizontal * span / 2} y1={.5 - vertical * span / 2}
-          x2={.5 + horizontal * span / 2} y2={.5 + vertical * span / 2}>
-          <stop offset="0" stopColor={track.color} />
-          <stop offset="1" stopColor={colorB} />
-        </linearGradient></defs>
-        <rect {...bounds} fill={`url(#${id})`} opacity={opacity} />
+        <defs><OmbreGradient id={id} value={{ colorA: track.color, ...track.settings }} /></defs>
+        <rect {...bounds} fill={`url(#${id})`} opacity={track.settings.opacity} />
       </g>;
     }
     if (track.airbrush) return <AirbrushMist key={index} track={track} bounds={bounds}
@@ -249,7 +250,7 @@ function FanCursor({ point, bounds, width, spread }) {
   </g>;
 }
 
-export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, tipBounds, onMoveArtwork, onBendChain, chainBending, chainStyle, chainSnap, rhinestoneSettings, flockSettings, marbleBrushSettings, bloomingGelSpread, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
+export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], enabled, clipId, path, bounds, color, width, commit, mode = 'Pen', owner, frame, profile = detailApplication, spread = 65, opacity = 100, secondColor, chromeTint, coatFinish, foilSelection, showFoilSheet, selecting, selectedArtwork, onSelectArtwork, artworkStack, renderArtworkLayer, target, tipClipId, tipBounds, onMoveArtwork, onBendChain, chainBending, chainStyle, chainSnap, rhinestoneSettings, flockSettings, marbleBrushSettings, bloomingGelSpread, etchMaterial, onEtchPreview, embossRelief = DEFAULT_EMBOSS_RELIEF }) {
   const gesture = useRef(null);
   const artworkDrag = useRef(null);
   const [movingArtwork, setMovingArtwork] = useState(null);
@@ -340,6 +341,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
       discard();
     };
   }, [mode, enabled, path, frame, owner, profile, coatFinish, foilSelection]);
+  const baseEtching = enabled && etchMaterial === BASE_POLISH_ETCH;
+  useEffect(() => {
+    if (baseEtching) onEtchPreview?.(preview);
+  }, [baseEtching, onEtchPreview, preview]);
+  useEffect(() => {
+    if (baseEtching) return () => onEtchPreview?.(null);
+  }, [baseEtching, onEtchPreview]);
+
   function start(event) {
     if (!event.isPrimary || event.pointerType === 'touch' || mode === 'Pan' || event.button !== 0 ||
         event.shiftKey || event.ctrlKey || event.metaKey || owner?.current || gesture.current) return;
@@ -494,12 +503,13 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     if (mode === 'Eraser') {
       const target = event.currentTarget;
       const inside = (x,y) => target.isPointInFill(new DOMPoint(x,y));
-      stroke.targets = eraseTargets(strokes, stroke, bounds, inside);
+      stroke.targets = baseEtching ? [BASE_POLISH_ETCH] : eraseTargets(strokes.filter(eraseEligible), stroke, bounds, inside);
       if (stroke.targets.length > 256) { commit(null, 'One erase can affect at most 256 strokes.'); return; }
       if (!stroke.targets.length) return;
     }
     commit(stroke);
   }
+  const eraseEligible = record => record.eligible && (!etchMaterial || record.stroke.kind === etchMaterial);
   const erasing = mode === 'Eraser' && enabled;
   const coating = mode === 'Pen' && enabled && profile === topCoatApplication;
   const chromeActive = mode === 'Pen' && enabled && profile === chromeApplication;
@@ -522,7 +532,7 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     color, width, points: [ring], settings: { secondColor, aspect: bounds.height / bounds.width },
   }) : [];
   const cursorTracks = angling ? angledCursorTracks : [{ points: [ring], width: preview?.width ?? width }];
-  const masks = strokes.map(record => erasing && preview && record.eligible ? [...record.masks,preview] : record.masks || []);
+  const masks = strokes.map(record => erasing && preview && eraseEligible(record) ? [...record.masks,preview] : record.masks || []);
   // Store a swept path once even when the gesture affects hundreds of strokes.
   const footprints = new Map();
   for (const items of masks) for (const mask of items) {

@@ -67,13 +67,13 @@ export function settleTargets(points,tilt,aspect,contains){
 
 export function AquariumArtwork({track,bounds,layerId}){
   const preview=useContext(AquariumPreview);
-  const active=preview?.layerId===layerId && preview.playing;
+  const contains = preview?.chambers.get(layerId);
+  const active = Boolean(contains && preview.playing);
   const angle=active?preview.angle:0;
   const {settings}=track;
   const [frame,setFrame]=useState(settings.arrangement);
   const current=useRef(null);
   const snapshot=preview?.snapshot;
-  const contains=preview?.contains;
   useEffect(()=>{
     if(!active){current.current=null;return undefined;}
     const moving=current.current || decodeArrangement(settings.arrangement);
@@ -89,12 +89,13 @@ export function AquariumArtwork({track,bounds,layerId}){
         if(Math.hypot(target.x-p.x,target.y-p.y)>.001)settled=false;
       });
       const value=encodeArrangement(moving);
-      snapshot.current=value;setFrame(value);
+      snapshot.current.set(layerId, value);
+      setFrame(value);
       if(!settled)id=requestAnimationFrame(animate);
     };
     id=requestAnimationFrame(animate);
     return ()=>cancelAnimationFrame(id);
-  },[active,angle,contains,bounds.height,bounds.width,settings.arrangement,snapshot]);
+  },[active, angle, contains, bounds.height, bounds.width, settings.arrangement, snapshot, layerId]);
   const positions=decodeArrangement(active?frame:settings.arrangement);
   const pieces=inclusions(settings.seed);
   return <GelChamber tint={settings.tint} bounds={bounds}>

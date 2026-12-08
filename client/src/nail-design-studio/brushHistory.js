@@ -10,6 +10,7 @@ const nails = ['left', 'right'].flatMap(hand => fingers.map(finger => hand + '-'
 export const brushNailId = index => nails[index];
 const MAX_STROKES_PER_NAIL = 256;
 const ERASE = 'anitaset.detail-erase';
+export const BASE_POLISH_ETCH = '@base-polish';
 const validTargets = ids => Array.isArray(ids) && ids.length > 0 && ids.length <= 256 &&
   ids.every(id => typeof id === 'string' && id.length) && new Set(ids).size === ids.length;
 
@@ -19,9 +20,9 @@ export function readErase(layer) {
     nails.includes(p.nailId) && validFootprint(p) && validTargets(p.targets) ? p : null;
 }
 
-export function createErase(nailId, footprint, id) {
+export function createErase(nailId, footprint, id, name = 'Detail Eraser') {
   if (typeof id !== 'string' || !id || !nails.includes(nailId) || !validFootprint(footprint) || !validTargets(footprint.targets)) return null;
-  return { id, name: 'Detail Eraser', type: 'brush', opacity: 1, visible: true, locked: false,
+  return { id, name, type: 'brush', opacity: 1, visible: true, locked: false,
     blendMode: 'normal', transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
     payload: { kind: ERASE, version: 1, nailId, points: footprint.points, width: footprint.width, targets: footprint.targets } };
 }
@@ -115,7 +116,31 @@ function stickerSnapshot(layers, ids) {
 }
 
 export function brushReducer(state, action) {
-  if (action.type === 'copy-nail') {
+  if (action.type === 'edit-artwork-group') {
+    const changed = new Map(action.changes.map(change => [change.id, change]));
+    const idsByNail = new Map();
+    const layers = state.layers.map(layer => {
+      const change = changed.get(layer.id);
+      if (!change || change.nailId !== layer.payload?.nailId || layer.locked) return layer;
+      const next = { ...layer, payload: { ...layer.payload, ...change.stroke } };
+      if (!readStroke(next)) return layer;
+      const ids = idsByNail.get(change.nailId) ?? [];
+      ids.push(layer.id);
+      idsByNail.set(change.nailId, ids);
+      return next;
+    });
+    if (!idsByNail.size) return state;
+    const placementPast = { ...state.placementPast };
+    const placementFuture = { ...state.placementFuture };
+    for (const [nailId, ids] of idsByNail) {
+      placementPast[nailId] = [...(placementPast[nailId] ?? []), {
+        ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids),
+      }];
+      placementFuture[nailId] = [];
+    }
+    return { ...state, layers, placementPast, placementFuture };
+  }
+  if (action.type === 'replace-nail') {
     const { nailId, nailCopy } = action;
     const removed = state.layers.filter(layer => layer.payload?.nailId === nailId);
     const ids = [...removed, ...action.layers].map(layer => layer.id);
@@ -169,7 +194,7 @@ export function brushReducer(state, action) {
   };
 }
 
-function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor, visible, stroke }) {
+function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transform, flip, opacity, neighborId, gemColor, visible, stroke, tint }) {
   const past = state.past[nailId] || [];
   const future = state.future[nailId] || [];
   switch (type) {
@@ -244,6 +269,13 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
     case 'edit-sticker':
       return { ...state, layers: state.layers.map(item => {
         if (item.id !== id || item.type !== 'sticker') return item;
+        if (tint === null || isArtworkColor(tint)) {
+          if (item.locked || stickerTool(item) !== 'sticker-studio' || (item.payload.tint ?? null) === tint) return item;
+          const payload = { ...item.payload };
+          if (tint === null) delete payload.tint;
+          else payload.tint = tint;
+          return { ...item, payload };
+        }
         if (flip === 'flipHorizontal' || flip === 'flipVertical') {
           return { ...item, payload: { ...item.payload, [flip]: item.payload[flip] !== true } };
         }

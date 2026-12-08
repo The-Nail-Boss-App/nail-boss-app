@@ -71,7 +71,8 @@ const imageFoils = new Map(
 const artistCards = heroArtistFoilCollections.flatMap(({ shopName, options }) =>
   options.map(sheet => ({ ...sheet, shopName })));
 const drawerOptions = [
-  { value: 'realistic', label: 'Realistic Prints' }, { value: 'patterns', label: 'Patterns' },
+  { value: 'realistic', label: 'Realistic Prints' }, { value: 'hero', label: 'Hero Shops' },
+  { value: 'patterns', label: 'Patterns' },
   { value: 'metallics', label: 'Metallics' }, { value: 'mine', label: 'My Foils' },
 ];
 
@@ -154,9 +155,11 @@ export function SheetArtwork({ foil = floralFoilId, image, settings, imageSize }
 }
 
 function FoilDrawers({ foil, onFoil, sheets }) {
+  const heroPrints = artistCards.filter(sheet => sheet.src);
   const drawers = {
-    realistic: [...realisticFoils, ...everydayPrints, ...urbanFoils, ...artistCards.filter(sheet => sheet.src)],
-    patterns: [...basicsFoils, { value: floralFoilId, label: 'Blush Peony Print' }, ...artistCards.filter(sheet => !sheet.src), ...layeringPatterns],
+    hero: heroPrints,
+    realistic: [...realisticFoils, ...everydayPrints, ...urbanFoils, ...heroPrints],
+    patterns: [...basicsFoils, { value: floralFoilId, label: 'Blush Peony Print' }, ...artistCards.filter(sheet => !sheet.src && !sheet.archived), ...layeringPatterns],
     metallics: [...foils, ...metallicTransfers],
     mine: sheets.map(sheet => ({ value: sheet.id, label: sheet.name, image: sheet.src, template: sheet.template })),
   };
@@ -167,17 +170,23 @@ function FoilDrawers({ foil, onFoil, sheets }) {
   const id = useId();
   const groups = {
     realistic: [{ cards: drawers.realistic }],
+    hero: heroArtistFoilCollections.map(({ shopName }) => ({
+      name: shopName, cards: heroPrints.filter(sheet => sheet.shopName === shopName),
+    })),
     patterns: [{ cards: drawers.patterns.slice(0, -layeringPatterns.length) },
       { name: 'Layering Patterns', cards: layeringPatterns }],
     metallics: [{ cards: foils }, { name: 'Metallic Transfers', cards: metallicTransfers }],
     mine: [{ cards: drawers.mine }],
   }[drawer];
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const results = groups.map(group => ({
+  const searchGroups = terms.length && drawer === 'patterns'
+    ? [...groups, { name: 'Hero Shop Prints', cards: heroPrints }]
+    : groups;
+  const results = searchGroups.map(group => ({
     ...group,
     cards: group.cards.filter(sheet => {
       const searchable = [sheet.label, sheet.shopName, sheet.collection, sheet.tags, group.name, sheet.value].join(' ').toLowerCase();
-      return terms.every(term => searchable.includes(term));
+      return terms.every(term => searchable.replace(/['’]/g, '').includes(term.replace(/['’]/g, '')));
     }),
   })).filter(group => group.cards.length);
   return <>
@@ -199,7 +208,7 @@ function FoilDrawers({ foil, onFoil, sheets }) {
                 <rect width="160" height="200" fill={foilPaint(cardId, sheet.value)} />
               </> : <SheetArtwork foil={sheet.template ?? sheet.value} image={sheet.image} />}
             </svg>
-            <span>{sheet.label}</span>{drawer !== 'realistic' && sheet.shopName && <small>{sheet.shopName}</small>}
+            <span>{sheet.label}</span>{sheet.shopName && <small>{sheet.shopName}</small>}
           </button>;
         })}
       </div>)}
@@ -312,7 +321,8 @@ export function TransferFoilControls({ settings, onPosition, showingSheet, onSho
 
 export function PrintedFoilPaint({ id, bounds, settings, guide = false }) {
   const repeat = ['repeat', 'full-length'].includes(settings.coverage) && supportsCoverage(settings);
-  const mirrored = settings.coverage === 'full-length' && extendedTextures.has(settings.foil);
+  const mirrored = settings.coverage === 'full-length' &&
+    (extendedTextures.has(settings.foil) || Boolean(heroArtistFoils.get(settings.foil)?.realisticReplacement));
   const fitNail = settings.coverage === 'fit-nail' && supportsCoverage(settings);
   const showGaps = !guide && settings.coverage !== 'full-length' && !fitNail;
   const continuous = !repeat && settings.continuous === true && supportsCoverage(settings);
