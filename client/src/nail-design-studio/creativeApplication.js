@@ -1,4 +1,4 @@
-import { auraApplication, catEyeApplication } from './SurfaceEffects';
+import { auraApplication, catEyeApplication, colorBlockApplication } from './SurfaceEffects';
 import { rhinestoneApplication } from './RhinestoneBrush';
 import { aquariumApplication } from './LiquidAquarium';
 import { shellApplication } from './Encapsulation';
@@ -59,7 +59,7 @@ export const ombreApplication = {
 };
 
 export const brushApplications = [detailApplication, fanApplication, angledApplication, airbrushApplication];
-export const artworkApplications = [...brushApplications, ombreApplication, auraApplication, catEyeApplication, chainApplication, rhinestoneApplication, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, shellApplication, aquariumApplication, embossApplication, flockApplication, marbleBrushApplication, bloomingGelApplication];
+export const artworkApplications = [...brushApplications, ombreApplication, auraApplication, catEyeApplication, colorBlockApplication, chainApplication, rhinestoneApplication, polishBrushApplication, chromeApplication, topCoatApplication, transferFoilApplication, shellApplication, aquariumApplication, embossApplication, flockApplication, marbleBrushApplication, bloomingGelApplication];
 
 // Optional settings are a flat JSON record owned by this kind/version. Keeping
 // values scalar makes a shallow copy a complete snapshot of the user's choice.
