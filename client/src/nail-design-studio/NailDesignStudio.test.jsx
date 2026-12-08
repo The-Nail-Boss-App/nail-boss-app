@@ -140,7 +140,7 @@ describe('DS-03 Polish Studio repair', () => {
     expect(layers().querySelectorAll('li')).toHaveLength(1);
   });
 
-  it('paints mixed-color rhinestones and copies the stroke to a different nail', async () => {
+  it('copies and pastes mixed-color rhinestones across nails with undo and redo', async () => {
     const previousPoint = window.DOMPoint;
     window.DOMPoint = class {
       constructor(x, y) { Object.assign(this, { x, y }); }
@@ -164,13 +164,16 @@ describe('DS-03 Polish Studio repair', () => {
       const colors = () => [...new Set([...stroke().querySelectorAll('[data-gem-center]')].map(stone => stone.dataset.gemCenter))];
       const original = colors();
       expect(original).toEqual(['#DCEAFF', '#EDB750']);
+      expect(button('Paste Nail').disabled).toBe(true);
       await click(button('Copy Nail'));
-      await click(button('Replace Destination Design'));
+      expect(button('Paste Nail').disabled).toBe(false);
       const active = container.querySelector('[aria-label="Active nail"]');
       await act(async () => {
         active.value = '1';
         active.dispatchEvent(new Event('change', { bubbles: true }));
       });
+      expect(stroke()).toBeNull();
+      await click(button('Paste Nail'));
       expect(colors()).toEqual(original);
       await click(container.querySelector('[aria-label="Undo"]'));
       expect(stroke()).toBeNull();
@@ -2373,7 +2376,7 @@ describe('adaptive Nail Desk', () => {
 
   it('places Nail Shape immediately before the existing Nail Desk view controls', async () => {
     const controls = container.querySelector('[aria-label="Nail Desk view controls"]');
-    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
+    expect([...controls.children].map((control) => control.textContent)).toEqual(['Nail Shape', 'Nail Size', 'Fit to View', 'Copy Nail', 'Paste Nail', 'Angle Preview', '−', '100%', '+', 'Focus Mode']);
     expect(container.querySelector('[data-testid="nail-design-studio-command-bar"] button[aria-haspopup="listbox"]')).toBeNull();
 
     await click(button('Nail Shape'));

@@ -567,7 +567,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [rhinestoneMode, setRhinestoneMode] = useState(false);
   const rhinestoneActive = activeToolId === 'gems' && rhinestoneMode;
   const rhinestoneDrawing = rhinestoneActive && !managingLayers;
-  const [copyTarget, setCopyTarget] = useState(null);
+  const [copiedNail, setCopiedNail] = useState(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [chainSnap, setChainSnap] = useState(false);
   const [shellInserts, setShellInserts] = useState(featuredInserts);
@@ -1251,12 +1251,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     }
   };
   const nailLabel = index => `${index < 5 ? 'Left' : 'Right'} ${FINGER_NAMES[index % 5]}`;
-  const captureNailDesign = index => ({
-    geometry: nailGeometry[index],
-    polish: nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish,
-    bare: isBare(index),
-    marble: marbleNailStates[`nail-${index}`],
-    chrome: chromeTints[brushNailId(index)],
+  const captureActiveNailDesign = () => ({
+    geometry: nailGeometry[activeNailIndex],
+    polish: { ...polishForNail(activeNailIndex) },
+    bare: isBare(activeNailIndex),
+    marble: showActivePolishPreview
+      ? (heroDocument.nail.effect.id === 'Marble'
+        ? { ...heroDocument.nail.effect.parameters, marbleSetCoordination: undefined } : undefined)
+      : marbleNailStates[`nail-${activeNailIndex}`],
+    chrome: chromeTints[currentNail],
   });
   const restoreNailDesign = (index, snapshot) => {
     const id = brushNailId(index);
@@ -1285,29 +1288,32 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDirty(true);
   };
   const copyNailDesign = () => {
-    if (copyTarget === null || copyTarget === activeNailIndex) return;
-    const nailId = brushNailId(copyTarget);
-    const source = layers.filter(layer => layer.payload?.nailId === currentNail);
+    const snapshot = {
+      ...captureActiveNailDesign(),
+      geometry: { shapeId: heroDocument.nail.shape.id, length: heroDocument.nail.length },
+    };
+    setCopiedNail({ snapshot, layers: layers.filter(layer => layer.payload?.nailId === currentNail) });
+    setCopyStatus(`Copied ${nailLabel(activeNailIndex)}. Select a nail and choose Paste Nail.`);
+  };
+  const pasteNailDesign = () => {
+    if (!copiedNail) return;
+    const { layers: source, snapshot: after } = copiedNail;
     const ids = new Map(source.map(layer => [layer.id, isFrenchTipLayer(layer)
-      ? createFrenchTipLayer(nailId, layer.payload.data).id : uid('copied-nail')]));
+      ? createFrenchTipLayer(currentNail, layer.payload.data).id : uid('copied-nail')]));
     const copies = source.map(layer => ({
       ...layer, id: ids.get(layer.id), transform: { ...layer.transform },
-      payload: { ...layer.payload, nailId, ...(Array.isArray(layer.payload.targets) && {
+      payload: { ...layer.payload, nailId: currentNail, ...(Array.isArray(layer.payload.targets) && {
         targets: layer.payload.targets.map(target => ids.get(target)).filter(Boolean),
       }) },
     })).filter(layer => !Array.isArray(layer.payload.targets) || layer.payload.targets.length);
-    const before = captureNailDesign(copyTarget);
-    const after = {
-      ...captureNailDesign(activeNailIndex),
-      geometry: { shapeId: heroDocument.nail.shape.id, length: heroDocument.nail.length },
-      polish: { ...activeFormulation },
-      marble: heroDocument.nail.effect.id === 'Marble'
-        ? { ...heroDocument.nail.effect.parameters, marbleSetCoordination: undefined } : undefined,
-    };
-    dispatchBrush({ type: 'copy-nail', nailId, layers: copies, nailCopy: { before, after } });
-    restoreNailDesign(copyTarget, after);
-    setCopyStatus(`Copied ${nailLabel(activeNailIndex)} to ${nailLabel(copyTarget)}.`);
-    setCopyTarget(null);
+    const before = captureActiveNailDesign();
+    dispatchBrush({ type: 'copy-nail', nailId: currentNail, layers: copies, nailCopy: { before, after } });
+    restoreNailDesign(activeNailIndex, after);
+    resetGelDraft();
+    setPlayingId(null);
+    setSelectedArtworkId('');
+    setSelectedStickerId('');
+    setCopyStatus(`Pasted design onto ${nailLabel(activeNailIndex)}.`);
   };
   const fitToView = () => { setZoom(1); setPan({ x: 0, y: 0 }); };
   const changeComposition = (nextComposition) => {
@@ -2119,16 +2125,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               <button type="button" aria-haspopup="listbox" aria-expanded={nailShapeOpen} onClick={() => setNailShapeOpen((open) => !open)}>Nail Shape</button>
               <button type="button" aria-haspopup="dialog" aria-expanded={nailSizeOpen} onClick={() => setNailSizeOpen((open) => !open)}>Nail Size</button>
               <button type="button" onClick={fitToView}>Fit to View</button>
-              <CreativeAction aria-expanded={copyTarget !== null} onClick={() =>
-                setCopyTarget(value => value === null ? (activeNailIndex + 1) % 10 : null)}>Copy Nail</CreativeAction>
-              {copyTarget !== null && <div role="group" aria-label="Copy Nail destination">
-                <label>Copy {nailLabel(activeNailIndex)} to <select aria-label="Copy Nail destination" value={copyTarget}
-                  onChange={event => setCopyTarget(Number(event.target.value))}>
-                  {nailGeometry.map((_, index) => index === activeNailIndex ? null :
-                    <option key={index} value={index}>{nailLabel(index)}</option>)}
-                </select></label>
-                <CreativeAction disabled={copyTarget === activeNailIndex} onClick={copyNailDesign}>Replace Destination Design</CreativeAction>
-              </div>}
+              <CreativeAction onClick={copyNailDesign}>Copy Nail</CreativeAction>
+              <CreativeAction disabled={!copiedNail} onClick={pasteNailDesign}>Paste Nail</CreativeAction>
               <CreativeAction aria-pressed={anglePreview} onClick={() => setAnglePreview(value => !value)}>Angle Preview</CreativeAction>
               {anglePreview && <label>View angle <input type="range" min="-55" max="55" value={previewAngle}
                 onChange={event => setPreviewAngle(event.target.valueAsNumber)} /></label>}
