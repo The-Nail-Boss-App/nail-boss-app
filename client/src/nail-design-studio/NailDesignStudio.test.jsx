@@ -1,3 +1,4 @@
+import legacyDiagonal from './__fixtures__/negative-space-pre-415.json';
 import { heroArtistFoilCollections } from './HeroArtistFoils';
 import { foilHolidays } from './HeroShopSeasonalFoils';
 import { bloomingGelApplication } from './BloomingGel';
@@ -2077,6 +2078,11 @@ describe('new Nail Design Studio command bar', () => {
   });
 
   it('renames inline with Enter and Escape while retaining save and history behavior', async () => {
+    const nameplate = () => container.querySelector('.nail-design-studio__design-name');
+    const originalName = nameplate().textContent;
+    const edit = container.querySelector('section[aria-label="Edit"]');
+    const undo = edit.querySelector('[aria-label="Undo"]');
+    const redo = edit.querySelector('[aria-label="Redo"]');
     await click(container.querySelector('.nail-design-studio__design-name'));
     let input = container.querySelector('input[aria-label="Rename design"]');
     await type(input, 'Summer Chrome Collection');
@@ -2090,6 +2096,15 @@ describe('new Nail Design Studio command bar', () => {
     await type(input, 'Cancelled name');
     await keyDown(input, 'Escape');
     expect(container.querySelector('.nail-design-studio__design-name').textContent).toBe('Summer Chrome Collection');
+    expect(redo.disabled).toBe(true);
+    await click(undo);
+    expect(nameplate().textContent).toBe(originalName);
+    expect(undo.disabled).toBe(true);
+    expect(redo.disabled).toBe(false);
+    await click(redo);
+    expect(nameplate().textContent).toBe('Summer Chrome Collection');
+    expect(undo.disabled).toBe(false);
+    expect(redo.disabled).toBe(true);
   });
 
   it('represents saving and saved states and correctly disables unavailable history', async () => {
@@ -2708,6 +2723,40 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount);
     await click([...container.querySelectorAll('button')].find((item) => item.textContent === 'Apply Polish'));
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount + 1);
+  });
+
+  it('reopens the pre-415 diagonal reveal without changing the artwork or neighboring nails', async () => {
+    // Fictional document authored using the Negative Space controls on 61425fb2.
+    const key = 'anitaset.hero-design.v1:nail-desk-hero';
+    localStorage.setItem(key, JSON.stringify(legacyDiagonal));
+    const open = async name => {
+      await click(button('Open Saved Design'));
+      const dialog = container.querySelector('[aria-label="Saved Designs"]');
+      await click([...dialog.querySelectorAll('li button')].find(item => item.getAttribute('aria-label') === name || item.textContent.includes(name)));
+    };
+    const checkReveal = () => {
+      const nail = container.querySelector('[data-testid="nail-slot"][data-active="true"]');
+      const region = nail.querySelector('mask [data-negative-space-region="diagonal-band"]');
+      expect(nail.getAttribute('aria-label')).toBe('Select Left Thumb');
+      expect(['x', 'y', 'width', 'height', 'transform'].map(attr => region.getAttribute(attr)))
+        .toEqual(['120.88', '-44.5', '65.12', '435', 'rotate(65 153.44 173)']);
+    };
+    await open(legacyDiagonal.metadata.name);
+    checkReveal();
+    expect(JSON.parse(localStorage.getItem(key))).toEqual(legacyDiagonal);
+    await click(container.querySelector('.nail-design-studio__design-name'));
+    const input = container.querySelector('input[aria-label="Rename design"]');
+    const newName = legacyDiagonal.metadata.name + ' Resaved';
+    await type(input, newName);
+    await keyDown(input, 'Enter');
+    await click(button('Save Changes'));
+    await open(newName);
+    checkReveal();
+    const saved = JSON.parse(localStorage.getItem(key));
+    expect(saved).toEqual({
+      ...legacyDiagonal, revision: legacyDiagonal.revision + 1,
+      metadata: { ...legacyDiagonal.metadata, name: newName, updatedAt: expect.any(String) },
+    });
   });
 
   it('etches flock on one nail without creating an automatic stripe or cutting the polish beneath it', async () => {
