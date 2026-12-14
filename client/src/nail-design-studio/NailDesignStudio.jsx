@@ -425,8 +425,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     }, interfaceFinish(effect.id));
   });
   const [polishPreviews, setPolishPreviews] = useState(() => metadata.polishPreviews ?? {});
-  const [polishPast, setPolishPast] = useState([]);
-  const [polishFuture, setPolishFuture] = useState([]);
   const [polishNotice, setPolishNotice] = useState('');
   const [brushColor, setBrushColor] = useState('#171117');
   const [brushSecondColor, setBrushSecondColor] = useState('#F59BC4');
@@ -712,13 +710,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     window.addEventListener('keydown', removeSelectedArtwork);
     return () => window.removeEventListener('keydown', removeSelectedArtwork);
   }, [currentNail, removableArtworkId, hasGelDraft, gelDraft, rememberGelDraft]);
-  const copyHistory = brush.placementPast[currentNail]?.at(-1)?.nailCopy;
-  const copyFuture = brush.placementFuture[currentNail]?.at(-1)?.nailCopy;
-  const undoNailCopy = copyHistory && !brush.past[currentNail]?.length;
   const ombreActive = activeToolId === 'effects' && ombreSelected;
   const surfaceEffectActive = activeToolId === 'effects' && Boolean(surfaceEffect);
-  const usePlacementHistory = surfaceEffectActive || ombreActive || aquariumActive || shellActive || molding || (placementTool && !chainActive && !rhinestoneActive) || activeToolId === 'technique' || Boolean(selectedArtworkId && managingLayers) || selectedArtwork?.type === 'sticker';
-  const artworkHistory = Boolean(undoNailCopy || copyFuture) || rhinestoneActive || chainActive || aquariumActive || shellActive || paintingActive || embossActive || flockActive || marbleBrushActive || bloomingGelActive || usePlacementHistory;
   const peerIndex = nailLayers.indexOf(selectedArtwork);
   const editArtwork = (type, changes = {}) => dispatchBrush({
     type, nailId: currentNail, id: selectedArtworkId, ...changes,
@@ -793,8 +786,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setArtworkTargetNotice('');
     placeSticker(layer);
   };
-  const history = artworkHistory ? (undoNailCopy || usePlacementHistory ? brush.placementPast : brush.past)[currentNail] || [] : nameHistory;
-  const future = artworkHistory ? (copyFuture || usePlacementHistory ? brush.placementFuture : brush.future)[currentNail] || [] : nameFuture;
+  const previousEdit = brush.placementPast[currentNail]?.at(-1);
+  const nextEdit = brush.placementFuture[currentNail]?.at(-1);
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
   const autosave = useRef(null);
@@ -1199,7 +1192,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const targets = applicationScope === 'current' ? [activeNailIndex] : applicationScope === 'selected' ? selectedNails : applicationScope === 'left' ? [0,1,2,3,4] : applicationScope === 'right' ? [5,6,7,8,9] : [0,1,2,3,4,5,6,7,8,9];
     if (!targets.length) { setPolishNotice('Select at least one nail before applying.'); return; }
     rememberPolish(activeFormulation, true);
-    setPolishPast((items) => [...items, nailPolishes]); setPolishFuture([]);
+    for (const index of targets) {
+      dispatchBrush({ type: 'polish-edit', nailId: brushNailId(index),
+        polish: { before: nailPolishes[index], after: activeFormulation } });
+    }
     setNailPolishes((current) => current.map((value, index) => targets.includes(index) ? { ...activeFormulation } : value));
     setDirty(true); setPolishNotice(`Applied ${polishDisplayHex(activeFormulation)} to ${targets.length} nail${targets.length === 1 ? '' : 's'}.`);
   };
@@ -1601,31 +1597,28 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const timer = window.setTimeout(() => autosave.current(), 2000);
     return () => window.clearTimeout(timer);
   }, [autosaveReady, autosaveVersion, layers]);
+  const stepNailEdit = (edit, direction) => {
+    const value = direction === 'undo' ? 'before' : 'after';
+    if (edit.nailCopy) restoreNailDesign(activeNailIndex, edit.nailCopy[value]);
+    if (edit.polish) {
+      setNailPolishes(current => current.map((polish, i) => i === activeNailIndex ? edit.polish[value] : polish));
+      setDirty(true);
+    }
+    dispatchBrush({ type: direction, nailId: currentNail });
+  };
   const undo = () => {
     if (molding && sculpting && stepGelDraft('past')) return;
-    if (undoNailCopy || usePlacementHistory && copyHistory) restoreNailDesign(activeNailIndex, copyHistory.before);
-    if (artworkHistory) { dispatchBrush({ type: undoNailCopy || usePlacementHistory ? 'undo-placement' : 'undo', nailId: currentNail }); return; }
-    if (polishPast.length) {
-      const previous = polishPast[polishPast.length - 1];
-      setPolishPast((items) => items.slice(0, -1)); setPolishFuture((items) => [nailPolishes, ...items]); setNailPolishes(previous); setDirty(true); return;
-    }
-    if (!history.length) return;
-    const previous = history[history.length - 1];
-    setHistory((items) => items.slice(0, -1)); setFuture((items) => [designName, ...items]);
-    setDesignName(previous); setDirty(true);
+    if (previousEdit) { stepNailEdit(previousEdit, 'undo'); return; }
+    if (!nameHistory.length) return;
+    setHistory(items => items.slice(0, -1)); setFuture(items => [designName, ...items]);
+    setDesignName(nameHistory.at(-1)); setDirty(true);
   };
   const redo = () => {
     if (molding && sculpting && stepGelDraft('future')) return;
-    if (copyFuture) restoreNailDesign(activeNailIndex, copyFuture.after);
-    if (artworkHistory) { dispatchBrush({ type: copyFuture || usePlacementHistory ? 'redo-placement' : 'redo', nailId: currentNail }); return; }
-    if (polishFuture.length) {
-      const next = polishFuture[0];
-      setPolishFuture((items) => items.slice(1)); setPolishPast((items) => [...items, nailPolishes]); setNailPolishes(next); setDirty(true); return;
-    }
-    if (!future.length) return;
-    const next = future[0];
-    setFuture((items) => items.slice(1)); setHistory((items) => [...items, designName]);
-    setDesignName(next); setDirty(true);
+    if (nextEdit) { stepNailEdit(nextEdit, 'redo'); return; }
+    if (!nameFuture.length) return;
+    setFuture(items => items.slice(1)); setHistory(items => [...items, designName]);
+    setDesignName(nameFuture[0]); setDirty(true);
   };
   const beginRename = () => { setDraftDesignName(designName); setIsRenaming(true); };
   const cancelRename = () => { cancelingRename.current = true; setDraftDesignName(designName); setIsRenaming(false); };
@@ -1864,7 +1857,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
         <section className="nail-design-studio__command-group nail-design-studio__command-group--edit" aria-label="Edit">
           <h2>Edit</h2><div className="nail-design-studio__command-row">
-            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !history.length && (artworkHistory || !polishPast.length) })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && !future.length && (artworkHistory || !polishFuture.length) })}
+            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !previousEdit && !nameHistory.length })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && !nextEdit && !nameFuture.length })}
           </div>
         </section>
         <section className="nail-design-studio__command-group nail-design-studio__command-group--publish" aria-label="Publish">
@@ -2388,7 +2381,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
               if (['scale', 'x', 'y', 'coverage'].includes(key)) setShowFoilSheet(true);
             }} showingSheet={showFoilSheet} onShowSheet={setShowFoilSheet} width={foilWidth}
             onWidth={setFoilWidth} onApply={applyFoilToNail} tipOnly={applicationTarget === FRENCH_TIP_TARGET}
-            layerCount={(brush.past[brushNailId(activeNailIndex)] ?? []).filter(layer => layer.payload?.kind === transferFoilApplication.kind).length}
+            layerCount={(brush.past[currentNail] ?? []).filter(layer => layer.payload?.kind === transferFoilApplication.kind && nailLayers.some(current => current.id === layer.id)).length}
             notice={brush.notice} />}
           {foilActive && managingLayers && nailLayersPanel}
           <details className="nail-design-studio__design-details" aria-label="Design Details">

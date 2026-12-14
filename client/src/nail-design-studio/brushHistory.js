@@ -115,7 +115,53 @@ function stickerSnapshot(layers, ids) {
   return layers.flatMap((layer, index) => ids.includes(layer.id) ? [{ layer, index }] : []);
 }
 
+// Undone strokes keep their positions in the layer array for exact cross-nail redo.
+function discardStrokeRedo(state, nailId) {
+  const abandoned = state.future[nailId];
+  if (!abandoned?.length) return state;
+  const ids = new Set(abandoned.map(layer => layer.id));
+  return { ...state, layers: state.layers.filter(layer => !ids.has(layer.id)),
+    future: { ...state.future, [nailId]: [] } };
+}
+
 export function brushReducer(state, action) {
+  const nailId = action.nailId ?? action.layer?.payload.nailId;
+  if (action.type === 'undo' || action.type === 'redo' ||
+      action.type === 'undo-placement' || action.type === 'redo-placement') {
+    const undo = action.type.startsWith('undo');
+    const past = state.placementPast[nailId] || [];
+    const future = state.placementFuture[nailId] || [];
+    const edit = (undo ? past : future).at(-1);
+    if (!edit) return state;
+    let next = state;
+    if (edit.stroke) {
+      next = reduceLayers(state, { type: undo ? 'undo' : 'redo', nailId });
+    } else if (edit.ids) {
+      const layers = state.layers.filter(layer => !edit.ids.includes(layer.id));
+      for (const { layer, index } of undo ? edit.before : edit.after) layers.splice(index, 0, layer);
+      next = { ...state, layers };
+    }
+    return { ...next,
+      placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
+      placementFuture: { ...state.placementFuture, [nailId]: undo ? [...future, edit] : future.slice(0, -1) } };
+  }
+  if (action.type === 'polish-edit') {
+    const next = discardStrokeRedo(state, nailId);
+    return { ...next,
+      placementPast: { ...next.placementPast, [nailId]: [...(next.placementPast[nailId] || []), { polish: action.polish }] },
+      placementFuture: { ...next.placementFuture, [nailId]: [] } };
+  }
+  // A failed edit must leave its redo branch intact. Validate first, then replay
+  // against the pruned layers so placement snapshot indices remain correct.
+  const next = applyEdit(state, action);
+  let prepared = state;
+  for (const id of Object.keys(next.placementPast)) {
+    if (next.placementPast[id] !== state.placementPast[id]) prepared = discardStrokeRedo(prepared, id);
+  }
+  return prepared === state ? next : applyEdit(prepared, action);
+}
+
+function applyEdit(state, action) {
   if (action.type === 'edit-artwork-group') {
     const changed = new Map(action.changes.map(change => [change.id, change]));
     const idsByNail = new Map();
@@ -147,36 +193,12 @@ export function brushReducer(state, action) {
     const layers = [...state.layers.filter(layer => layer.payload?.nailId !== nailId), ...action.layers];
     return {
       ...state, layers,
-      past: { ...state.past, [nailId]: [] },
-      future: { ...state.future, [nailId]: [] },
       placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), {
         ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids), nailCopy,
-        replacedStrokeHistory: { past: state.past[nailId] || [], future: state.future[nailId] || [] },
       }] },
       placementFuture: { ...state.placementFuture, [nailId]: [] },
     };
   }
-  if (action.type === 'undo-placement' || action.type === 'redo-placement') {
-    const { nailId } = action;
-    const undo = action.type === 'undo-placement';
-    const past = state.placementPast[nailId] || [];
-    const future = state.placementFuture[nailId] || [];
-    const edit = (undo ? past : future).at(-1);
-    if (!edit) return state;
-    const layers = state.layers.filter(layer => !edit.ids.includes(layer.id));
-    for (const { layer, index } of undo ? edit.before : edit.after) layers.splice(index, 0, layer);
-    return {
-      ...state,
-      layers,
-      ...(edit.replacedStrokeHistory && {
-        past: { ...state.past, [nailId]: undo ? edit.replacedStrokeHistory.past : [] },
-        future: { ...state.future, [nailId]: undo ? edit.replacedStrokeHistory.future : [] },
-      }),
-      placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
-      placementFuture: { ...state.placementFuture, [nailId]: undo ? [...future, edit] : future.slice(0, -1) },
-    };
-  }
-
   const next = reduceLayers(state, action);
   if (!placementActions.has(action.type)) return next;
   const ids = action.type === 'reorder-artwork'
@@ -207,8 +229,8 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
       return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
         future: { ...state.future, [nailId]: [] },
-        placementFuture: state.placementFuture[nailId]?.some(edit => edit.nailCopy)
-          ? { ...state.placementFuture, [nailId]: [] } : state.placementFuture,
+        placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { stroke: layer.id }] },
+        placementFuture: { ...state.placementFuture, [nailId]: [] },
         notice: '' };
     }
     case 'undo':

@@ -69,3 +69,38 @@ test('layer edits apply to an earlier stroke without undoing later artwork', () 
   state = brushReducer(state, { type: 'undo-placement', nailId: left });
   expect(artworkStacks(presentLayers(state))[left].map(layer => layer.id)).toEqual(['later', 'earlier']);
 });
+
+test('toolbar steps through stroke, foil and placement in commit order and branches per nail', () => {
+  const a = stroke(left, 'pen'), foil = stroke(left, 'foil'), charm = { ...a, id: 'charm', type: 'sticker' };
+  const other = stroke(right, 'other');
+  let s = edit(initialBrushHistory(), 'commit', right, other);
+  s = edit(s, 'undo', right);
+  s = edit(edit(s, 'commit', left, a), 'commit', left, foil);
+  s = edit(s, 'add-sticker', left, charm);
+  for (const expected of [[a, foil], [a], []]) {
+    s = edit(s, 'undo', left);
+    expect(presentLayers(s)).toEqual(expected);
+  }
+  for (const expected of [[a], [a, foil], [a, foil, charm]]) {
+    s = edit(s, 'redo', left);
+    expect(presentLayers(s)).toEqual(expected);
+  }
+  s = edit(s, 'undo', left);
+  const rejected = edit(s, 'commit', left, a);
+  expect(rejected.placementFuture[left]).toEqual(s.placementFuture[left]);
+  s = edit(s, 'commit', left, stroke(left, 'new'));
+  expect(edit(s, 'redo', left)).toBe(s);
+  expect(presentLayers(edit(s, 'redo', right))[0]).toBe(other);
+});
+
+test.each(['paste', 'clear'])('%s and a subsequent stroke survive undo and redo in order', mode => {
+  const old = stroke(left, 'old'), pen = stroke(left, 'new');
+  const replacement = mode === 'paste' ? [stroke(left, 'copied')] : [];
+  let s = edit(initialBrushHistory(), 'commit', left, old);
+  s = brushReducer(s, { type: 'replace-nail', nailId: left, layers: replacement, nailCopy: { before: {}, after: {} } });
+  s = edit(s, 'commit', left, pen);
+  for (const [action, expected] of [['undo', replacement], ['undo', [old]], ['redo', replacement], ['redo', [...replacement, pen]]]) {
+    s = edit(s, action, left);
+    expect(presentLayers(s)).toEqual(expected);
+  }
+});
