@@ -101,7 +101,8 @@ export function createStroke(nailId, stroke, id, profile = detailApplication) {
 }
 
 export function initialBrushHistory(layers = []) {
-  return { layers, editOrder: 0, past: {}, future: {}, placementPast: {}, placementFuture: {}, baseline: layers, notice: '' };
+  return { layers, slots: layers.map((_, index) => index), nextSlot: layers.length,
+    editOrder: 0, past: {}, future: {}, placementPast: {}, placementFuture: {}, baseline: layers, notice: '' };
 }
 
 export function presentLayers(state) {
@@ -111,8 +112,50 @@ export function presentLayers(state) {
 
 const placementActions = new Set(['upsert-artwork', 'edit-artwork', 'remove-artwork', 'reorder-artwork', 'add-sticker', 'change-sticker', 'edit-sticker', 'remove-sticker']);
 
-function stickerSnapshot(layers, ids) {
-  return layers.flatMap((layer, index) => ids.includes(layer.id) ? [{ layer, index }] : []);
+// A slot belongs to a position in the document, not to a nail or a layer ID.
+// Only history keeps these increasing numbers. Removing a layer never renumbers
+// the others, and a reorder changes the contents of slots, not the slots.
+function appendLayers(state, added) {
+  const slots = added.map((_, i) => state.nextSlot + i);
+  return { ...state, layers: state.layers.concat(added), slots: state.slots.concat(slots),
+    nextSlot: state.nextSlot + added.length };
+}
+
+function removeLayers(state, remove) {
+  const slots = [];
+  const layers = state.layers.filter((layer, index) => {
+    if (remove(layer)) return false;
+    slots.push(state.slots[index]);
+    return true;
+  });
+  return { ...state, layers, slots };
+}
+
+function layerSnapshot({ layers, slots }, ids) {
+  const selected = new Set(ids);
+  return layers.flatMap((layer, i) => selected.has(layer.id) ? [{ layer, slot: slots[i] }] : []);
+}
+
+function restoreLayers(state, ids, snapshot) {
+  const replaced = new Set(ids);
+  const layers = [], slots = [];
+  let cursor = 0;
+  // Merge the ordered snapshot with surviving layers, including pending Redo.
+  const restoreUntil = limit => {
+    while (cursor < snapshot.length && snapshot[cursor].slot < limit) {
+      const { layer, slot } = snapshot[cursor++];
+      layers.push(layer);
+      slots.push(slot);
+    }
+  };
+  state.layers.forEach((layer, i) => {
+    if (replaced.has(layer.id)) return;
+    restoreUntil(state.slots[i]);
+    layers.push(layer);
+    slots.push(state.slots[i]);
+  });
+  restoreUntil(Infinity);
+  return { ...state, layers, slots };
 }
 
 // Undone strokes keep their positions in the layer array for exact cross-nail redo.
@@ -120,7 +163,7 @@ function discardStrokeRedo(state, nailId) {
   const abandoned = state.future[nailId];
   if (!abandoned?.length) return state;
   const ids = new Set(abandoned.map(layer => layer.id));
-  return { ...state, layers: state.layers.filter(layer => !ids.has(layer.id)),
+  return { ...removeLayers(state, layer => ids.has(layer.id)),
     future: { ...state.future, [nailId]: [] } };
 }
 
@@ -151,9 +194,7 @@ export function brushReducer(state, action) {
     if (edit.stroke) {
       next = reduceLayers(state, { type: undo ? 'undo' : 'redo', nailId });
     } else if (edit.ids) {
-      const layers = state.layers.filter(layer => !edit.ids.includes(layer.id));
-      for (const { layer, index } of undo ? edit.before : edit.after) layers.splice(index, 0, layer);
-      next = { ...state, layers };
+      next = restoreLayers(state, edit.ids, undo ? edit.before : edit.after);
     }
     return { ...next,
       placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
@@ -169,13 +210,15 @@ export function brushReducer(state, action) {
       placementFuture: { ...next.placementFuture, [nailId]: [], [designNameScope]: [] } };
   }
   // A failed edit must leave its redo branch intact. Validate first, then replay
-  // against the pruned layers so placement snapshot indices remain correct.
+  // against the pruned layers so replacements never capture abandoned strokes.
   const next = applyEdit(state, action);
-  let prepared = state;
   if (next.placementPast === state.placementPast) return next;
   const changed = Object.keys(next.placementPast).filter(id => next.placementPast[id] !== state.placementPast[id]);
   if (!changed.length) return next;
-  for (const id of changed) prepared = discardStrokeRedo(prepared, id);
+  let prepared = state;
+  for (const id of changed) {
+    if (next.future[id]?.length) prepared = discardStrokeRedo(prepared, id);
+  }
   const committed = prepared === state ? next : applyEdit(prepared, action);
   return { ...committed, editOrder: state.editOrder + 1,
     placementFuture: { ...committed.placementFuture, [designNameScope]: [] } };
@@ -200,7 +243,7 @@ function applyEdit(state, action) {
     const placementFuture = { ...state.placementFuture };
     for (const [nailId, ids] of idsByNail) {
       placementPast[nailId] = [...(placementPast[nailId] ?? []), {
-        order: state.editOrder + 1, ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids),
+        order: state.editOrder + 1, ids, before: layerSnapshot(state, ids), after: layerSnapshot({ layers, slots: state.slots }, ids),
       }];
       placementFuture[nailId] = [];
     }
@@ -210,11 +253,11 @@ function applyEdit(state, action) {
     const { nailId, nailCopy } = action;
     const removed = state.layers.filter(layer => layer.payload?.nailId === nailId);
     const ids = [...removed, ...action.layers].map(layer => layer.id);
-    const layers = [...state.layers.filter(layer => layer.payload?.nailId !== nailId), ...action.layers];
+    const next = appendLayers(removeLayers(state, layer => layer.payload?.nailId === nailId), action.layers);
     return {
-      ...state, layers,
+      ...next,
       placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), {
-        order: state.editOrder + 1, ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids), nailCopy,
+        order: state.editOrder + 1, ids, before: layerSnapshot(state, ids), after: layerSnapshot(next, ids), nailCopy,
       }] },
       placementFuture: { ...state.placementFuture, [nailId]: [] },
     };
@@ -224,10 +267,10 @@ function applyEdit(state, action) {
   const ids = action.type === 'reorder-artwork'
     ? next.layers.filter((layer, index) => layer !== state.layers[index]).map(layer => layer.id)
     : action.layer ? [action.layer.id] : [action.id, action.neighborId].filter(Boolean);
-  const before = stickerSnapshot(state.layers, ids);
-  const after = stickerSnapshot(next.layers, ids);
-  if (before.length === after.length && before.every(({ layer, index }, i) =>
-    after[i].layer === layer && after[i].index === index)) return next;
+  const before = layerSnapshot(state, ids);
+  const after = layerSnapshot(next, ids);
+  if (before.length === after.length && before.every(({ layer, slot }, i) =>
+    after[i].layer === layer && after[i].slot === slot)) return next;
   const nailId = (after[0] || before[0]).layer.payload.nailId;
   return {
     ...next,
@@ -243,11 +286,10 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
     case 'commit': {
       if (!layer || state.layers.some(item => item.id === layer.id))
         return { ...state, notice: notice || 'This stroke could not be recorded.' };
-      const abandoned = new Set(future.map(item => item.id));
-      const layers = state.layers.filter(item => !abandoned.has(item.id));
-      if (layers.filter(item => item.type === 'brush' && item.payload?.kind === layer.payload.kind && item.payload.nailId === nailId).length >= MAX_STROKES_PER_NAIL)
+      const prepared = discardStrokeRedo(state, nailId);
+      if (prepared.layers.filter(item => item.type === 'brush' && item.payload?.kind === layer.payload.kind && item.payload.nailId === nailId).length >= MAX_STROKES_PER_NAIL)
         return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
-      return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
+      return { ...appendLayers(prepared, [layer]), past: { ...state.past, [nailId]: [...past, layer] },
         future: { ...state.future, [nailId]: [] },
         placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { order: state.editOrder + 1, stroke: layer.id }] },
         placementFuture: { ...state.placementFuture, [nailId]: [] },
@@ -263,7 +305,7 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         future: { ...state.future, [nailId]: future.slice(0, -1) } };
     case 'upsert-artwork': {
       const existing = state.layers.find(item => item.id === layer.id);
-      if (!existing) return { ...state, layers: [...state.layers, layer] };
+      if (!existing) return appendLayers(state, [layer]);
       if (existing.locked) return state;
       return { ...state, layers: state.layers.map(item => item === existing
         ? { ...item, payload: { ...item.payload, ...layer.payload } }
@@ -277,7 +319,7 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         return stroke && !readStroke(updated) ? item : updated;
       }) };
     case 'remove-artwork':
-      return { ...state, layers: state.layers.filter(item => item.id !== id || item.payload?.nailId !== nailId || item.locked) };
+      return removeLayers(state, item => item.id === id && item.payload?.nailId === nailId && !item.locked);
     case 'reorder-artwork': {
       const stack = artworkStacks(presentLayers(state))[nailId] ?? [];
       const index = stack.findIndex(layer => layer.id === id && !layer.locked);
@@ -304,7 +346,7 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
       return { ...state, layers, notice: '' };
     }
     case 'add-sticker':
-      return { ...state, layers: [...state.layers, layer] };
+      return appendLayers(state, [layer]);
     case 'change-sticker':
       return { ...state, layers: state.layers.map(item => item.id === id && item.type === 'sticker'
         ? { ...item, transform: { ...item.transform, ...transform } } : item) };
@@ -334,7 +376,7 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         return item;
       }) };
     case 'remove-sticker':
-      return { ...state, layers: state.layers.filter(item => item.id !== id || item.type !== 'sticker') };
+      return removeLayers(state, item => item.id === id && item.type === 'sticker');
     case 'saved':
       return { ...state, baseline: snapshot };
     case 'new':

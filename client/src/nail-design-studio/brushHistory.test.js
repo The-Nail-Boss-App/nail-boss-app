@@ -1,6 +1,6 @@
 import { createHeroDesignDocument } from '../hero-design/contracts';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
-import { artworkStacks, brushReducer, designNameScope, toolbarEdit, createStroke, initialBrushHistory, MAX_POINTS, presentLayers, readStroke } from './brushHistory';
+import { artworkStacks, brushArtwork, createErase, brushReducer, designNameScope, toolbarEdit, createStroke, initialBrushHistory, MAX_POINTS, presentLayers, readStroke } from './brushHistory';
 
 const line = { color: '#123ABC', width: 4, points: [{ x: -.25, y: .2 }, { x: 1.25, y: .45 }] };
 const left = 'left-middle';
@@ -131,4 +131,55 @@ test('a rename is accessible on another nail; branching preserves other nails’
   state = edit(state, 'commit', left, stroke(left, 'new'));
   expect(toolbarEdit(state, left, 'redo')).toBeUndefined();
   expect(toolbarEdit(state, right, 'redo').stroke).toBe('other');
+});
+
+const index = 'left-index';
+const thumb = 'left-thumb';
+const thumbSticker = { ...stroke(thumb, 'sticker'), type: 'sticker' };
+const branchOnThumb = state => edit(edit(state, 'undo', thumb), 'add-sticker', thumb, thumbSticker);
+
+test.each([
+  ['move', { transform: { x: .15 } }],
+  ['hide', { visible: false }],
+])('%s then undo after a thumb branch keeps index paint below its eraser through save and open', async (label, change) => {
+  const paint = stroke(index, 'paint');
+  const mask = createErase(index, { ...line, targets: [paint.id] }, 'erase');
+  let state = edit(initialBrushHistory(), 'commit', thumb, stroke(thumb, 'discard'));
+  state = edit(edit(state, 'commit', index, paint), 'commit', index, mask);
+  state = brushReducer(state, { type: 'edit-artwork', nailId: index, id: paint.id, ...change });
+  const edited = presentLayers(state).slice(1);
+  state = branchOnThumb(state);
+  expect(toolbarEdit(state, thumb, 'redo')).toBeUndefined();
+  state = edit(state, 'undo', index);
+  expect(presentLayers(state)).toEqual([paint, mask, thumbSticker]);
+  expect(brushArtwork(presentLayers(state))[index][0].masks).toEqual([mask.payload]);
+
+  const adapter = new HeroLocalStoragePersistenceAdapter(localStorage);
+  const doc = createHeroDesignDocument({ id: 'mask-' + label, name: 'Mask', shapeId: 'Oval', maskId: 'oval-mask' });
+  await adapter.save({ ...doc, layers: presentLayers(state) });
+  const reopened = await adapter.load(doc.metadata.id);
+  expect(reopened.layers).toEqual([paint, mask, thumbSticker]);
+  expect(brushArtwork(reopened.layers)[index][0].masks).toEqual([mask.payload]);
+  expect(presentLayers(edit(state, 'redo', index))).toEqual([...edited, thumbSticker]);
+});
+
+test('restoring a removed stroke keeps overlapping paint in order across a thumb branch', () => {
+  const a = stroke(index, 'bottom'), b = stroke(index, 'top');
+  let state = edit(initialBrushHistory(), 'commit', thumb, stroke(thumb, 'discard'));
+  state = edit(edit(state, 'commit', index, a), 'commit', index, b);
+  state = brushReducer(state, { type: 'remove-artwork', nailId: index, id: a.id });
+  state = edit(branchOnThumb(state), 'undo', index);
+  expect(artworkStacks(presentLayers(state))[index]).toEqual([a, b]);
+  expect(presentLayers(edit(state, 'redo', index))).toEqual([b, thumbSticker]);
+});
+
+test('undoing a nail replacement restores interleaved layers after another nail loses an earlier layer', () => {
+  const a = stroke(index, 'a'), b = stroke(index, 'b'), other = stroke(right, 'keep');
+  const replacement = stroke(index, 'copy');
+  let state = edit(initialBrushHistory(), 'commit', thumb, stroke(thumb, 'discard'));
+  for (const layer of [a, other, b]) state = edit(state, 'commit', layer.payload.nailId, layer);
+  state = brushReducer(state, { type: 'replace-nail', nailId: index, layers: [replacement], nailCopy: { before: {}, after: {} } });
+  state = edit(branchOnThumb(state), 'undo', index);
+  expect(presentLayers(state)).toEqual([a, other, b, thumbSticker]);
+  expect(presentLayers(edit(state, 'redo', index))).toEqual([other, replacement, thumbSticker]);
 });

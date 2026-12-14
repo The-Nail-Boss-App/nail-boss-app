@@ -2710,22 +2710,69 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount + 1);
   });
 
-  it('etches flock on one nail without creating an automatic stripe or cutting the polish beneath it', async () => {
+  const drawAtY = async y => {
+    const hit = container.querySelector('.studio-detail-brush-hit');
+    hit.getScreenCTM = () => ({ inverse: () => ({}) });
+    hit.setPointerCapture = () => {};
+    hit.isPointInFill = () => true;
+    for (const [eventType, x] of [['pointerdown', 108], ['pointerup', 128]]) {
+      const event = new MouseEvent(eventType, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+      await act(async () => hit.dispatchEvent(event));
+    }
+  };
+
+  it('keeps the index erasure through toolbar undo, redo and reopen after a new thumb tip', async () => {
     const originalPoint = window.DOMPoint;
     window.DOMPoint = class {
       constructor(x, y) { Object.assign(this, { x, y }); }
       matrixTransform() { return this; }
     };
-    const draw = async y => {
-      const hit = container.querySelector('.studio-detail-brush-hit');
-      hit.getScreenCTM = () => ({ inverse: () => ({}) });
-      hit.setPointerCapture = () => {};
-      hit.isPointInFill = () => true;
-      for (const [eventType, x] of [['pointerdown', 108], ['pointerup', 128]]) {
-        const event = new MouseEvent(eventType, { bubbles: true, clientX: x, clientY: y });
-        Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
-        await act(async () => hit.dispatchEvent(event));
-      }
+    const slot = i => container.querySelectorAll('[data-testid="nail-slot"]')[i];
+    const mask = () => slot(1).querySelector('[data-brush-marks] g[mask*="-erase-"]');
+    const command = name => container.querySelector('button[aria-label="' + name + '"]');
+    try {
+      await click(container.querySelector('input[name="composition"][value="left"]'));
+      await click(button('Brush'));
+      await drawAtY(186);
+      await click(slot(1));
+      await drawAtY(186);
+      await click([...container.querySelectorAll('input[name="detail-brush-mode"]')]
+        .find(input => input.closest('label').textContent === 'Eraser'));
+      await drawAtY(186);
+      expect(mask()).not.toBeNull();
+      await click(button('Manage Layers'));
+      await click(container.querySelector('#design-nail-layers li button'));
+      await click(button('Hide Layer'));
+      expect(mask()).toBeNull();
+      await click(slot(0));
+      await click(command('Undo'));
+      await click(button('French Tip'));
+      await click(button('+ Add French Tip'));
+      expect(command('Redo').disabled).toBe(true);
+      await click(slot(1));
+      await click(command('Undo'));
+      expect(mask()).not.toBeNull();
+      await click(command('Redo'));
+      expect(mask()).toBeNull();
+      await click(command('Undo'));
+      await click(command('Save Design'));
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      await click(container.querySelector('input[name="composition"][value="left"]'));
+      expect(mask()).not.toBeNull();
+      expect(slot(0).querySelector('[data-design-layer="french-tip"]')).not.toBeNull();
+    } finally {
+      window.DOMPoint = originalPoint;
+    }
+  });
+
+  it('etches flock on one nail without creating an automatic stripe or cutting the polish beneath it', async () => {
+    const originalPoint = window.DOMPoint;
+    window.DOMPoint = class {
+      constructor(x, y) { Object.assign(this, { x, y }); }
+      matrixTransform() { return this; }
     };
     const nail = () => container.querySelector('svg[data-testid="stage-nail"]');
     const cut = () => nail().querySelector('[data-flock-texture]').closest('[data-artwork-layer]').getAttribute('mask');
@@ -2733,7 +2780,7 @@ describe('adaptive Nail Desk', () => {
       await click(button('Apply Polish'));
       await click(button('Brush'));
       await click(button('Flock Brush'));
-      await draw(186);
+      await drawAtY(186);
       await click(button('Effects'));
       await chooseEffect('EtchingTip');
       const tipWidth = container.querySelector('[aria-label="Etching Tip width"]');
@@ -2742,7 +2789,7 @@ describe('adaptive Nail Desk', () => {
       expect(tipWidth.value).toBe('6');
       expect(nail().querySelector('[data-negative-space-region]')).toBeNull();
       expect(cut()).toBeNull();
-      await draw(186);
+      await drawAtY(186);
       expect(cut()).toMatch(/-erase-/);
       expect(nail().querySelector('[data-design-layer="polish"]').closest('[data-design-coverage]')).toBeNull();
       await click(container.querySelector('[aria-label="Undo"]'));
@@ -2750,7 +2797,7 @@ describe('adaptive Nail Desk', () => {
       await click(container.querySelector('[aria-label="Redo"]'));
       expect(cut()).toMatch(/-erase-/);
       await click(button('Full Nail Polish'));
-      await draw(170);
+      await drawAtY(170);
       expect(nail().querySelector('[data-design-coverage]')).toBeTruthy();
       await click(container.querySelector('[aria-label="Save Design"]'));
       await act(async () => root.unmount());
