@@ -31,7 +31,7 @@ import { FINISH_DEFAULTS, VISIBLE_POLISH_FINISHES, colorBlockEffect, heroEffectF
 import { addProjectPolish, touchRecentPolish } from '../design-studio/polishWorkflow';
 import { ArtworkTargetControl, createFrenchTipLayer, isFrenchTipLayer, FRENCH_TIP_TARGET, FrenchTipControls, FrenchTipRegion, frenchTipArtworkBounds, frenchTipTargetRegion, loadFrenchTips, tipArtworkPosition } from './FrenchTip';
 import { uid } from '../design-studio/blueprint';
-import { BASE_POLISH_ETCH, readErase, brushNailId, brushReducer, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase, artworkStacks } from './brushHistory';
+import { BASE_POLISH_ETCH, readErase, brushNailId, brushReducer, designNameScope, toolbarEdit, createStroke, initialBrushHistory, presentLayers, brushArtwork, createErase, artworkStacks } from './brushHistory';
 import { BasePolishEtchMask, DetailBrushControls, DetailBrushLayer } from './DetailBrush';
 import { CreativeAction, CreativeColor, CreativeModeSelector, CreativeSlider } from './StudioPrimitives';
 import { createMarbleSetSeed, deformSharedFlowStream, deriveSharedFlowStreams, detachMarbleParameters, materializeMarbleSourceHandoff, nailLocalToSharedFlow, normalizeMarbleSetCoordination, regenerateSharedFlowStreams, resolveMarbleRenderState, sharedFlowStreamForSegment } from './marbleSetCoordination';
@@ -404,8 +404,6 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setDirty(true);
   };
   const [unpainted, setUnpainted] = useState(() => Array.isArray(metadata.unpaintedNails) ? metadata.unpaintedNails : []);
-  const [nameHistory, setHistory] = useState([]);
-  const [nameFuture, setFuture] = useState([]);
   const [savedPolishes, setSavedPolishes] = useState(() => draft.preferences?.savedPolishes || loadPolishRack());
   const [projectPalette, setProjectPalette] = useState([]);
   const [recentPolishes, setRecentPolishes] = useState(draft.preferences?.recentPolishes || []);
@@ -786,8 +784,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     setArtworkTargetNotice('');
     placeSticker(layer);
   };
-  const previousEdit = brush.placementPast[currentNail]?.at(-1);
-  const nextEdit = brush.placementFuture[currentNail]?.at(-1);
+  const previousEdit = toolbarEdit(brush, currentNail, 'undo');
+  const nextEdit = toolbarEdit(brush, currentNail, 'redo');
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
   const autosave = useRef(null);
@@ -1493,8 +1491,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
   const applyName = (nextName) => {
     if (nextName === designName) return;
-    setHistory((items) => [...items, designName]);
-    setFuture([]);
+    dispatchBrush({ type: 'rename-edit', nailId: currentNail, rename: { before: designName, after: nextName } });
     setDesignName(nextName);
     setDirty(true);
   };
@@ -1597,28 +1594,26 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const timer = window.setTimeout(() => autosave.current(), 2000);
     return () => window.clearTimeout(timer);
   }, [autosaveReady, autosaveVersion, layers]);
-  const stepNailEdit = (edit, direction) => {
+  const stepToolbarEdit = (edit, direction) => {
     const value = direction === 'undo' ? 'before' : 'after';
     if (edit.nailCopy) restoreNailDesign(activeNailIndex, edit.nailCopy[value]);
     if (edit.polish) {
       setNailPolishes(current => current.map((polish, i) => i === activeNailIndex ? edit.polish[value] : polish));
       setDirty(true);
     }
-    dispatchBrush({ type: direction, nailId: currentNail });
+    if (edit.rename) {
+      setDesignName(edit.rename[value]);
+      setDirty(true);
+    }
+    dispatchBrush({ type: direction, nailId: edit.rename ? designNameScope : currentNail });
   };
   const undo = () => {
     if (molding && sculpting && stepGelDraft('past')) return;
-    if (previousEdit) { stepNailEdit(previousEdit, 'undo'); return; }
-    if (!nameHistory.length) return;
-    setHistory(items => items.slice(0, -1)); setFuture(items => [designName, ...items]);
-    setDesignName(nameHistory.at(-1)); setDirty(true);
+    if (previousEdit) stepToolbarEdit(previousEdit, 'undo');
   };
   const redo = () => {
     if (molding && sculpting && stepGelDraft('future')) return;
-    if (nextEdit) { stepNailEdit(nextEdit, 'redo'); return; }
-    if (!nameFuture.length) return;
-    setFuture(items => items.slice(1)); setHistory(items => [...items, designName]);
-    setDesignName(nameFuture[0]); setDirty(true);
+    if (nextEdit) stepToolbarEdit(nextEdit, 'redo');
   };
   const beginRename = () => { setDraftDesignName(designName); setIsRenaming(true); };
   const cancelRename = () => { cancelingRename.current = true; setDraftDesignName(designName); setIsRenaming(false); };
@@ -1857,7 +1852,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
 
         <section className="nail-design-studio__command-group nail-design-studio__command-group--edit" aria-label="Edit">
           <h2>Edit</h2><div className="nail-design-studio__command-row">
-            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !previousEdit && !nameHistory.length })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && !nextEdit && !nameFuture.length })}
+            {command('Undo', 'undo', undo, { disabled: !(molding && sculpting && draftHistory.past.length) && !previousEdit })}{command('Redo', 'redo', redo, { disabled: !(molding && sculpting && draftHistory.future.length) && !nextEdit })}
           </div>
         </section>
         <section className="nail-design-studio__command-group nail-design-studio__command-group--publish" aria-label="Publish">

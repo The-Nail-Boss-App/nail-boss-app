@@ -1,6 +1,6 @@
 import { createHeroDesignDocument } from '../hero-design/contracts';
 import { HeroLocalStoragePersistenceAdapter } from '../hero-design/persistence';
-import { artworkStacks, brushReducer, createStroke, initialBrushHistory, MAX_POINTS, presentLayers, readStroke } from './brushHistory';
+import { artworkStacks, brushReducer, designNameScope, toolbarEdit, createStroke, initialBrushHistory, MAX_POINTS, presentLayers, readStroke } from './brushHistory';
 
 const line = { color: '#123ABC', width: 4, points: [{ x: -.25, y: .2 }, { x: 1.25, y: .45 }] };
 const left = 'left-middle';
@@ -103,4 +103,32 @@ test.each(['paste', 'clear'])('%s and a subsequent stroke survive undo and redo 
     s = edit(s, action, left);
     expect(presentLayers(s)).toEqual(expected);
   }
+});
+
+
+test.each([true, false])('document rename and active nail follow commit order, rename first: %s', renameFirst => {
+  const pen = stroke(left, 'pen');
+  const rename = { type: 'rename-edit', nailId: left, rename: { before: 'Original', after: 'New name' } };
+  const paint = { type: 'commit', nailId: left, layer: pen };
+  const actions = renameFirst ? [rename, paint] : [paint, rename];
+  let state = actions.reduce(brushReducer, initialBrushHistory());
+  for (const direction of ['undo', 'redo']) {
+    for (const expected of direction === 'undo' ? [...actions].reverse() : actions) {
+      const entry = toolbarEdit(state, left, direction);
+      expect(entry.rename ?? entry.stroke).toEqual(expected.rename ?? pen.id);
+      state = edit(state, direction, entry.rename ? designNameScope : left);
+    }
+  }
+  expect(presentLayers(state)).toEqual([pen]);
+});
+
+test('a rename is accessible on another nail; branching preserves other nails’ redo', () => {
+  let state = edit(initialBrushHistory(), 'commit', right, stroke(right, 'other'));
+  state = edit(state, 'undo', right);
+  state = brushReducer(state, { type: 'rename-edit', nailId: left, rename: { before: 'A', after: 'B' } });
+  expect(toolbarEdit(state, right, 'undo').rename.after).toBe('B');
+  state = edit(state, 'undo', designNameScope);
+  state = edit(state, 'commit', left, stroke(left, 'new'));
+  expect(toolbarEdit(state, left, 'redo')).toBeUndefined();
+  expect(toolbarEdit(state, right, 'redo').stroke).toBe('other');
 });

@@ -101,7 +101,7 @@ export function createStroke(nailId, stroke, id, profile = detailApplication) {
 }
 
 export function initialBrushHistory(layers = []) {
-  return { layers, past: {}, future: {}, placementPast: {}, placementFuture: {}, baseline: layers, notice: '' };
+  return { layers, editOrder: 0, past: {}, future: {}, placementPast: {}, placementFuture: {}, baseline: layers, notice: '' };
 }
 
 export function presentLayers(state) {
@@ -122,6 +122,20 @@ function discardStrokeRedo(state, nailId) {
   const ids = new Set(abandoned.map(layer => layer.id));
   return { ...state, layers: state.layers.filter(layer => !ids.has(layer.id)),
     future: { ...state.future, [nailId]: [] } };
+}
+
+// The design name is document-wide. Only that scope and the active nail
+// participate in choosing the next toolbar entry.
+export const designNameScope = 'design-name';
+
+export function toolbarEdit(state, nailId, direction) {
+  const undo = direction === 'undo';
+  const stacks = undo ? state.placementPast : state.placementFuture;
+  const nail = stacks[nailId]?.at(-1);
+  const rename = stacks[designNameScope]?.at(-1);
+  if (!rename) return nail;
+  if (!nail) return rename;
+  return (undo ? rename.order > nail.order : rename.order < nail.order) ? rename : nail;
 }
 
 export function brushReducer(state, action) {
@@ -145,20 +159,26 @@ export function brushReducer(state, action) {
       placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
       placementFuture: { ...state.placementFuture, [nailId]: undo ? [...future, edit] : future.slice(0, -1) } };
   }
-  if (action.type === 'polish-edit') {
+  if (action.type === 'polish-edit' || action.type === 'rename-edit') {
     const next = discardStrokeRedo(state, nailId);
-    return { ...next,
-      placementPast: { ...next.placementPast, [nailId]: [...(next.placementPast[nailId] || []), { polish: action.polish }] },
-      placementFuture: { ...next.placementFuture, [nailId]: [] } };
+    const scope = action.rename ? designNameScope : nailId;
+    const order = state.editOrder + 1;
+    const entry = action.rename ? { order, rename: action.rename } : { order, polish: action.polish };
+    return { ...next, editOrder: order,
+      placementPast: { ...next.placementPast, [scope]: [...(next.placementPast[scope] || []), entry] },
+      placementFuture: { ...next.placementFuture, [nailId]: [], [designNameScope]: [] } };
   }
   // A failed edit must leave its redo branch intact. Validate first, then replay
   // against the pruned layers so placement snapshot indices remain correct.
   const next = applyEdit(state, action);
   let prepared = state;
-  for (const id of Object.keys(next.placementPast)) {
-    if (next.placementPast[id] !== state.placementPast[id]) prepared = discardStrokeRedo(prepared, id);
-  }
-  return prepared === state ? next : applyEdit(prepared, action);
+  if (next.placementPast === state.placementPast) return next;
+  const changed = Object.keys(next.placementPast).filter(id => next.placementPast[id] !== state.placementPast[id]);
+  if (!changed.length) return next;
+  for (const id of changed) prepared = discardStrokeRedo(prepared, id);
+  const committed = prepared === state ? next : applyEdit(prepared, action);
+  return { ...committed, editOrder: state.editOrder + 1,
+    placementFuture: { ...committed.placementFuture, [designNameScope]: [] } };
 }
 
 function applyEdit(state, action) {
@@ -180,7 +200,7 @@ function applyEdit(state, action) {
     const placementFuture = { ...state.placementFuture };
     for (const [nailId, ids] of idsByNail) {
       placementPast[nailId] = [...(placementPast[nailId] ?? []), {
-        ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids),
+        order: state.editOrder + 1, ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids),
       }];
       placementFuture[nailId] = [];
     }
@@ -194,7 +214,7 @@ function applyEdit(state, action) {
     return {
       ...state, layers,
       placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), {
-        ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids), nailCopy,
+        order: state.editOrder + 1, ids, before: stickerSnapshot(state.layers, ids), after: stickerSnapshot(layers, ids), nailCopy,
       }] },
       placementFuture: { ...state.placementFuture, [nailId]: [] },
     };
@@ -211,7 +231,7 @@ function applyEdit(state, action) {
   const nailId = (after[0] || before[0]).layer.payload.nailId;
   return {
     ...next,
-    placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { ids, before, after }] },
+    placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { order: state.editOrder + 1, ids, before, after }] },
     placementFuture: { ...state.placementFuture, [nailId]: [] },
   };
 }
@@ -229,7 +249,7 @@ function reduceLayers(state, { type, nailId, layer, snapshot, notice, id, transf
         return { ...state, notice: layer.payload.kind === ERASE ? 'The erase limit for this nail has been reached.' : 'The ' + layer.name + ' stroke limit for this nail has been reached.' };
       return { ...state, layers: [...layers, layer], past: { ...state.past, [nailId]: [...past, layer] },
         future: { ...state.future, [nailId]: [] },
-        placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { stroke: layer.id }] },
+        placementPast: { ...state.placementPast, [nailId]: [...(state.placementPast[nailId] || []), { order: state.editOrder + 1, stroke: layer.id }] },
         placementFuture: { ...state.placementFuture, [nailId]: [] },
         notice: '' };
     }
