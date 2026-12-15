@@ -46,22 +46,28 @@ def trace(page):
           const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
           ctx.drawImage(img,x,y,1,1,0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3);
         }""",[image,x,y])
-    def save():
-        command('Save Changes').click()
-        command('Save Changes').wait_for()
-        assert command('Save Changes').is_disabled()
+    def saved_after(previous):
+        page.wait_for_function('''([key, revision]) => {
+          const button = document.querySelector('button[aria-label="Save Changes"]');
+          return button?.disabled && JSON.parse(localStorage.getItem(key))?.revision > revision;
+        }''', arg=[key, previous['revision']])
         return read()
     assert mode('Pen').is_checked()
     for view in ['Left Hand','Right Hand','Full Set','Single Nail']:
         mode(view).check()
         assert hit.count()==1
+    # Returning from Right Hand / Full Set may leave Right Thumb selected.
+    # Paint on the saved fixture nail so reload and neighbor checks observe the same owner.
+    page.get_by_label('Active nail', exact=True).select_option('0')
+    assert desk.locator('[data-testid="nail-slot"][data-active=true]').get_attribute('aria-label') == 'Select Left Thumb'
     x,y=center()
     paper=pixel(x,y)
     swipe(x,y)
     ink=pixel(x,y)
     assert ink!=paper
-    initial=save()
-    assert len(initial['layers'])==1
+    initial=saved_after(json.loads(baseline))
+    stroke, = brush['appended_layers'](json.loads(baseline), initial)
+    assert stroke['payload']['kind'] == 'anitaset.detail-brush' and stroke['payload']['nailId'] == 'left-thumb'
     mode('Pen').focus()
     page.keyboard.press('ArrowRight')
     assert mode('Eraser').is_checked() and mode('Eraser').evaluate('e=>e===document.activeElement')
@@ -83,11 +89,14 @@ def trace(page):
       Storage.prototype.setItem=write;throw new DOMException('Fixture quota','QuotaExceededError')}}""")
     command('Save Changes').click()
     assert page.get_by_role('alert').is_visible() and command('Save Changes').is_enabled() and read()==initial
-    erased=save()
+    command('Save Changes').click()
+    erased=saved_after(initial)
     x,y=center()
     assert pixel(x,y)==paper, (paper,ink,pixel(x,y))
-    assert erased['layers'][0]==initial['layers'][0]
-    assert erased['layers'][1]['payload']['targets']==[initial['layers'][0]['id']]
+    mask, = brush['appended_layers'](initial, erased)
+    assert mask['payload']['kind'] == 'anitaset.detail-erase'
+    assert mask['payload']['targets'] == [stroke['id']]
+    assert mask['payload']['nailId'] == stroke['payload']['nailId']
     assert erased['metadata']['frenchTips']==json.loads(baseline)['metadata']['frenchTips']
     assert marks.locator('..').get_attribute('mask')
     page.mouse.click(x,y)
@@ -104,8 +113,10 @@ def trace(page):
     finger('touchEnd',x+6,y+4)
     pen('mouseMoved',x+3,y);pen('mouseReleased',x+3,y)
     assert marks.count()==2
-    painted=save()
-    assert painted['layers'][:2]==erased['layers']
+    painted=saved_after(erased)
+    later, = brush['appended_layers'](erased, painted)
+    assert later['payload']['kind'] == stroke['payload']['kind']
+    assert later['payload']['nailId'] == stroke['payload']['nailId']
     assert marks.nth(1).locator('..').get_attribute('mask') is None
     for name in ['Pen','Eraser','Pan']:
         mode(name).check()
@@ -146,6 +157,14 @@ def trace(page):
     mode('Single Nail').check()
     # Native touch scroll on the surrounding page or its scrollable properties panel.
     panel=page.locator('#design-properties-panel')
+    original_viewport = page.viewport_size
+    # At desktop height the compact Properties panel can fit without any overflow.
+    # Exercise native scrolling in the same mounted Brush panel at a shorter height.
+    if panel.evaluate('e=>e.scrollHeight-e.clientHeight < 80'):
+        page.set_viewport_size({**original_viewport, 'height': 480})
+        panel.locator('summary', has_text='Design Details').click()
+    assert panel.evaluate('e=>e.scrollHeight-e.clientHeight >= 65')
+    panel.evaluate('e=>{e.scrollTop=0}')
     region=panel.bounding_box()
     sx,sy=round(region['x']+region['width']/2),round(region['y']+min(region['height']*.8,150))
     def scroll_offset():
@@ -155,6 +174,7 @@ def trace(page):
     for delta in [10,25,45,65]: finger('touchMove',sx,sy-delta)
     finger('touchEnd',sx,sy-65)
     page.wait_for_function("before=>window.scrollY+document.querySelector('#design-properties-panel').scrollTop>before",arg=before,timeout=2500)
+    page.set_viewport_size(original_viewport)
     # Repeat the center contact with each actual mounted Hero clip.
     for shape in ['Almond','Coffin','Stiletto','Square','Round','Oval','Lipstick']:
         page.get_by_role('button',name='Nail Shape',exact=True).click()
@@ -162,11 +182,16 @@ def trace(page):
         page.get_by_role('tab',name='Brush',exact=True).click()
         mode('Pen').check()
         x,y=center()
+        before_shape_ink=read()
         swipe(x,y)
         mode('Eraser').check()
         x,y=center()
         page.mouse.click(x,y)
-        layers=save()['layers']
+        page.wait_for_function('''([key, count]) => {
+          const doc = JSON.parse(localStorage.getItem(key));
+          return doc.layers.length === count + 2 && doc.layers.at(-1)?.payload.kind === 'anitaset.detail-erase';
+        }''',arg=[key,len(before_shape_ink['layers'])])
+        layers=saved_after(before_shape_ink)['layers']
         assert layers[-1]['payload']['kind']=='anitaset.detail-erase'
         assert layers[-2]['id'] in layers[-1]['payload']['targets']
     print(page.viewport_size,'center RGB paper/ink/erased',paper,ink,paper)
@@ -174,8 +199,8 @@ def trace(page):
 
     # Measure local draft bytes and end-to-end reopening/painting; timings include login.
     for count,samples,target_count in [(16,32,4),(256,128,32)]:
-        size=page.evaluate("""([key,doc,n,samples,k])=>{
-          const [ink,erase]=doc.layers, layers=[];
+        size=page.evaluate("""([key,doc,ink,erase,n,samples,k])=>{
+          const layers=doc.layers.filter(l=>l.type!=='brush');
           for (let i=0;i<n;i++) {
             const p=structuredClone(ink);p.id='ink-'+i;
             p.payload.points=Array.from({length:samples},(_,j)=>({x:.15+.7*j/samples,y:.2+.6*i/n}));
@@ -189,7 +214,7 @@ def trace(page):
           }
           const text=JSON.stringify({...doc,layers});localStorage.setItem(key,text);
           return new Blob([text]).size;
-        }""",[key,painted,count,samples,target_count])
+        }""",[key,painted,stroke,mask,count,samples,target_count])
         start=time.perf_counter()
         page.reload()
         brush['login'](page)
@@ -284,6 +309,21 @@ def zoom_ownership(page):
         width.press('ArrowRight')
     radio('Eraser').check()
     page.get_by_role('slider',name='Eraser width').press('End')
+    # Cancel a clean gesture before any committed edits or pending autosave.
+    zoom(125)
+    radio('Pen').check()
+    x,y=tip()
+    event('mouse','down',x-3,y)
+    event('mouse','move',x+3,y)
+    assert owner()[1]
+    hit = page.locator('.studio-detail-brush-hit')
+    hit.dispatch_event('pointercancel', dict(pointerId=1, pointerType='mouse'))
+    event('mouse','up',x+3,y)
+    assert not owner()[1] and art()==0
+    assert all(command(name).is_disabled() for name in ('Undo','Redo','Save Changes'))
+    assert page.evaluate('k=>localStorage[k]',key)==initial
+
+    original = json.loads(initial)
     for level in [125,200,250]:
         zoom(level)
         endpoint_errors=[]
@@ -376,7 +416,16 @@ def zoom_ownership(page):
                 if tool=='Eraser':
                     command('Undo').click()
                 assert command('Undo').is_disabled() and art()==0
-        assert page.evaluate('k=>localStorage[k]',key)==initial
+        page.wait_for_function('''key => {
+            const save = document.querySelector('button[aria-label="Save Changes"]');
+            return save?.disabled && localStorage.getItem(key) !== null;
+        }''', arg=key)
+        stored = json.loads(page.evaluate('k=>localStorage[k]',key))
+        assert stored['revision'] >= original['revision']
+        assert stored['metadata']['updatedAt'] >= original['metadata']['updatedAt']
+        assert stored == {**original, 'revision': stored['revision'],
+                          'metadata': {**original['metadata'], 'updatedAt': stored['metadata']['updatedAt']}}
+
         reset.click()
         assert frame()[:2]==[0,0]
         print(page.viewport_size, level,'ink 4, navigation 5, interruptions 6; max endpoint error',max(endpoint_errors),'pan delta',deltas[0],flush=True)
