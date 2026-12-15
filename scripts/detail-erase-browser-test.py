@@ -66,6 +66,8 @@ def trace(page):
     ink=pixel(x,y)
     assert ink!=paper
     initial=saved_after(json.loads(baseline))
+    initial_bytes=page.evaluate("k=>localStorage[k]",key)
+    assert json.loads(initial_bytes)==initial
     stroke, = brush['appended_layers'](json.loads(baseline), initial)
     assert stroke['payload']['kind'] == 'anitaset.detail-brush' and stroke['payload']['nailId'] == 'left-thumb'
     mode('Pen').focus()
@@ -88,7 +90,11 @@ def trace(page):
     page.evaluate("""() => {const write=Storage.prototype.setItem;Storage.prototype.setItem=function(){
       Storage.prototype.setItem=write;throw new DOMException('Fixture quota','QuotaExceededError')}}""")
     command('Save Changes').click()
-    assert page.get_by_role('alert').is_visible() and command('Save Changes').is_enabled() and read()==initial
+    page.get_by_role('alert').wait_for(state='visible')
+    assert command('Save Changes').is_enabled()
+    assert page.evaluate('k=>localStorage[k]',key)==initial_bytes
+    x,y=center()
+    assert marks.locator('..').get_attribute('mask') and pixel(x,y)==paper
     command('Save Changes').click()
     erased=saved_after(initial)
     x,y=center()
@@ -99,6 +105,17 @@ def trace(page):
     assert mask['payload']['nailId'] == stroke['payload']['nailId']
     assert erased['metadata']['frenchTips']==json.loads(baseline)['metadata']['frenchTips']
     assert marks.locator('..').get_attribute('mask')
+    # Reopen in a second tab to preserve the active tab's undo history.
+    retry_bytes=page.evaluate('k=>localStorage[k]',key)
+    assert json.loads(retry_bytes)==erased
+    viewer=page.context.new_page()
+    viewer.goto(page.url)
+    brush['login'](viewer)
+    viewer.get_by_role('button',name='Open Saved Design',exact=True).click()
+    viewer.get_by_role('button',name=erased['metadata']['name'],exact=True).click()
+    viewer.locator('[data-brush-marks] [mask] polyline').first.wait_for(state='attached')
+    assert viewer.evaluate('k=>localStorage[k]',key)==retry_bytes
+    viewer.close()
     page.mouse.click(x,y)
     assert command('Save Changes').is_disabled()
     command('Undo').click()
@@ -441,8 +458,9 @@ if __name__=='__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
         for width,height in [(1440,900),(1024,768)]:
-            page=browser.new_page(viewport=dict(width=width,height=height),has_touch=True)
-            page.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
+            context=browser.new_context(viewport=dict(width=width,height=height),has_touch=True)
+            page=context.new_page()
+            context.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
                        else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page.goto(origin)
             brush['login'](page)
@@ -451,6 +469,6 @@ if __name__=='__main__':
             page.reload()
             brush['login'](page)
             trace(page)
-            page.close()
+            context.close()
         browser.close()
     server.shutdown()
