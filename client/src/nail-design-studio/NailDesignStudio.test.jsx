@@ -1,3 +1,4 @@
+import legacyDiagonal from './__fixtures__/negative-space-pre-415.json';
 import { heroArtistFoilCollections } from './HeroArtistFoils';
 import { foilHolidays } from './HeroShopSeasonalFoils';
 import { bloomingGelApplication } from './BloomingGel';
@@ -20,7 +21,20 @@ let container;
 let root;
 const click = async (element) => act(async () => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const effectButton = name => container.querySelector(`[aria-label="Effect"] button[value="${name}"]`);
-const chooseEffect = name => click(effectButton(name));
+// Retain regression coverage of the shelved editor without exposing it in production.
+jest.mock('../config/features', () => {
+  const actual = jest.requireActual('../config/features');
+  return { ...actual, features: { ...actual.features, marbleEffect: { ...actual.features.marbleEffect } } };
+});
+const marbleSwitch = require('../config/features').features.marbleEffect;
+afterEach(() => { marbleSwitch.enabled = false; });
+const chooseEffect = async name => {
+  if (name === 'Marble' && !marbleSwitch.enabled) {
+    marbleSwitch.enabled = true;
+    await act(async () => root.render(<NailDesignStudio />));
+  }
+  await click(effectButton(name));
+};
 const keyDown = async (element, key) => act(async () => element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
 const type = async (input, value) => act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
@@ -1341,6 +1355,71 @@ describe('DS-03 Polish Studio repair', () => {
     }
   });
 
+  it('keeps independent Right Middle veins on that nail across Full Set selection changes', async () => {
+    await click(container.querySelector('input[value="full"]'));
+    const slots = container.querySelectorAll('[data-testid="nail-slot"]');
+    await click(slots[7]);
+    await click([...container.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === 'Effects'));
+    await chooseEffect('Marble');
+    await click([...container.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === 'Brush'));
+    const paths = index => [...slots[index].querySelectorAll('[data-marble-stream] path[data-vein-component]')]
+      .map(path => path.getAttribute('d'));
+    const original = paths(7);
+    expect(original.length).toBeGreaterThan(0);
+    for (const index of [6, 7]) {
+      await click(slots[index]);
+      expect(slots[index].dataset.active).toBe('true');
+      expect(paths(6)).toEqual([]);
+      expect(paths(7)).toEqual(original);
+    }
+  });
+  it.each(['Current Nail', 'Left Hand', 'Full Set'])(
+    'keeps legacy veins until %s Apply, then restores their geometry only on Undo', async scope => {
+      const key = 'anitaset.hero-design.v1:nail-desk-hero';
+      const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy', shapeId: 'Almond', maskId: 'almond-mask' });
+      const cream = normalizePolishForFinish({ colorHex: '#425ADE' }, 'Cream');
+      const marble = heroEffectForPolish(normalizePolishForFinish(cream, 'Marble'));
+      saved.nail.effect = heroEffectForPolish(cream);
+      Object.assign(saved.metadata, { defaultNailPolish: cream, polishFormulations: Array(10).fill(cream),
+        marbleNailStates: { 'nail-2': marble.parameters, 'nail-7': marble.parameters } });
+      await act(async () => root.unmount());
+      window.localStorage.setItem(key, JSON.stringify(saved));
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      await click(container.querySelector('input[name="composition"][value="full"]'));
+      const slot = index => container.querySelectorAll('[data-testid="nail-slot"]')[index];
+      const veins = index => [...slot(index).querySelectorAll('[data-marble-stream] path[data-vein-component]')].map(node => node.getAttribute('d'));
+      const left = veins(2), right = veins(7);
+      expect(left.length).toBeGreaterThan(0);
+      expect(right.length).toBeGreaterThan(0);
+      await click(slot(2));
+      const tab = name => click([...container.querySelectorAll('[role="tab"]')].find(item => item.textContent === name));
+      await tab('Effects');
+      expect(effectButton('Marble')).toBeNull();
+      expect(container.querySelector('[data-marble-hit-target], [aria-label="Marble workspace mode"]')).toBeNull();
+      await tab('Polish');
+      expect(window.localStorage.getItem(key)).toBe(JSON.stringify(saved));
+      const preview = async () => {
+        const finish = container.querySelector('select[aria-label="Finish"]');
+        await act(async () => { finish.value = 'Cream'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
+      };
+      await preview();
+      await click(slot(1));
+      expect(veins(2)).toEqual(left);
+      await click(slot(2));
+      await preview();
+      await click([...container.querySelectorAll('input[name="polish-scope"]')].find(item => item.parentElement.textContent === scope));
+      await click(container.querySelector('.nail-design-studio__apply-polish'));
+      for (const action of ['Apply', 'Undo', 'Redo']) {
+        if (action !== 'Apply') await click(container.querySelector('button[aria-label="' + action + '"]'));
+        for (const index of [1, 2]) {
+          await click(slot(index));
+          expect(veins(2)).toEqual(action === 'Undo' ? left : []);
+          expect(veins(7)).toEqual(scope !== 'Full Set' || action === 'Undo' ? right : []);
+        }
+      }
+    });
+
   it('mounts missing-version legacy Marble as v1 without changing its seeded paths', () => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Marble', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = { id: 'Marble', version: '1', parameters: { baseColor: '#F2E9E7', veinColor: '#704F59', veinDensity: 1, marbleSeed: 'legacy-nail-desk-layout' } };
@@ -1788,6 +1867,71 @@ describe('DS-03 Polish Studio repair', () => {
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]')).toHaveLength(2);
   });
 
+  it('undoes selected berry coats from Index without losing a bare Thumb or independent Middle Marble', async () => {
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    const slots = () => container.querySelectorAll('[data-testid="nail-slot"]');
+    const tile = i => slots()[i].querySelector('[data-testid="stage-nail"]');
+    const toggle = i => act(async () => slots()[i].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+    await click(slots()[1]);
+    await editHex(container, '#1057BA');
+    await click(container.querySelector('.nail-design-studio__apply-polish'));
+    await toggle(0);
+    await toggle(1);
+    await click([...container.querySelectorAll('input[name="polish-scope"]')].find(item => item.parentElement.textContent === 'Selected Nails'));
+    await editHex(container, '#B50E48');
+    await click(container.querySelector('.nail-design-studio__apply-polish'));
+    await click(slots()[2]);
+    await click([...container.querySelectorAll('[role="tab"]')].find(item => item.textContent === 'Effects'));
+    await chooseEffect('Marble');
+    const vein = () => tile(2).querySelector('[data-marble-stream] path')?.getAttribute('d');
+    const original = vein();
+    expect(original).toBeTruthy();
+    await click(slots()[1]);
+    await click(container.querySelector('[aria-label="Undo"]'));
+    expect(tile(1).dataset.appliedPolishColor).toBe('#1057BA');
+    expect(tile(1).dataset.renderColor).toBe('#1057BA');
+    expect(tile(0).querySelector('[data-hero-base-surface]')).toBeTruthy();
+    expect(vein()).toBe(original);
+    await click(slots()[0]);
+    await click(container.querySelector('[aria-label="Redo"]'));
+    for (const index of [0, 1]) {
+      expect(tile(index).dataset.renderColor).toBe('#B50E48');
+      expect(tile(index).dataset.appliedPolishColor).toBe('#B50E48');
+    }
+    expect(vein()).toBe(original);
+  });
+
+  it.each([['Left Hand', 0, 5], ['Right Hand', 5, 5], ['Full Set', 0, 10]])(
+    'restores all bare targets for %s in one step', async (scope, start, count) => {
+      await click(container.querySelector('input[name="composition"][value="full"]'));
+      await click(container.querySelectorAll('[data-testid="nail-slot"]')[start]);
+      await click([...container.querySelectorAll('input[name="polish-scope"]')].find(item => item.parentElement.textContent === scope));
+      await editHex(container, '#B50E48');
+      await click(container.querySelector('.nail-design-studio__apply-polish'));
+      const colors = () => [...container.querySelectorAll('[data-testid="stage-nail"]')].map(tile =>
+        tile.querySelector('[data-hero-base-surface]') ? null : tile.dataset.renderColor);
+      const expected = Array(10).fill(null).fill('#B50E48', start, start + count);
+      expect(colors()).toEqual(expected);
+      await click(container.querySelector('[aria-label="Undo"]'));
+      expect(colors()).toEqual(Array(10).fill(null));
+      await click(container.querySelector('[aria-label="Redo"]'));
+      expect(colors()).toEqual(expected);
+    });
+
+  it('restores the bare nail on Undo after previewing and applying a first coat', async () => {
+    const stage = () => container.querySelector('[data-testid="stage-nail"]');
+    const command = label => container.querySelector(`button[aria-label="${label}"]`);
+    expect(stage().querySelector('[data-hero-base-surface]')).toBeTruthy();
+    await editHex(container, '#B50E48');
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Apply Polish'));
+    expect(stage().querySelector('[data-design-layer="polish"]')).toBeTruthy();
+    await click(command('Undo'));
+    expect(stage().querySelector('[data-hero-base-surface]')).toBeTruthy();
+    expect(stage().querySelector('[data-design-layer="polish"]')).toBeNull();
+    await click(command('Redo'));
+    expect(stage().querySelector('[data-design-layer="polish"]')).toBeTruthy();
+  });
+
   it('keeps same-color applied material formulations distinct and restores them from Project Palette', async () => {
     const finish = container.querySelector('select[aria-label="Finish"]');
     const apply = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Apply Polish');
@@ -2077,6 +2221,11 @@ describe('new Nail Design Studio command bar', () => {
   });
 
   it('renames inline with Enter and Escape while retaining save and history behavior', async () => {
+    const nameplate = () => container.querySelector('.nail-design-studio__design-name');
+    const originalName = nameplate().textContent;
+    const edit = container.querySelector('section[aria-label="Edit"]');
+    const undo = edit.querySelector('[aria-label="Undo"]');
+    const redo = edit.querySelector('[aria-label="Redo"]');
     await click(container.querySelector('.nail-design-studio__design-name'));
     let input = container.querySelector('input[aria-label="Rename design"]');
     await type(input, 'Summer Chrome Collection');
@@ -2090,6 +2239,15 @@ describe('new Nail Design Studio command bar', () => {
     await type(input, 'Cancelled name');
     await keyDown(input, 'Escape');
     expect(container.querySelector('.nail-design-studio__design-name').textContent).toBe('Summer Chrome Collection');
+    expect(redo.disabled).toBe(true);
+    await click(undo);
+    expect(nameplate().textContent).toBe(originalName);
+    expect(undo.disabled).toBe(true);
+    expect(redo.disabled).toBe(false);
+    await click(redo);
+    expect(nameplate().textContent).toBe('Summer Chrome Collection');
+    expect(undo.disabled).toBe(false);
+    expect(redo.disabled).toBe(true);
   });
 
   it('represents saving and saved states and correctly disables unavailable history', async () => {
@@ -2657,7 +2815,7 @@ describe('adaptive Nail Desk', () => {
 
     await click(button('Effects'));
     const effects = container.querySelector('[aria-label="Effects Studio"]');
-    expect([...effects.querySelectorAll('[aria-label="Effect"] button')].map(button => button.textContent)).toEqual(['Ombré', 'Marble', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Etching Tip', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
+    expect([...effects.querySelectorAll('[aria-label="Effect"] button')].map(button => button.textContent)).toEqual(['Ombré', 'Chrome', 'Cat Eye', 'Aura', 'Color Block', 'Etching Tip', 'Embossing', 'Liquid Aquarium', 'Encapsulation', 'Blooming Gel']);
     expect(effects.querySelector('[aria-label="Project Palette"]')).toBeNull();
     expect(effects.querySelector('[aria-label="Recently Used"]')).toBeNull();
     expect([...effects.querySelectorAll('button')].some((item) => item.textContent === 'Apply Polish')).toBe(false);
@@ -2708,6 +2866,40 @@ describe('adaptive Nail Desk', () => {
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount);
     await click([...container.querySelectorAll('button')].find((item) => item.textContent === 'Apply Polish'));
     expect(container.querySelectorAll('[data-testid="project-palette-swatch"]').length).toBe(paletteCount + 1);
+  });
+
+  it('reopens the pre-415 diagonal reveal without changing the artwork or neighboring nails', async () => {
+    // Fictional document authored using the Negative Space controls on 61425fb2.
+    const key = 'anitaset.hero-design.v1:nail-desk-hero';
+    localStorage.setItem(key, JSON.stringify(legacyDiagonal));
+    const open = async name => {
+      await click(button('Open Saved Design'));
+      const dialog = container.querySelector('[aria-label="Saved Designs"]');
+      await click([...dialog.querySelectorAll('li button')].find(item => item.getAttribute('aria-label') === name || item.textContent.includes(name)));
+    };
+    const checkReveal = () => {
+      const nail = container.querySelector('[data-testid="nail-slot"][data-active="true"]');
+      const region = nail.querySelector('mask [data-negative-space-region="diagonal-band"]');
+      expect(nail.getAttribute('aria-label')).toBe('Select Left Thumb');
+      expect(['x', 'y', 'width', 'height', 'transform'].map(attr => region.getAttribute(attr)))
+        .toEqual(['120.88', '-44.5', '65.12', '435', 'rotate(65 153.44 173)']);
+    };
+    await open(legacyDiagonal.metadata.name);
+    checkReveal();
+    expect(JSON.parse(localStorage.getItem(key))).toEqual(legacyDiagonal);
+    await click(container.querySelector('.nail-design-studio__design-name'));
+    const input = container.querySelector('input[aria-label="Rename design"]');
+    const newName = legacyDiagonal.metadata.name + ' Resaved';
+    await type(input, newName);
+    await keyDown(input, 'Enter');
+    await click(button('Save Changes'));
+    await open(newName);
+    checkReveal();
+    const saved = JSON.parse(localStorage.getItem(key));
+    expect(saved).toEqual({
+      ...legacyDiagonal, revision: legacyDiagonal.revision + 1,
+      metadata: { ...legacyDiagonal.metadata, name: newName, updatedAt: expect.any(String) },
+    });
   });
 
   const drawAtY = async y => {

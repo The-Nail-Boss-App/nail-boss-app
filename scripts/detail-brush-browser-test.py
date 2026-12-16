@@ -57,6 +57,15 @@ def assert_anchored(before, after):
     return drift
 
 
+def appended_layers(before, after):
+    """These gestures append records. Every existing record must keep its content and position."""
+    previous = before['layers']
+    layers = after['layers']
+    assert layers[:len(previous)] == previous
+    assert len({layer['id'] for layer in layers}) == len(layers)
+    return layers[len(previous):]
+
+
 def trace(page, viewport):
     page.set_viewport_size(viewport)
     key, saved = french_fixture(page)
@@ -187,7 +196,7 @@ def trace(page, viewport):
     size_button.click()
     size = page.get_by_role('slider', name='Nail size')
     size.press('End')
-    assert size.input_value() == '250'
+    assert size.input_value() == '300' and size.get_attribute('aria-valuetext') == '3 in'
     size_button.click()
     resized = relative_vertices(mark)
     assert abs(resized['height'] - fitted['height']) > 1
@@ -199,12 +208,18 @@ def trace(page, viewport):
     page.get_by_label('Finish', exact=True).select_option('Matte')
     active = page.locator('[data-testid="nail-slot"][data-active="true"]')
     assert active.locator('[data-material-profile="MatteMaterial"]').count() == 1
-    assert page.evaluate('k=>localStorage.getItem(k)',key) == saved
+    # A committed stroke and resize can autosave while the artist changes tools.
+    page.wait_for_function('''k => document.querySelector('button[aria-label="Save Changes"]:disabled')
+        && JSON.parse(localStorage[k]).layers.some(l => l.payload.kind==='anitaset.detail-brush' && l.payload.version===1)''', arg=key)
+    interim = json.loads(page.evaluate('k=>localStorage[k]',key))
+    intermediate_stroke, = appended_layers(json.loads(saved), interim)
+    assert intermediate_stroke['payload']['color'] == '#00FF00'
+    assert intermediate_stroke['payload']['nailId'] == 'right-middle'
+    assert interim['metadata']['frenchTips'] == json.loads(saved)['metadata']['frenchTips']
     page.get_by_role('button', name='Apply Polish', exact=True).click()
     page.get_by_role('tab', name='Effects', exact=True).click()
     effect = page.get_by_label('Effect', exact=True)
-    for value in ['ColorBlock', 'Marble']:
-        effect.select_option(value)
+    assert effect.get_by_role('button', name='Marble', exact=True).count() == 0
     page.get_by_role('tab', name='Brush', exact=True).click()
     bar = page.get_by_test_id('nail-design-studio-command-bar')
     def command(label):
@@ -220,7 +235,37 @@ def trace(page, viewport):
         page.mouse.down()
         page.mouse.move(x+(box['width']*2 if cross else 3),y+5,steps=3)
         page.mouse.up()
-    assert command('Undo').is_disabled()  # No Polish-history fallback on nail 7.
+    def settled_document():
+        page.wait_for_function('''() => !!document.querySelector('button[aria-label="Save Changes"]:disabled')''')
+        return read()
+
+    def streaks():
+        return active.locator('[data-marble-brush-streak]').evaluate_all(
+            "nodes => nodes.map(n => n.querySelector('polygon').getAttribute('points'))")
+
+    solid = settled_document()
+    assert solid['metadata']['polishFormulations'][6]['finish'] == 'Matte'
+    assert solid['layers'] == interim['layers']
+    page.get_by_role('button', name='Marble Brush', exact=True).click()
+    draw()
+    authored = streaks()
+    assert len(authored) == 5
+    command('Undo').click()
+    assert not streaks()
+    slot.click()
+    page.get_by_test_id('nail-slot').nth(1).click()
+    assert active.get_by_test_id('stage-nail').get_attribute('aria-label') == 'Hero Nail 7'
+    assert not streaks() and command('Redo').is_enabled()
+    command('Undo').click()
+    assert settled_document()['metadata']['polishFormulations'] == interim['metadata']['polishFormulations']
+    command('Redo').click()
+    assert settled_document()['metadata']['polishFormulations'] == solid['metadata']['polishFormulations']
+    command('Redo').click()
+    assert streaks() == authored
+    command('Undo').click()
+    assert not streaks()
+    page.get_by_role('button', name='Detail Brush', exact=True).click()
+
     draw()
     command('Undo').click()
     assert command('Redo').is_enabled()
@@ -233,7 +278,7 @@ def trace(page, viewport):
     command('Save Changes').click()
     page.wait_for_function("k=>JSON.parse(localStorage[k]).layers.filter(l=>l.payload.kind==='anitaset.detail-brush' && l.payload.version===1).length===2",arg=key)
     snapshot = read()
-    assert snapshot['layers'][:2] == json.loads(saved)['layers']
+    records = appended_layers(json.loads(saved), snapshot)
     assert snapshot['metadata']['fixtureTag']=='preserve-me'
     assert snapshot['metadata']['activeNailId'] == 'right-index'
     active_nail = page.locator('[data-testid="nail-slot"][data-active=true]')
@@ -241,7 +286,6 @@ def trace(page, viewport):
     active_mark = active_nail.locator('[data-brush-marks] polyline')
     saved_points = active_mark.get_attribute('points')
     saved_color = active_mark.get_attribute('stroke')
-    records = snapshot['layers'][2:]
     assert [r['payload']['nailId'] for r in records] == ['right-index','right-middle']
     assert len({r['id'] for r in records})==2
     assert any(p['x'] > 1 or p['x'] < 0 for p in records[1]['payload']['points'])
@@ -262,7 +306,8 @@ def trace(page, viewport):
     page.evaluate("""() => {window.originalSet = Storage.prototype.setItem;
         Storage.prototype.setItem=function(){throw new DOMException('Fixture quota','QuotaExceededError')}}""")
     command('Save Changes').click()
-    assert page.get_by_role('alert').is_visible() and read()==snapshot
+    page.get_by_role('alert').wait_for(state='visible')
+    assert 'Save failed' in page.get_by_role('alert').inner_text() and read()==snapshot
     page.evaluate('()=>Storage.prototype.setItem=window.originalSet')
     command('Undo').click()
     page.reload()
@@ -271,12 +316,18 @@ def trace(page, viewport):
     assert active_mark.get_attribute('points') == saved_points
     assert active_mark.get_attribute('stroke') == saved_color
     assert page.locator('[data-design-layer="french-tip"]').count() >= 1
+    command('Open Saved Design').click()
+    page.get_by_role('button', name=snapshot['metadata']['name'], exact=True).click()
+    assert active_mark.get_attribute('points') == saved_points
+    assert not streaks() and read() == snapshot
     page.get_by_label('Workspace View selector',exact=True).select_option('full')
     page.get_by_role('tab', name='Brush', exact=True).click()
     assert command('Undo').is_disabled() and command('Redo').is_disabled()
-    for index in range(10):
-        count = page.get_by_test_id('nail-slot').nth(index).locator('[data-brush-marks] polyline').count()
-        assert count == (1 if index in [6,7] else 0)
+    for hand in ('Left', 'Right'):
+        for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky'):
+            nail = page.get_by_role('button', name=f'Select {hand} {finger}', exact=True)
+            count = nail.locator('[data-brush-marks] polyline').count()
+            assert count == int(hand == 'Right' and finger in ('Index', 'Middle'))
     assert read()==snapshot
     # Exercise a brush-only save on a different, previously unpainted nail.
     page.get_by_test_id('nail-slot').nth(0).click()
@@ -287,9 +338,12 @@ def trace(page, viewport):
     command('Save Changes').wait_for()
     assert command('Save Changes').is_disabled()
     brush_only = read()
-    assert {k:v for k,v in brush_only.items() if k!='layers'} == {k:v for k,v in snapshot.items() if k!='layers'}
-    assert brush_only['layers'][:-1] == snapshot['layers']
-    assert brush_only['layers'][-1]['payload']['nailId']=='left-thumb'
+    extra, = appended_layers(snapshot, brush_only)
+    assert extra['payload']['kind'] == 'anitaset.detail-brush' and extra['payload']['nailId'] == 'left-thumb'
+    assert brush_only['metadata']['updatedAt'] > snapshot['metadata']['updatedAt']
+    assert brush_only == {**snapshot, 'layers': snapshot['layers'] + [extra],
+                          'revision': snapshot['revision'] + 1,
+                          'metadata': {**snapshot['metadata'], 'updatedAt': brush_only['metadata']['updatedAt']}}
     snapshot = brush_only
     draw()
     page.once('dialog',lambda dialog:dialog.accept())
@@ -303,7 +357,7 @@ def trace(page, viewport):
 def fan_roundtrip(page):
     key = 'anitaset.hero-design.v1:nail-desk-hero'
     page.get_by_role('tab', name='Brush', exact=True).click()
-    page.get_by_role('combobox', name='Brush', exact=True).select_option('anitaset.fan-brush')
+    page.get_by_role('group', name='Brush tools').get_by_role('button', name='Signature Fan Brush', exact=True).click()
     page.get_by_role('slider', name='Brush width').fill('12')
     page.get_by_role('slider', name='Bristle Spread').fill('100')
     page.get_by_role('slider', name='Opacity').fill('75')
@@ -343,7 +397,7 @@ def fan_roundtrip(page):
       return [p.x, p.y];
     }''')
     page.mouse.click(*ink)
-    masked = page.locator('[data-brush-marks] > g[mask]')
+    masked = page.locator('[data-brush-marks] [data-artwork-layer][mask]')
     assert masked.count() == 1
     bar.get_by_role('button', name='Undo', exact=True).click()
     assert masked.count() == 0
@@ -368,16 +422,16 @@ def fan_roundtrip(page):
 def angled_roundtrip(page):
     key = 'anitaset.hero-design.v1:nail-desk-hero'
     page.get_by_role('tab', name='Brush', exact=True).click()
-    page.get_by_role('combobox', name='Brush', exact=True).select_option('anitaset.angled-brush')
+    page.get_by_role('group', name='Brush tools').get_by_role('button', name='Angled Brush', exact=True).click()
     page.get_by_role('textbox', name='First color HEX').fill('#AD236B')
     page.get_by_role('textbox', name='Second color HEX').fill('#FFE7F3')
     width = page.get_by_role('slider', name='Brush width')
     width.press('End')
     assert width.input_value() == '24'
-    brush = page.get_by_role('combobox', name='Brush', exact=True)
-    brush.select_option('anitaset.fan-brush')
+    brush = page.get_by_role('group', name='Brush tools')
+    brush.get_by_role('button', name='Signature Fan Brush', exact=True).click()
     assert width.get_attribute('max') == '12'
-    brush.select_option('anitaset.angled-brush')
+    brush.get_by_role('button', name='Angled Brush', exact=True).click()
     assert width.input_value() == '24'
     target = page.locator('.studio-detail-brush-hit')
     target.scroll_into_view_if_needed()
@@ -409,7 +463,7 @@ def angled_roundtrip(page):
       return [p.x, p.y];
     }""")
     page.mouse.click(*ink)
-    masked = page.locator('[data-brush-marks] > g[mask]')
+    masked = page.locator('[data-brush-marks] [data-artwork-layer][mask]')
     assert masked.count() == 1
     bar.get_by_role('button', name='Save Design', exact=True).click()
     page.wait_for_function("k => JSON.parse(localStorage.getItem(k))?.layers.length === 2", arg=key)
@@ -423,6 +477,88 @@ def angled_roundtrip(page):
     login(page)
     assert masked.count() == 1
     assert marks.evaluate_all(read) == snapshot
+
+
+def first_coat_history(page, reload_after_undo):
+    key = 'anitaset.hero-design.v1:nail-desk-hero'
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    slots = page.get_by_test_id('nail-slot')
+
+    def command(label):
+        bar.get_by_role('button', name=label, exact=True).click()
+
+    def tab(label):
+        page.get_by_role('tab', name=label, exact=True).click()
+
+    def full_set():
+        page.get_by_label('Workspace View selector', exact=True).select_option('full')
+
+    def observed():
+        page.wait_for_function("""() => document.querySelector('button[aria-label="Save Changes"]:disabled') !== null""")
+        page.mouse.move(1, 1)
+        doc = page.evaluate('k => JSON.parse(localStorage[k])', key)
+        images = [slots.nth(i).get_by_test_id('stage-nail').screenshot(animations='disabled') for i in (0, 1)]
+        return doc, images
+
+    def paint(color):
+        tab('Polish')
+        field = page.get_by_label('Base Color HEX', exact=True)
+        field.fill(color)
+        field.press('Tab')
+        page.get_by_label('Finish', exact=True).select_option('Matte')
+        page.get_by_role('button', name='Apply Polish', exact=True).click()
+        tab('Brush')
+
+    def reopen(doc):
+        command('Open Saved Design')
+        page.get_by_role('dialog', name='Saved Designs').get_by_role('button', name=doc['metadata']['name'], exact=True).click()
+        full_set()
+        tab('Brush')
+
+    login(page)
+    full_set()
+    command('Save Design')
+    tab('Brush')
+    bare, neutral_images = observed()
+    paint('#B50E48')
+    painted, painted_images = observed()
+    formulation = painted['metadata']['polishFormulations'][0]
+    assert formulation['colorHex'] == '#B50E48' and formulation['finish'] == 'Matte'
+    assert 'left-thumb' not in painted['metadata']['unpaintedNails']
+    assert painted_images[0] != neutral_images[0] and painted_images[1] == neutral_images[1]
+    command('Undo')
+    restored, images = observed()
+    assert restored['metadata']['polishFormulations'] == bare['metadata']['polishFormulations']
+    assert restored['metadata']['unpaintedNails'] == bare['metadata']['unpaintedNails']
+    assert restored['layers'] == bare['layers'] and images == neutral_images
+    if reload_after_undo:
+        page.reload()
+        login(page)
+        full_set()
+        tab('Brush')
+        assert observed() == (restored, neutral_images)
+        reopen(restored)
+        assert observed() == (restored, neutral_images)
+    else:
+        command('Redo')
+        redone, images = observed()
+        assert images == painted_images
+        for field in ('polishFormulations', 'unpaintedNails'):
+            assert redone['metadata'][field] == painted['metadata'][field]
+        reopen(redone)
+        assert observed() == (redone, painted_images)
+        paint('#3355AA')
+        recolored, images = observed()
+        assert recolored['metadata']['polishFormulations'][0]['colorHex'] == '#3355AA'
+        assert images[0] != painted_images[0] and images[1] == painted_images[1]
+        tab('Polish')
+        slots.nth(1).click()
+        slots.nth(0).click()
+        command('Undo')
+        tab('Brush')
+        previous, images = observed()
+        assert previous['metadata']['polishFormulations'][0] == formulation
+        assert 'left-thumb' not in previous['metadata']['unpaintedNails'] and images == painted_images
 
 
 if __name__ == '__main__':
@@ -443,6 +579,12 @@ if __name__ == '__main__':
             login(page)
             trace(page,{'width':w,'height':h})
             page.close()
+            coat_page = browser.new_page(viewport={'width': w, 'height': h})
+            coat_page.route('**/*', lambda r: r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
+                            else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            coat_page.goto(origin)
+            first_coat_history(coat_page, reload_after_undo=w == 1440)
+            coat_page.close()
             fan_page = browser.new_page(viewport={'width':w,'height':h})
             fan_page.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
                        else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())

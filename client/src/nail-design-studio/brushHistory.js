@@ -167,6 +167,23 @@ function discardStrokeRedo(state, nailId) {
     future: { ...state.future, [nailId]: [] } };
 }
 
+// A group is a single entry shared by every target. Never step past newer
+// work on another nail, even when replay starts from a different member.
+function availableEdit(stacks, id) {
+  const edit = stacks[id]?.at(-1);
+  return edit?.polishGroup?.some(item => stacks[item.nailId]?.at(-1) !== edit) ? undefined : edit;
+}
+
+function discardGroups(state, ids) {
+  const abandoned = new Set(ids.flatMap(id => state.placementFuture[id] || []).filter(edit => edit.polishGroup));
+  if (!abandoned.size) return state;
+  const placementFuture = { ...state.placementFuture };
+  for (const id of Object.keys(placementFuture)) {
+    placementFuture[id] = placementFuture[id].filter(edit => !abandoned.has(edit));
+  }
+  return { ...state, placementFuture };
+}
+
 // The design name is document-wide. Only that scope and the active nail
 // participate in choosing the next toolbar entry.
 export const designNameScope = 'design-name';
@@ -174,7 +191,7 @@ export const designNameScope = 'design-name';
 export function toolbarEdit(state, nailId, direction) {
   const undo = direction === 'undo';
   const stacks = undo ? state.placementPast : state.placementFuture;
-  const nail = stacks[nailId]?.at(-1);
+  const nail = availableEdit(stacks, nailId);
   const rename = stacks[designNameScope]?.at(-1);
   if (!rename) return nail;
   if (!nail) return rename;
@@ -188,8 +205,18 @@ export function brushReducer(state, action) {
     const undo = action.type.startsWith('undo');
     const past = state.placementPast[nailId] || [];
     const future = state.placementFuture[nailId] || [];
-    const edit = (undo ? past : future).at(-1);
+    const edit = availableEdit(undo ? state.placementPast : state.placementFuture, nailId);
     if (!edit) return state;
+    if (edit.polishGroup) {
+      const placementPast = { ...state.placementPast };
+      const placementFuture = { ...state.placementFuture };
+      const [from, to] = undo ? [placementPast, placementFuture] : [placementFuture, placementPast];
+      for (const { nailId: id } of edit.polishGroup) {
+        from[id] = from[id].slice(0, -1);
+        to[id] = [...(to[id] || []), edit];
+      }
+      return { ...state, placementPast, placementFuture };
+    }
     let next = state;
     if (edit.stroke) {
       next = reduceLayers(state, { type: undo ? 'undo' : 'redo', nailId });
@@ -200,11 +227,26 @@ export function brushReducer(state, action) {
       placementPast: { ...state.placementPast, [nailId]: undo ? past.slice(0, -1) : [...past, edit] },
       placementFuture: { ...state.placementFuture, [nailId]: undo ? [...future, edit] : future.slice(0, -1) } };
   }
-  if (action.type === 'polish-edit' || action.type === 'rename-edit') {
-    const next = discardStrokeRedo(state, nailId);
+  if (action.type === 'polish-group') {
+    const ids = action.items.map(item => item.nailId);
+    if (!ids.length || new Set(ids).size !== ids.length) return state;
+    const next = ids.reduce(discardStrokeRedo, discardGroups(state, ids));
+    const order = state.editOrder + 1;
+    const entry = { order, polishGroup: action.items };
+    const placementPast = { ...next.placementPast };
+    const placementFuture = { ...next.placementFuture, [designNameScope]: [] };
+    for (const id of ids) {
+      placementPast[id] = [...(placementPast[id] || []), entry];
+      placementFuture[id] = [];
+    }
+    return { ...next, editOrder: order, placementPast, placementFuture };
+  }
+  if (['polish-edit', 'rename-edit', 'marble-edit'].includes(action.type)) {
+    const next = discardStrokeRedo(discardGroups(state, [nailId]), nailId);
     const scope = action.rename ? designNameScope : nailId;
     const order = state.editOrder + 1;
-    const entry = action.rename ? { order, rename: action.rename } : { order, polish: action.polish };
+    const field = { 'polish-edit': 'polish', 'rename-edit': 'rename', 'marble-edit': 'marble' }[action.type];
+    const entry = { order, [field]: action[field] };
     return { ...next, editOrder: order,
       placementPast: { ...next.placementPast, [scope]: [...(next.placementPast[scope] || []), entry] },
       placementFuture: { ...next.placementFuture, [nailId]: [], [designNameScope]: [] } };
@@ -215,7 +257,7 @@ export function brushReducer(state, action) {
   if (next.placementPast === state.placementPast) return next;
   const changed = Object.keys(next.placementPast).filter(id => next.placementPast[id] !== state.placementPast[id]);
   if (!changed.length) return next;
-  let prepared = state;
+  let prepared = discardGroups(state, changed);
   for (const id of changed) {
     if (next.future[id]?.length) prepared = discardStrokeRedo(prepared, id);
   }

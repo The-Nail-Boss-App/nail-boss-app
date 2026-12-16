@@ -183,3 +183,33 @@ test('undoing a nail replacement restores interleaved layers after another nail 
   expect(presentLayers(state)).toEqual([a, other, b, thumbSticker]);
   expect(presentLayers(edit(state, 'redo', index))).toEqual([other, replacement, thumbSticker]);
 });
+
+test('group replay waits for newer artwork and drops abandoned redo on every member', () => {
+  const items = [left, right].map(nailId => ({ nailId }));
+  let state = brushReducer(initialBrushHistory([]), { type: 'polish-group', items });
+  const group = toolbarEdit(state, left, 'undo');
+  expect(group.polishGroup).toEqual(items);
+  expect(toolbarEdit(state, right, 'undo')).toBe(group);
+  state = edit(state, 'commit', right, stroke(right, 'later'));
+  expect(toolbarEdit(state, left, 'undo')).toBeUndefined();
+  expect(edit(state, 'undo', left)).toBe(state);
+  state = edit(state, 'undo', right);
+  state = edit(state, 'undo', left);
+  expect(toolbarEdit(state, right, 'redo')).toBe(group);
+  const replay = edit(state, 'redo', right);
+  expect(toolbarEdit(replay, left, 'undo')).toBe(group);
+  expect(toolbarEdit(replay, right, 'redo').stroke).toBeTruthy();
+  const branch = edit(state, 'commit', left, stroke(left, 'branch'));
+  expect(toolbarEdit(branch, right, 'redo').stroke).toBeTruthy();
+  expect(toolbarEdit(branch, left, 'redo')).toBeUndefined();
+});
+
+test('group redo waits for earlier work on every target', () => {
+  const items = [left, right].map(nailId => ({ nailId }));
+  const start = edit(initialBrushHistory([]), 'commit', left, stroke(left, 'prior'));
+  const group = brushReducer(start, { type: 'polish-group', items });
+  const undone = edit(edit(group, 'undo', right), 'undo', left);
+  expect(toolbarEdit(undone, right, 'redo')).toBeUndefined();
+  expect(edit(undone, 'redo', right)).toBe(undone);
+  expect(toolbarEdit(edit(undone, 'redo', left), right, 'redo').polishGroup).toEqual(items);
+});

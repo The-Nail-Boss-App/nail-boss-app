@@ -12,15 +12,14 @@ const bar = studio.slice(barStart, ribbonStart);
 assert(barStart >= 0 && barStart < ribbonStart, 'Command Bar precedes the Nail Kit category toolbar');
 assert.match(bar, /<h1><span>Nail<\/span><span>Design Studio<sup>™<\/sup><\/span><\/h1>/, 'studio title has two approved stacked lines');
 assert(!bar.includes('anitaset-logo'), 'Command Bar has no AnitaSet logo');
-for (const heading of ['Design', 'Edit', 'Publish', 'Info']) assert(bar.includes(`<h2>${heading}</h2>`), `${heading} heading is represented`);
+for (const heading of ['Design', 'Edit', 'Publish']) assert(bar.includes(`<h2>${heading}</h2>`), `${heading} heading is represented`);
 execFileSync('npm', [
   'test', '--prefix', 'client', '--', '--runInBand', '--runTestsByPath',
-  'src/nail-design-studio/NailDesignStudio.test.jsx', '--testNamePattern', 'new Nail Design Studio command bar',
+  'src/nail-design-studio/NailDesignStudio.test.jsx', '--testNamePattern', 'new Nail Design Studio command bar|supports roving focus with arrows',
 ], { stdio: 'inherit', env: { ...process.env, CI: 'true' } });
 assert.match(studio, /onBlur=\{commitRename\}/, 'blur commits inline rename');
 assert.match(studio, /event\.key === 'Enter'[\s\S]*event\.key === 'Escape'/, 'Enter commits and Escape cancels inline rename');
 assert.match(studio, /maxLength=\{64\}/, 'inline rename retains an explicit length rule');
-assert.match(studio, /disabled: !history\.length[\s\S]*disabled: !future\.length/, 'Undo and Redo use correct disabled state');
 assert.match(styles, /command-bar \{[\s\S]*grid-template-columns:[\s\S]*height: 84px;[\s\S]*padding: 10px 24px 8px;/, 'desktop Command Bar uses approved bounded grid and dimensions');
 assert.match(styles, /command-button \{[\s\S]*border: 0;[\s\S]*border-radius: 0;[\s\S]*background: transparent;/, 'commands use an unboxed treatment');
 assert.match(styles, /design-control \{[\s\S]*height: 48px;[\s\S]*padding: 7px 14px 6px;/, 'Current Design uses the approved nameplate sizing');
