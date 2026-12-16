@@ -394,7 +394,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     return { shapeId, length };
   }));
   const [geometryScope, setGeometryScope] = useState('full');
-  const initialPolish = draft.document?.metadata.activePolishFormulation;
+  const startsOnBlock = draft.document?.nail.effect.id === 'ColorBlock';
+  const initialPolish = startsOnBlock
+    ? metadata.defaultNailPolish ?? metadata.activePolishFormulation
+    : draft.document?.metadata.activePolishFormulation;
   const [designName, setDesignName] = useState(heroState.document.metadata.name);
   const [otherDirty, setOtherDirty] = useState(false);
   const editVersion = useRef(0);
@@ -422,6 +425,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const [selectedNails, setSelectedNails] = useState([]);
   const [nailPolishes, setNailPolishes] = useState(() => Array.from({ length: 10 }, (_, i) => metadata.polishFormulations?.[i] ?? null));
   const [defaultNailPolish] = useState(() => {
+    // A legacy block's two region colors and a selected nail's explicit coat
+    // are independent of the base shared by the unpainted regions.
+    if (draft.source?.nail.effect.id === 'ColorBlock') {
+      const base = metadata.defaultNailPolish ?? (startsOnBlock ? initialPolish : null);
+      return normalizePolishForFinish(base ?? {}, base?.finish ?? 'Cream');
+    }
     const persisted = metadata.defaultNailPolish ?? initialPolish;
     if (persisted) return normalizePolishForFinish(persisted, persisted.finish);
     const effect = draft.document?.nail.effect;
@@ -1321,13 +1330,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     if (heroDocument.nail.effect.id !== 'ColorBlock' && activeToolId === 'polish' && showActivePolishPreview && !isBare(activeNailIndex) && !nailPolishes[activeNailIndex]) {
       setPolishPreviews(current => ({ ...current, [activeNailIndex]: activeFormulation }));
     }
+    const storedFormulation = nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish;
     if (tileEffects[index].id === 'ColorBlock') {
+      setFinishFormulation(storedFormulation);
+      setPolishName(storedFormulation.name || 'Blush Royalty');
       setSelectedFinish('ColorBlock');
       heroEffectEngine.invalidate();
       setHeroState(current => updateHeroEffect(current, tileEffects[index], heroEvents.current));
       return;
     }
-    const storedFormulation = nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish;
     const storedMarble = tileEffects[index].id === 'Marble' ? tileEffects[index].parameters : undefined;
     if (heroDocument.nail.effect.id === 'NegativeSpace' && !nailPolishes[index] && !storedMarble) return;
     const source = storedMarble ? { ...(storedFormulation || activeFormulation), ...storedMarble, colorHex: storedMarble.baseColor, finish: 'Marble', marbleSetCoordination } : storedFormulation;
