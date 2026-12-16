@@ -3030,10 +3030,15 @@ describe('adaptive Nail Desk', () => {
     expect(nail().querySelector('[data-design-layer="polish"]')).toBeNull();
   });
 
-  it.each([false, true])('keeps inherited diagonal Color Block across selection, save and reopen (override %s)', async override => {
+  it.each([
+    [true, 0, null], [true, 1, null], [false, 0, null], [false, 1, null],
+    [true, 0, '#6842B1'], [true, 1, '#6842B1'],
+  ])('keeps inherited diagonal Color Block across selection, save and reopen (override %s, active %i, base %s)', async (override, active, base) => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Diagonal', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = colorBlockEffect({ primaryColor: '#123456', secondaryColor: '#ABCDEF', direction: 'diagonal', splitPosition: .34 });
     if (override) saved.metadata.polishFormulations = [null, normalizePolishForFinish({ colorHex: '#139447' }, 'Cream')];
+    if (base) saved.metadata.defaultNailPolish = normalizePolishForFinish({ colorHex: base }, 'Cream');
+    const expectedBase = base ?? '#D94C70';
     const key = 'anitaset.hero-design.v1:nail-desk-hero';
     const mount = async () => {
       await act(async () => root.unmount());
@@ -3052,12 +3057,14 @@ describe('adaptive Nail Desk', () => {
           expect(block).toBeNull();
           expect(slot(i).querySelector('[data-testid="stage-nail"]').dataset.renderColor).toBe('#139447');
         } else {
+          expect(slot(i).querySelector('[data-testid="stage-nail"]').dataset.renderColor).toBe(expectedBase);
           expect(block?.dataset.splitPosition).toBe('0.34');
           expect([...block.querySelectorAll('[data-color-block-region]')].map(n => n.getAttribute('fill'))).toEqual(['#ABCDEF', '#123456']);
         }
       }
     };
-    for (const i of [1, 0, 1]) { await click(slot(i)); check(); }
+    check();
+    for (const i of [1, 0, 1, active]) { await click(slot(i)); check(); }
     expect(localStorage.getItem(key)).toBe(JSON.stringify(saved));
     await click(container.querySelector('.nail-design-studio__design-name'));
     const input = container.querySelector('input[aria-label="Rename design"]');
@@ -3066,6 +3073,9 @@ describe('adaptive Nail Desk', () => {
     await click(button('Save Changes'));
     const reopened = JSON.parse(localStorage.getItem(key));
     expect(reopened.metadata.name).toBe('Diagonal Resaved');
+    expect(reopened.metadata.activePolishFormulation.colorHex).toBe(override && active === 1 ? '#139447' : expectedBase);
+    expect(reopened.metadata.defaultNailPolish.colorHex).toBe(expectedBase);
+    if (override) expect(reopened.metadata.polishFormulations[1]).toEqual(saved.metadata.polishFormulations[1]);
     expect(reopened.nail.effect).toEqual(saved.nail.effect);
     await click(button('Open Saved Design'));
     await click(container.querySelector('[aria-label="Saved Designs"] li button'));
