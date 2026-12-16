@@ -294,7 +294,15 @@ function readDraft(id = legacyDesignId) {
     const effect = persistedEffect?.id === 'Marble'
       ? { ...persistedEffect, parameters: { ...persistedParameters, marbleGeometryVersion: persistedParameters.marbleGeometryVersion ?? 1 } }
       : mountedEffect || heroEffectForPolish(normalized);
-    const document = { ...source, nail: { ...source.nail, effect } };
+    // A legacy Color Block belongs to the document. Mount a selected nail's
+    // explicit coat without replacing the inherited effect in the saved source.
+    const index = Math.max(0, Array.from({ length: 10 }, (_, i) => brushNailId(i)).indexOf(source.metadata.activeNailId));
+    const coat = source.metadata.polishFormulations?.[index];
+    const localMarble = source.metadata.marbleNailStates?.[`nail-${index}`];
+    const activeEffect = effect.id !== 'ColorBlock' ? effect
+      : localMarble ? { id: 'Marble', version: '1', parameters: localMarble }
+      : coat ? heroEffectForPolish(coat) : effect;
+    const document = { ...source, nail: { ...source.nail, effect: activeEffect } };
     return { id, raw, source, document };
   } catch {
     return { raw, error: invalidNotice };
@@ -881,6 +889,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   const heroLightingEngine = heroEffectRegistry.current.resolve('Hero Lighting Engine');
   const showActivePolishPreview = activeToolId !== 'polish' || applicationScope !== 'selected' ||
     selectedNails.includes(activeNailIndex);
+  const inheritedBlock = draft.source?.nail.effect.id === 'ColorBlock' ? draft.source.nail.effect : null;
   const tileEffects = useMemo(() => nailDocuments.map((document, index) => {
     const id = `nail-${index}`;
     const active = index === activeNailIndex;
@@ -892,8 +901,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     const parameters = marbleNailStates[id] ?? (member ? marbleNailStates[marbleSetCoordination.sourceNailId] ??
       (current.id === 'Marble' ? current.parameters : undefined) : undefined);
     if (parameters) return { id: 'Marble', version: '1', parameters };
+    if (inheritedBlock && !nailPolishes[index] && !polishPreviews[index]) return inheritedBlock;
     return heroEffectForPolish(nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish);
-  }), [nailDocuments, activeNailIndex, showActivePolishPreview, marbleNailStates, marbleSetCoordination, nailPolishes, polishPreviews, defaultNailPolish]);
+  }), [inheritedBlock, nailDocuments, activeNailIndex, showActivePolishPreview, marbleNailStates, marbleSetCoordination, nailPolishes, polishPreviews, defaultNailPolish]);
   const nailRenderStyles = useMemo(() => {
     return nailDocuments.map((document, index) => {
       const surface = nailSurfaces[index];
@@ -1259,14 +1269,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         ? normalizePolishForFinish({ ...marble, colorHex: marble.baseColor }, 'Marble')
         : preview?.controls.formulation ?? before ?? polishPreviews[index] ?? defaultNailPolish;
       bareBeforePolishPreview.current.delete(nailId);
-      return { index, nailId, before, after: activeFormulation, original, marble,
+      const block = !before && !marble && !polishPreviews[index] && !isBare(index) ? inheritedBlock : null;
+      return { index, nailId, before, after: activeFormulation, original, marble, block,
         bareIndex: preview?.index ?? unpainted.indexOf(nailId),
         wasBare: Boolean(preview) || isBare(index), previewControls: preview?.controls };
     });
     if (applicationScope === 'current') {
       const item = items[0];
       const original = item.original;
-      const before = item.previewControls ?? { formulation: original, finish: original.finish, effect: heroEffectForPolish(original) };
+      const before = item.previewControls ?? { formulation: original, finish: item.block?.id ?? original.finish, effect: item.block ?? heroEffectForPolish(original) };
       dispatchBrush({ type: 'polish-edit', nailId: currentNail,
         polish: { ...item, controls: { before, after: polishControls() } } });
     } else dispatchBrush({ type: 'polish-group', items });
@@ -1307,8 +1318,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     resetGelDraft();
     setPlayingAquarium(false);
     setActiveNailIndex(index);
-    if (index !== activeNailIndex && activeToolId === 'polish' && showActivePolishPreview && !isBare(activeNailIndex) && !nailPolishes[activeNailIndex]) {
+    if (heroDocument.nail.effect.id !== 'ColorBlock' && activeToolId === 'polish' && showActivePolishPreview && !isBare(activeNailIndex) && !nailPolishes[activeNailIndex]) {
       setPolishPreviews(current => ({ ...current, [activeNailIndex]: activeFormulation }));
+    }
+    if (tileEffects[index].id === 'ColorBlock') {
+      setSelectedFinish('ColorBlock');
+      heroEffectEngine.invalidate();
+      setHeroState(current => updateHeroEffect(current, tileEffects[index], heroEvents.current));
+      return;
     }
     const storedFormulation = nailPolishes[index] ?? polishPreviews[index] ?? defaultNailPolish;
     const storedMarble = tileEffects[index].id === 'Marble' ? tileEffects[index].parameters : undefined;
@@ -1628,7 +1645,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
       // Keep compatibility data outside the mounted tools' normalized view.
       const previous = lastSavedDocument.current;
       const document = !otherDirty && previous ? { ...previous, layers } : {
-        ...defaultDocument, layers, nail: { ...defaultDocument.nail, effect: documentEffect },
+        ...defaultDocument, layers, nail: { ...defaultDocument.nail, effect: inheritedBlock ?? documentEffect },
         metadata: { ...heroDocument.metadata, ...(metadata.unpaintedNails || unpainted.length ? { unpaintedNails: unpainted } : {}), ...(activeNailIndex || metadata.activeNailId ? { activeNailId: currentNail } : {}), name: designName, polishFormulations: nailPolishes, defaultNailPolish, polishPreviews,
           activePolishFormulation: isBare(activeNailIndex) ? null : polishForNail(activeNailIndex), frenchTips, marbleSetCoordination, marbleNailStates: savedMarbleStates, chromeTints, inspirationPins, nailGeometry },
       };
@@ -1710,10 +1727,11 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         return [...bare].sort((a, b) => order.indexOf(a) - order.indexOf(b));
       });
       const coat = direction === 'undo' ? active.original : active.after;
-      setSelectedFinish(coat.finish);
+      const block = direction === 'undo' ? active.block : null;
+      setSelectedFinish(block?.id ?? coat.finish);
       setFinishFormulation(coat);
       setPolishName(coat.name || polishName);
-      changeHero(current => updateHeroEffect(current, heroEffectForPolish(coat), heroEvents.current));
+      changeHero(current => updateHeroEffect(current, block ?? heroEffectForPolish(coat), heroEvents.current));
     }
     if (edit.polish) {
       replayMarble([edit.polish], direction === 'undo');
@@ -1726,7 +1744,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         // document. Replay polish controls only while that document represents
         // one of this edit's two original effects.
         const currentEffect = JSON.stringify(heroDocument.nail.effect);
-        if (edit.polish.marble || Object.values(edit.polish.controls).some(state => JSON.stringify(state.effect) === currentEffect)) {
+        if (edit.polish.marble || edit.polish.block || Object.values(edit.polish.controls).some(state => JSON.stringify(state.effect) === currentEffect)) {
           changeHero(current => updateHeroEffect(current, controls.effect, heroEvents.current));
         }
       }

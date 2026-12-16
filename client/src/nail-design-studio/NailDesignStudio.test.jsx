@@ -3030,6 +3030,62 @@ describe('adaptive Nail Desk', () => {
     expect(nail().querySelector('[data-design-layer="polish"]')).toBeNull();
   });
 
+  it.each([false, true])('keeps inherited diagonal Color Block across selection, save and reopen (override %s)', async override => {
+    const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Diagonal', shapeId: 'Almond', maskId: 'almond-mask' });
+    saved.nail.effect = colorBlockEffect({ primaryColor: '#123456', secondaryColor: '#ABCDEF', direction: 'diagonal', splitPosition: .34 });
+    if (override) saved.metadata.polishFormulations = [null, normalizePolishForFinish({ colorHex: '#139447' }, 'Cream')];
+    const key = 'anitaset.hero-design.v1:nail-desk-hero';
+    const mount = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<NailDesignStudio />));
+      await click(container.querySelector('input[name="composition"][value="full"]'));
+      await click(button('Brush'));
+    };
+    localStorage.setItem(key, JSON.stringify(saved));
+    await mount();
+    const slot = i => container.querySelectorAll('[data-testid="nail-slot"]')[i];
+    const check = () => {
+      for (const i of [0, 1, 2]) {
+        const block = slot(i).querySelector('[data-effect-layer="color-block"]');
+        if (override && i === 1) {
+          expect(block).toBeNull();
+          expect(slot(i).querySelector('[data-testid="stage-nail"]').dataset.renderColor).toBe('#139447');
+        } else {
+          expect(block?.dataset.splitPosition).toBe('0.34');
+          expect([...block.querySelectorAll('[data-color-block-region]')].map(n => n.getAttribute('fill'))).toEqual(['#ABCDEF', '#123456']);
+        }
+      }
+    };
+    for (const i of [1, 0, 1]) { await click(slot(i)); check(); }
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(saved));
+    await click(container.querySelector('.nail-design-studio__design-name'));
+    const input = container.querySelector('input[aria-label="Rename design"]');
+    await type(input, 'Diagonal Resaved');
+    await keyDown(input, 'Enter');
+    await click(button('Save Changes'));
+    const reopened = JSON.parse(localStorage.getItem(key));
+    expect(reopened.metadata.name).toBe('Diagonal Resaved');
+    expect(reopened.nail.effect).toEqual(saved.nail.effect);
+    await click(button('Open Saved Design'));
+    await click(container.querySelector('[aria-label="Saved Designs"] li button'));
+    await click(container.querySelector('input[name="composition"][value="full"]'));
+    check();
+    await mount();
+    check();
+    await click(slot(0));
+    check();
+    await click(button('Polish'));
+    const finish = container.querySelector('select[aria-label="Finish"]');
+    await act(async () => { finish.value = 'Cream'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(container.querySelector('.nail-design-studio__apply-polish'));
+    expect(slot(0).querySelector('[data-effect-layer="color-block"]')).toBeNull();
+    await click(container.querySelector('button[aria-label="Undo"]'));
+    check();
+    await click(container.querySelector('button[aria-label="Redo"]'));
+    expect(slot(0).querySelector('[data-effect-layer="color-block"]')).toBeNull();
+  });
+
   it('mounts saved legacy Color Block designs and stages new artwork from their original colors', async () => {
     const saved = createHeroDesignDocument({ id: 'nail-desk-hero', name: 'Legacy Color Block', shapeId: 'Almond', maskId: 'almond-mask' });
     saved.nail.effect = colorBlockEffect({ primaryColor: '#123456', secondaryColor: '#ABCDEF', direction: 'diagonal', splitPosition: .34 });
