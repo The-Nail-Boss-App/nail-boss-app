@@ -219,8 +219,7 @@ def trace(page, viewport):
     page.get_by_role('button', name='Apply Polish', exact=True).click()
     page.get_by_role('tab', name='Effects', exact=True).click()
     effect = page.get_by_label('Effect', exact=True)
-    for label in ['Color Block', 'Marble']:
-        effect.get_by_role('button', name=label, exact=True).click()
+    assert effect.get_by_role('button', name='Marble', exact=True).count() == 0
     page.get_by_role('tab', name='Brush', exact=True).click()
     bar = page.get_by_test_id('nail-design-studio-command-bar')
     def command(label):
@@ -236,7 +235,37 @@ def trace(page, viewport):
         page.mouse.down()
         page.mouse.move(x+(box['width']*2 if cross else 3),y+5,steps=3)
         page.mouse.up()
-    assert command('Undo').is_disabled()  # No Polish-history fallback on nail 7.
+    def settled_document():
+        page.wait_for_function('''() => !!document.querySelector('button[aria-label="Save Changes"]:disabled')''')
+        return read()
+
+    def streaks():
+        return active.locator('[data-marble-brush-streak]').evaluate_all(
+            "nodes => nodes.map(n => n.querySelector('polygon').getAttribute('points'))")
+
+    solid = settled_document()
+    assert solid['metadata']['polishFormulations'][6]['finish'] == 'Matte'
+    assert solid['layers'] == interim['layers']
+    page.get_by_role('button', name='Marble Brush', exact=True).click()
+    draw()
+    authored = streaks()
+    assert len(authored) == 5
+    command('Undo').click()
+    assert not streaks()
+    slot.click()
+    page.get_by_test_id('nail-slot').nth(1).click()
+    assert active.get_by_test_id('stage-nail').get_attribute('aria-label') == 'Hero Nail 7'
+    assert not streaks() and command('Redo').is_enabled()
+    command('Undo').click()
+    assert settled_document()['metadata']['polishFormulations'] == interim['metadata']['polishFormulations']
+    command('Redo').click()
+    assert settled_document()['metadata']['polishFormulations'] == solid['metadata']['polishFormulations']
+    command('Redo').click()
+    assert streaks() == authored
+    command('Undo').click()
+    assert not streaks()
+    page.get_by_role('button', name='Detail Brush', exact=True).click()
+
     draw()
     command('Undo').click()
     assert command('Redo').is_enabled()
@@ -277,7 +306,8 @@ def trace(page, viewport):
     page.evaluate("""() => {window.originalSet = Storage.prototype.setItem;
         Storage.prototype.setItem=function(){throw new DOMException('Fixture quota','QuotaExceededError')}}""")
     command('Save Changes').click()
-    assert page.get_by_role('alert').is_visible() and read()==snapshot
+    page.get_by_role('alert').wait_for(state='visible')
+    assert 'Save failed' in page.get_by_role('alert').inner_text() and read()==snapshot
     page.evaluate('()=>Storage.prototype.setItem=window.originalSet')
     command('Undo').click()
     page.reload()
@@ -286,6 +316,10 @@ def trace(page, viewport):
     assert active_mark.get_attribute('points') == saved_points
     assert active_mark.get_attribute('stroke') == saved_color
     assert page.locator('[data-design-layer="french-tip"]').count() >= 1
+    command('Open Saved Design').click()
+    page.get_by_role('button', name=snapshot['metadata']['name'], exact=True).click()
+    assert active_mark.get_attribute('points') == saved_points
+    assert not streaks() and read() == snapshot
     page.get_by_label('Workspace View selector',exact=True).select_option('full')
     page.get_by_role('tab', name='Brush', exact=True).click()
     assert command('Undo').is_disabled() and command('Redo').is_disabled()
@@ -445,6 +479,88 @@ def angled_roundtrip(page):
     assert marks.evaluate_all(read) == snapshot
 
 
+def first_coat_history(page, reload_after_undo):
+    key = 'anitaset.hero-design.v1:nail-desk-hero'
+    bar = page.get_by_test_id('nail-design-studio-command-bar')
+    slots = page.get_by_test_id('nail-slot')
+
+    def command(label):
+        bar.get_by_role('button', name=label, exact=True).click()
+
+    def tab(label):
+        page.get_by_role('tab', name=label, exact=True).click()
+
+    def full_set():
+        page.get_by_label('Workspace View selector', exact=True).select_option('full')
+
+    def observed():
+        page.wait_for_function("""() => document.querySelector('button[aria-label="Save Changes"]:disabled') !== null""")
+        page.mouse.move(1, 1)
+        doc = page.evaluate('k => JSON.parse(localStorage[k])', key)
+        images = [slots.nth(i).get_by_test_id('stage-nail').screenshot(animations='disabled') for i in (0, 1)]
+        return doc, images
+
+    def paint(color):
+        tab('Polish')
+        field = page.get_by_label('Base Color HEX', exact=True)
+        field.fill(color)
+        field.press('Tab')
+        page.get_by_label('Finish', exact=True).select_option('Matte')
+        page.get_by_role('button', name='Apply Polish', exact=True).click()
+        tab('Brush')
+
+    def reopen(doc):
+        command('Open Saved Design')
+        page.get_by_role('dialog', name='Saved Designs').get_by_role('button', name=doc['metadata']['name'], exact=True).click()
+        full_set()
+        tab('Brush')
+
+    login(page)
+    full_set()
+    command('Save Design')
+    tab('Brush')
+    bare, neutral_images = observed()
+    paint('#B50E48')
+    painted, painted_images = observed()
+    formulation = painted['metadata']['polishFormulations'][0]
+    assert formulation['colorHex'] == '#B50E48' and formulation['finish'] == 'Matte'
+    assert 'left-thumb' not in painted['metadata']['unpaintedNails']
+    assert painted_images[0] != neutral_images[0] and painted_images[1] == neutral_images[1]
+    command('Undo')
+    restored, images = observed()
+    assert restored['metadata']['polishFormulations'] == bare['metadata']['polishFormulations']
+    assert restored['metadata']['unpaintedNails'] == bare['metadata']['unpaintedNails']
+    assert restored['layers'] == bare['layers'] and images == neutral_images
+    if reload_after_undo:
+        page.reload()
+        login(page)
+        full_set()
+        tab('Brush')
+        assert observed() == (restored, neutral_images)
+        reopen(restored)
+        assert observed() == (restored, neutral_images)
+    else:
+        command('Redo')
+        redone, images = observed()
+        assert images == painted_images
+        for field in ('polishFormulations', 'unpaintedNails'):
+            assert redone['metadata'][field] == painted['metadata'][field]
+        reopen(redone)
+        assert observed() == (redone, painted_images)
+        paint('#3355AA')
+        recolored, images = observed()
+        assert recolored['metadata']['polishFormulations'][0]['colorHex'] == '#3355AA'
+        assert images[0] != painted_images[0] and images[1] == painted_images[1]
+        tab('Polish')
+        slots.nth(1).click()
+        slots.nth(0).click()
+        command('Undo')
+        tab('Brush')
+        previous, images = observed()
+        assert previous['metadata']['polishFormulations'][0] == formulation
+        assert 'left-thumb' not in previous['metadata']['unpaintedNails'] and images == painted_images
+
+
 if __name__ == '__main__':
     assert os.environ['NODE_ENV'] == 'test' and os.environ['DATABASE_URL'] == ''
     fixture = Path(os.environ['ANITASET_TEST_DB_FILE'])
@@ -463,6 +579,12 @@ if __name__ == '__main__':
             login(page)
             trace(page,{'width':w,'height':h})
             page.close()
+            coat_page = browser.new_page(viewport={'width': w, 'height': h})
+            coat_page.route('**/*', lambda r: r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
+                            else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            coat_page.goto(origin)
+            first_coat_history(coat_page, reload_after_undo=w == 1440)
+            coat_page.close()
             fan_page = browser.new_page(viewport={'width':w,'height':h})
             fan_page.route('**/*',lambda r:r.fulfill(json=[]) if r.request.url.startswith(origin+'/api/')
                        else r.continue_() if r.request.url.startswith(origin+'/') else r.abort())

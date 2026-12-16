@@ -5,6 +5,7 @@ export const features = Object.freeze({
   materials: Object.freeze({
     hybridJellyRenderer: Object.freeze({ enabled: true }),
   }),
+  marbleEffect: Object.freeze({ enabled: false }),
   shapes: Object.freeze({
     duck: Object.freeze({ enabled: false }),
   }),

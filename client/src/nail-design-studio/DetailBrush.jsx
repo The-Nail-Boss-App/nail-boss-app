@@ -502,7 +502,14 @@ export const DetailBrushLayer = memo(function DetailBrushLayer({ strokes = [], e
     discard(event);
     if (mode === 'Eraser') {
       const target = event.currentTarget;
-      const inside = (x,y) => target.isPointInFill(new DOMPoint(x,y));
+      // Older SVG implementations require an SVGPoint from the owning SVG.
+      // Reuse one point for all local hit tests in this gesture.
+      const point = target.ownerSVGElement?.createSVGPoint?.() ?? new DOMPoint();
+      const inside = (x, y) => {
+        point.x = x;
+        point.y = y;
+        return target.isPointInFill(point);
+      };
       stroke.targets = baseEtching ? [BASE_POLISH_ETCH] : eraseTargets(strokes.filter(eraseEligible), stroke, bounds, inside);
       if (stroke.targets.length > 256) { commit(null, 'One erase can affect at most 256 strokes.'); return; }
       if (!stroke.targets.length) return;
