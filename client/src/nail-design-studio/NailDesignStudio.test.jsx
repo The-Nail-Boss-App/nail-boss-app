@@ -2906,7 +2906,10 @@ describe('adaptive Nail Desk', () => {
     const hit = container.querySelector('.studio-detail-brush-hit');
     hit.getScreenCTM = () => ({ inverse: () => ({}) });
     hit.setPointerCapture = () => {};
-    hit.isPointInFill = () => true;
+    // Simulate browsers that reject a generic DOMPoint in isPointInFill.
+    const svgPoint = {};
+    hit.ownerSVGElement.createSVGPoint = () => svgPoint;
+    hit.isPointInFill = point => point === svgPoint && Number.isFinite(point.x) && Number.isFinite(point.y);
     for (const [eventType, x] of [['pointerdown', 108], ['pointerup', 128]]) {
       const event = new MouseEvent(eventType, { bubbles: true, clientX: x, clientY: y });
       Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
