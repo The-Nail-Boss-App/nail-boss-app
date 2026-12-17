@@ -1,12 +1,13 @@
-import { projectSurface } from './handSurface';
+import { finishNail, rigidAccent } from './handRelief.js';
+import { projectSurface } from './handSurface.js';
 // Coordinates in the 1122 x 1402 source portrait. Cuticle centre, bed width,
 // axis rotation, foreshortening. Studio order starts with the thumb.
 const anchors = [
-  [297, 688, 124, -54, 0.95],
-  [448, 319, 99, 8, 1],
-  [592, 381, 109, 17, 1],
-  [719, 476, 102, 24, 1],
-  [819, 579, 83, 32, 0.99],
+  [302, 680, 124, -57, 0.95],
+  [448, 318, 99, 10, 1],
+  [591, 381, 109, 19, 1],
+  [718, 477, 102, 26, 1],
+  [817, 579, 83, 31, 0.99],
 ];
 export const widths = {
   Narrow: 0.89,
@@ -14,7 +15,11 @@ export const widths = {
   Wide: 1.09,
   'Extra Wide': 1.17,
 };
-function trim(sheet, i, mask, matte) {
+function compression(bed, finger) {
+  const pitch = Math.min(1, Math.max(0, (bed.height / bed.width - 2.35) / 1.75));
+  return 1 - [.32, .28, .36, .27, .26][finger] * pitch;
+}
+function trim(sheet, i, mask, matte, raised) {
   const tile = document.createElement('canvas');
   tile.width = 480;
   tile.height = 960;
@@ -43,12 +48,21 @@ function trim(sheet, i, mask, matte) {
     width: x2 - x1 + 1,
     height: y2 - y1 + 1,
   };
-  return projectSurface(source, bed, { x1, y1, x2, y2 }, i, matte);
+  const plate = projectSurface(source, bed, { x1, y1, x2, y2 }, i, matte);
+  let accents = null;
+  if (raised) {
+    const { pixels, single } = raised;
+    if (single) accents = rigidAccent(pixels, plate, compression(bed, i));
+    accents ??= projectSurface(pixels, bed, {
+      x1: 0, y1: 0, x2: pixels.width - 1, y2: pixels.height - 1,
+    }, i, false, true);
+  }
+  return finishNail(plate, accents, i);
 }
-export function prepareHand(sheet, geometry, nails) {
+export function prepareHand(sheet, geometry, nails, raised) {
   if (sheet.width !== 2400 || sheet.height !== 1920)
     throw Error('Select a transparent full-set Original PNG.');
-  return anchors.map((_, i) => trim(sheet, i, geometry?.[i], nails?.[i]?.polish?.finish === "Matte"));
+  return anchors.map((_, i) => trim(sheet, i, geometry?.[i], nails?.[i]?.polish?.finish === "Matte", raised?.[i]));
 }
 export function drawHand(canvas, photo, tiles, width = 'Standard', logo, positions = anchors) {
   canvas.width = 2244;
@@ -58,15 +72,11 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo, positio
   c.imageSmoothingQuality = 'high';
   c.drawImage(photo, 0, 0, 1122, 1402);
   if (!tiles) return;
-  // Let long extensions follow a more parallel direction and project
-  // into the palm. The thumb sits behind the four curled fingers.
-  const longAngles = [-51, 9, 15, 17, 20];
-  const placed = positions.map(([x, y, base, start, f], i) => {
+  // Length changes foreshortening, never the measured cuticle-to-tip axis.
+  const placed = positions.map(([x, y, base, angle, f], i) => {
     const { tile, bed, x1, y1, w, h } = tiles[i];
     const sx = (base * widths[width]) / bed.width;
-    const pitch = Math.min(1, Math.max(0, (bed.height / bed.width - 2.35) / 1.75));
-    const sy = ((base * f) / bed.width) * (1 - 0.27 * pitch);
-    const angle = start + pitch * (longAngles[i] - start);
+    const sy = ((base * f) / bed.width) * compression(bed, i);
     const left = (x1 - bed.cx) * sx,
       top = (y1 - bed.top) * sy;
     return { tile, x1, y1, w, h, x, y, left, top, W: w * sx, H: h * sy, angle };

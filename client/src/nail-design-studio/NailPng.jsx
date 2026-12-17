@@ -67,7 +67,7 @@ function frame(svg) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export async function nailPng(nodes, background, onGeometry) {
+export async function nailPng(nodes, background, onGeometry, raised = null) {
   const set = nodes.length === 10;
   if (!set && nodes.length !== 1) throw new Error('Incomplete set');
   const result = canvas(WIDTH * (set ? 5 : 1), HEIGHT * (set ? 2 : 1));
@@ -116,13 +116,48 @@ export async function nailPng(nodes, background, onGeometry) {
       if (!assets.has(src)) assets.set(src, await imageData(src));
       el.setAttribute('href', assets.get(src));
     }
+    // Only lift the final raised group. Flattened custom stacks must retain
+    // their original occlusion, and all other export formats stay untouched.
+    const layer = svg.lastElementChild;
+    if (raised && index < 5 && layer?.hasAttribute('data-raised-stickers')) {
+      const separate = svg.cloneNode(false);
+      for (const defs of svg.querySelectorAll(':scope > defs')) separate.append(defs.cloneNode(true));
+      separate.append(layer);
+      // A dome reflects the large softbox and the darker palm below it.
+      for (const gradient of layer.querySelectorAll('[data-hardware="Dome Stud"] radialGradient')) {
+        gradient.setAttribute('cx', '.34');
+        gradient.setAttribute('cy', '.28');
+        gradient.setAttribute('r', '.74');
+        gradient.replaceChildren();
+        for (const [offset, color] of [
+          [0, '#ffffff'], [.13, '#fffdf6'], [.18, '#e9dccc'], [.31, '#a49b96'],
+          [.49, '#4d3a39'], [.60, '#26191d'], [.72, '#806d67'],
+          [.86, '#fff0dc'], [1, '#443333'],
+        ]) {
+          const stop = document.createElementNS(gradient.namespaceURI, 'stop');
+          stop.setAttribute('offset', String(offset));
+          stop.setAttribute('stop-color', color);
+          gradient.append(stop);
+        }
+      }
+      for (const el of layer.querySelectorAll('[filter^="drop-shadow"]')) el.removeAttribute('filter');
+      const surface = canvas(WIDTH, HEIGHT).getContext('2d');
+      await rasterize(separate, surface, 0, 0);
+      raised[index] = {
+        pixels: surface.getImageData(0, 0, WIDTH, HEIGHT),
+        single: layer.querySelectorAll('[data-sticker-id]').length === 1,
+      };
+    }
+    await rasterize(svg, ctx, (index % 5) * WIDTH, Math.floor(index / 5) * HEIGHT);
+  }
+  async function rasterize(svg, context, x, y) {
     const xml = new XMLSerializer().serializeToString(svg);
     const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
     try {
       const image = new Image();
       image.src = url;
       await image.decode();
-      paintTiles(ctx, image, (index % 5) * WIDTH, Math.floor(index / 5) * HEIGHT);
+      paintTiles(context, image, x, y);
     } finally {
       URL.revokeObjectURL(url);
     }

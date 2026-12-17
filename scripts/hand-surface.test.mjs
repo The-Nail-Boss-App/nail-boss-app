@@ -45,3 +45,31 @@ test('projected hand tiles preserve alpha, overhangs and matte finish', t => {
   assert.ok(brighter > 50);
   assert.equal(a.data[4 * (a.width * (matte.bed.top + 100) + matte.bed.cx) + 3], 110);
 });
+
+import { drawHand, widths } from '../client/src/nail-design-studio/hand.js';
+import { models } from '../client/src/nail-design-studio/handModels.js';
+
+test('short and long extensions follow the same five bed axes at every width', () => {
+  for (const model of Object.values(models)) {
+    const expected = model.anchors?.map(a => a[3]) ?? [-57, 10, 19, 26, 31];
+    for (const width of Object.keys(widths)) {
+      for (const height of [100, 450]) {
+        const tiles = expected.map(() => ({
+          tile: {}, bed: { cx: 50, top: 0, width: 100, height },
+          x1: 0, y1: 0, w: 100, h: height,
+        }));
+        const angles = [];
+        const colorPasses = [];
+        const ctx = {
+          scale() {}, save() {}, restore() {}, transform() {},
+          translate(x) { this.at = x; },
+          rotate(angle) { if (this.at >= 0) angles.push(Math.round(angle * 180 / Math.PI)); },
+          drawImage(image) { if (image && this.at >= 0) colorPasses.push(image); },
+        };
+        drawHand({ getContext: () => ctx }, null, tiles, width, null, model.anchors);
+        assert.deepEqual(colorPasses, tiles.map(t => t.tile));
+        assert.deepEqual(angles, expected);
+      }
+    }
+  }
+});
