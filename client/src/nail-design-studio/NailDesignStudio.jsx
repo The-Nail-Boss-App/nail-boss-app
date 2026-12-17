@@ -1681,6 +1681,16 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
       });
       await waitForDeskPaint();
       lastSavedDocument.current = await adapter.save(snapshot);
+      if (savingIntent?.copy && targetId !== savedDesignId.current) {
+        setExportFields(fields => {
+          const preferences = { ...fields };
+          for (const key of ['title', 'presentationTitle', 'price', 'duration', 'message', 'booking', 'reference',
+            'occasion', 'appointment', 'contact', 'notes', 'materials', 'steps', 'fingers', 'sizes']) {
+            delete preferences[key];
+          }
+          return preferences;
+        });
+      }
       savedDesignId.current = targetId;
       expectedRaw.current = JSON.stringify(lastSavedDocument.current);
       if (intent.current === savingIntent) intent.current = null;
