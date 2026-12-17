@@ -1,0 +1,63 @@
+dialog.export-center {
+  color-scheme: dark;
+  --ec-pink: #ff88ce;
+  color: #fff5fa;
+  background: #151218;
+  border: 1px solid #6c3857;
+  border-radius: 20px;
+  box-shadow: 0 18px 88px #000b;
+  width: min(960px, 96vw);
+  height: min(860px, 94dvh);
+  max-width: 96vw;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  font: 14px/1.4 system-ui, sans-serif;
+  text-align: left;
+}
+.export-center[open] {display: grid; grid-template-rows: auto auto minmax(0,1fr) auto}
+.export-center * {box-sizing:border-box}
+.export-center::backdrop {background:#060309cc}
+.export-center :is(.ec-header,nav,.ec-footer,.ec-move) {display:flex;align-items:center;gap:10px;justify-content:space-between}
+.export-center .ec-header {padding:14px 20px 8px}
+.export-center h2 {font:600 25px/1.2 Georgia,serif;color:#fff7fd;margin:0}
+.export-center nav {justify-content:flex-start;padding:0 20px 13px}
+.export-center button {border-radius:10px;background:#281e29;border:1px solid #644055;min-height:40px;padding:7px 14px;color:#fff;cursor:pointer;font:600 14px/1.2 system-ui}
+.export-center .ec-header button {font-size:23px;line-height:1;padding:0;width:40px}
+.export-center nav button {color:var(--ec-pink);flex:1}
+.export-center button[aria-pressed=true],.export-center button:enabled:hover {box-shadow:inset 0 0 0 1px var(--ec-pink);background:#46233d;border-color:var(--ec-pink);color:white}
+.export-center button:disabled {opacity:.48;cursor:default}
+.export-center :focus-visible {outline:2px solid var(--ec-pink);outline-offset:2px}
+.export-center .ec-content {display:grid;grid-template-columns:1.45fr 1fr;min-height:0;border-block:1px solid #493040}
+.export-center .ec-preview {display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:0;padding:18px;background:#0c0b10;gap:10px}
+.export-center canvas {display:block;min-height:0;max-width:100%;max-height:100%;object-fit:contain}
+.export-center .ec-png {background:#37323c}
+.export-center .ec-move {gap:8px}
+.export-center .ec-move span {min-width:58px;text-align:center}
+.export-center fieldset {display:block;margin:0;padding:14px 20px 22px;min-width:0;border:0;overflow:auto;overscroll-behavior:contain}
+.export-center legend {float:left;color:#fff;font-size:17px;font-weight:700;padding:0 0 8px;width:100%}
+.export-center label {display:block;clear:both;font:600 13px/1.5 system-ui;color:#ffb9df;margin:8px 0}
+.export-center :is(input,textarea,select) {width:100%;max-width:none;min-width:0;border:1px solid #614356;color:#fff;background:#0f0d12;border-radius:8px;padding:9px;font:15px/1.35 system-ui;min-height:40px;height:auto;margin-top:4px}
+.export-center textarea {resize:vertical;min-height:74px}
+.export-center .ec-pair {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.export-center p,.export-center small,.export-center li {font-size:13px;line-height:1.45;color:#d6c7d2;margin:7px 0;overflow-wrap:anywhere}
+.export-center [role=alert] {color:#ffa4b1}
+.export-center ol {padding-left:20px}
+.export-center .ec-detail {border-block:1px solid #56354e;padding:12px 0;touch-action:pan-y}
+.export-center .ec-detail button {font-size:20px}
+.export-center .ec-footer {padding:12px 18px;justify-content:flex-end}
+.export-center .ec-footer button:last-child {background:#ff85c9;color:#200c1a;border-color:#ff85c9}
+.export-center .ec-footer span {margin-right:auto}
+@media(max-width:700px) {
+  dialog.export-center {width:98vw;height:97dvh;max-height:97dvh;border-radius:14px}
+  .export-center :is(.ec-header,nav,.ec-footer) {padding:8px 10px;gap:5px}
+  .export-center nav button,.export-center .ec-footer button {padding:7px;font-size:13px}
+  .export-center .ec-content {display:block;overflow:auto;overscroll-behavior:contain}
+  .export-center .ec-preview {height:47dvh;min-height:245px;padding:10px}
+  .export-center fieldset {overflow:visible;padding:10px 15px}
+  .export-center :is(input,textarea,select) {font-size:16px}
+  .export-center .ec-footer {flex-wrap:wrap}
+  .export-center .ec-footer span:empty {display:none}
+  .export-center .ec-footer button {flex:1;min-height:44px}
+}

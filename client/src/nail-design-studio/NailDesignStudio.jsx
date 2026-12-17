@@ -1,4 +1,4 @@
-import { NailExport } from './NailPng';
+import { ExportCenter } from './ExportCenter';
 import { DeskLight, DeskReflection, OriginalGloss } from './DiffusedLighting';
 import { OmbreColorFields, OmbrePreview } from './Ombre';
 import { ColorBlockRegions, surfaceEffectDraft, surfaceEffects, SurfaceEffectFields } from './SurfaceEffects';
@@ -371,7 +371,7 @@ function CommandIcon({ name }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={ICON_PATHS[name]} /></svg>;
 }
 
-const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, ref) {
+const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, artist }, ref) {
   const lastSavedDocument = useRef(draft.source);
   const expectedRaw = useRef(draft.raw);
   const savedDesignId = useRef(draft.id);
@@ -1798,6 +1798,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
     else if (navigator.clipboard) await navigator.clipboard.writeText(window.location.href);
   };
   const stage = useRef(null);
+  const [exportFields, setExportFields] = useState({});
   const [exportOpen, setExportOpen] = useState(false);
   const stageNails = exportOpen ? visibleNails.concat(nailSurfaces.flatMap((_, index) =>
     visibleNails.some(nail => nail.index === index) ? [] : [{ index, exportOnly: true }])) : visibleNails;
@@ -2029,7 +2030,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
         </section>
       </header>
 
-      {exportOpen && <NailExport stage={stage} name={designName} activeIndex={activeNailIndex} onClose={() => setExportOpen(false)}/>}
+      {exportOpen && <ExportCenter stage={stage} name={designName} activeIndex={activeNailIndex}
+        artist={artist} fields={exportFields} onChange={setExportFields} onClose={() => setExportOpen(false)}
+        nails={nailDocuments.map(({ nail }, index) => ({
+          finger: (index < 5 ? 'Left ' : 'Right ') + FINGER_NAMES[index % 5],
+          shape: nail.shape.id, length: nail.length,
+          polish: isBare(index) ? null : polishForNail(index),
+          layers: (artworkByNail[brushNailId(index)] ?? []).filter(layer => layer.visible && layer.opacity !== 0),
+        }))} />}
       {savedDesignsOpen && !confirmation && <div role="dialog" aria-label="Saved Designs" className="studio-local-draft">
         <strong>Saved Designs</strong>
         {listed?.error && <p role="status">{listed.error}</p>}
@@ -2597,10 +2605,10 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen }, r
   );
 });
 
-const NailDesignStudio = forwardRef(function NailDesignStudio(_, ref) {
+const NailDesignStudio = forwardRef(function NailDesignStudio({ artist }, ref) {
   const [session, setSession] = useState(() => ({ generation: 0, draft: mostRecentDesign() }));
   const open = draft => setSession(previous => ({ generation: previous.generation + 1, draft }));
-  return <StudioWorkspace key={session.generation} ref={ref} draft={session.draft} onOpen={open} />;
+  return <StudioWorkspace artist={artist} key={session.generation} ref={ref} draft={session.draft} onOpen={open} />;
 });
 
 export default NailDesignStudio;

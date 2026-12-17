@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { nailPng } from './NailPng';
+import { blueprint, checkedLink, clientCard, layerRecipe, pdfBlob, pngBlob } from './exportDocuments';
+import './ExportCenter.css';
+
+const formats = { card: 'Client Card', blueprint: 'Nail Blueprint', png: 'PNG' };
+
+function Field({ label, value, onChange, multiline, maxLength = 60, ...props }) {
+  const Input = multiline ? 'textarea' : 'input';
+  return <label>{label}<Input {...props} maxLength={maxLength} value={value ?? ''}
+    onChange={event => onChange(event.target.value)} /></label>;
+}
+
+async function picture(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
+
+function PngPreview({ image }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    canvas.width = image.width;
+    canvas.height = image.height;
+    canvas.getContext('2d').drawImage(image, 0, 0);
+  }, [image]);
+  return <canvas ref={ref} className="ec-png" aria-label="PNG preview" />;
+}
+
+function PagePreview({ page }) {
+  const ref = useRef(null);
+  useEffect(() => { page.render(ref.current); }, [page]);
+  return <canvas ref={ref} aria-label="Export preview" />;
+}
+
+export function ExportCenter({ stage, name, artist, fields, onChange, activeIndex, nails, onClose }) {
+  const dialog = useRef(null);
+  const touch = useRef(null);
+  const [format, setFormat] = useState('card');
+  const [scope, setScope] = useState('set');
+  const [background, setBackground] = useState('transparent');
+  const [finger, setFinger] = useState(activeIndex);
+  const [pageIndex, setPage] = useState(0);
+  const [art, setArt] = useState(null);
+  const [logo, setLogo] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const card = format === 'card';
+  const plain = format === 'png';
+  const single = plain && scope === 'single';
+  const bg = plain ? background : 'transparent';
+  const key = single ? 'nail-' + activeIndex : 'set';
+  const renderKey = key + bg;
+  const linkField = card ? 'booking' : 'reference';
+  const href = plain ? '' : checkedLink(fields[linkField]);
+  const title = fields.title?.trim() || name || 'Untitled Design';
+  const fingers = fields.fingers ?? [];
+  const sizes = fields.sizes ?? [];
+  const displayArtist = fields.artist ?? artist ?? '';
+  const change = (field, value) => onChange(prev => ({ ...prev, [field]: value }));
+  const editFinger = (field, value) => {
+    const list = [...(fields[field] ?? [])];
+    list[finger] = value;
+    change(field, list);
+  };
+
+  useEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  useEffect(() => {
+    let mounted = true;
+    picture('/anitaset-logo-secondary.png').then(image => {
+      if (mounted) setLogo(image);
+    }).catch(() => { if (mounted) setLogo(false); });
+    return () => { mounted = false; };
+  }, [attempt]);
+  useEffect(() => {
+    let mounted = true;
+    setFailed(false);
+    setArt(null);
+    const ids = single ? [activeIndex] : Array.from({ length: 10 }, (_, i) => i);
+    const nodes = ids.map(i => stage.current.querySelector(`svg[data-export-index="${i}"]`));
+    nailPng(nodes, bg).then(async blob => {
+      if (!mounted) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        const image = await picture(url);
+        if (mounted) setArt({ image, blob, renderKey });
+      } finally { URL.revokeObjectURL(url); }
+    }).catch(() => { if (mounted) setFailed(true); });
+    return () => { mounted = false; };
+  }, [activeIndex, stage, single, bg, renderKey, attempt]);
+
+  const ready = art?.renderKey === renderKey && (plain || Boolean(logo));
+  const pages = useMemo(() => {
+    if (!ready || plain) return [];
+    const common = { title, artist: displayArtist, theme: fields.theme };
+    // Keep artist-only fields out of the client card, including PDF metadata.
+    return card ? clientCard(art.image, logo, {
+      ...common, booking: href, price: fields.price, duration: fields.duration, message: fields.message,
+    }) : blueprint(art.image, logo, nails, {
+      ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
+      sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
+    });
+  }, [ready, plain, card, title, displayArtist, fields, href, art, logo, nails]);
+  const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
+
+  async function download(ext) {
+    if (!ready || busy || href === null) return;
+    setBusy(true);
+    setError('');
+    try {
+      let blob = art.blob;
+      if (ext === 'pdf') blob = await pdfBlob(pages, title + ' · ' + formats[format]);
+      else if (card) {
+        const canvas = document.createElement('canvas');
+        pages[0].render(canvas);
+        blob = await pngBlob(canvas);
+      }
+      if (!dialog.current) return;
+      const anchor = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      anchor.href = url;
+      const suffix = plain ? key : formats[format].replace(' ', '-');
+      anchor.download = `AnitaSet-${title.replace(/[^a-z0-9]+/gi, '-')}-${suffix}.${ext}`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      setError('This download could not be created. Try again.');
+    } finally { setBusy(false); }
+  }
+  const field = (id, label, options = {}) => <Field label={label} value={fields[id]}
+    onChange={value => change(id, value)} {...options} />;
+  const move = amount => setFinger(i => (i + amount + 10) % 10);
+  const nail = nails[finger];
+  const loadError = failed || (!plain && logo === false);
+  return <dialog ref={dialog} aria-label="Export Center" className="export-center"
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <div className="ec-header">
+      <h2>Export Center</h2>
+      <button type="button" aria-label="Close Export Center" disabled={busy} onClick={onClose}>×</button>
+    </div>
+    <nav aria-label="Export format">{Object.entries(formats).map(([id, label]) =>
+      <button key={id} type="button" disabled={busy} aria-pressed={format === id}
+        onClick={() => { dialog.current.querySelectorAll('.ec-content, fieldset').forEach(node => { node.scrollTop = 0; }); setFormat(id); setPage(0); setError(''); }}>{label}</button>)}</nav>
+    <div className="ec-content">
+      <section className="ec-preview" aria-label="Live preview">
+        {loadError ? <div role="alert">Could not render all artwork. Check your connection and try again.
+          <button type="button" onClick={() => setAttempt(i => i + 1)}>Retry</button></div>
+          : !ready ? <p role="status">Rendering your nails…</p>
+          : plain ? <PngPreview image={art.image} /> : <PagePreview page={pages[page]} />}
+        {pages.length > 1 && <div className="ec-move">
+          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span aria-live="polite">{page + 1} / {pages.length}</span>
+          <button type="button" disabled={page + 1 === pages.length} onClick={() => setPage(page + 1)}>Next</button>
+        </div>}
+      </section>
+      <fieldset disabled={busy}>
+        <legend>{card ? 'Client booking details' : plain ? 'Original artwork' : 'Artist instructions'}</legend>
+        {plain ? <>
+          <label>Artwork<select value={scope} onChange={e => setScope(e.target.value)}>
+            <option value="set">Full set · 2400 × 1920</option>
+            <option value="single">Active nail · 480 × 960</option>
+          </select></label>
+          <label>Background<select value={background} onChange={e => setBackground(e.target.value)}>
+            <option value="transparent">Transparent</option><option value="#ffffff">White</option>
+            <option value="#808080">Gray</option><option value="#000000">Black</option>
+          </select></label>
+        </> : <>
+          {field('title', 'Design title', { value: fields.title ?? name, maxLength: 64 })}
+          {field('artist', 'Artist or studio', { value: displayArtist, maxLength: 44 })}
+          <label>Palette<select value={fields.theme ?? 'pearl'} onChange={e => change('theme', e.target.value)}>
+            <option value="pearl">Rose pearl</option><option value="ice">Ice blue</option><option value="lilac">Lilac</option>
+          </select></label>
+          {card ? <>
+            <div className="ec-pair">
+              {field('price', 'Price', { placeholder: 'From $85', maxLength: 24 })}
+              {field('duration', 'Duration', { placeholder: '90 min', maxLength: 22 })}
+            </div>
+            {field('message', 'Client message or offer', { multiline: true, maxLength: 90 })}
+          </> : <>
+            {field('materials', 'Tools and materials', { multiline: true, maxLength: 1600 })}
+            {field('steps', 'Application sequence', { multiline: true, maxLength: 4000 })}
+            {field('notes', 'Set notes', { multiline: true, maxLength: 4000 })}
+            <section className="ec-detail" onTouchStart={e => { touch.current = e.touches[0]; }}
+              onTouchEnd={e => {
+                if (!touch.current) return;
+                const dx = e.changedTouches[0].clientX - touch.current.clientX;
+                const dy = e.changedTouches[0].clientY - touch.current.clientY;
+                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
+                touch.current = null;
+              }}>
+              <div className="ec-move">
+                <button type="button" aria-label="Previous nail" onClick={() => move(-1)}>‹</button>
+                <select aria-label="Blueprint nail" value={finger} onChange={e => setFinger(Number(e.target.value))}>
+                  {nails.map((item, index) => <option key={item.finger} value={index}>{item.finger}</option>)}
+                </select>
+                <button type="button" aria-label="Next nail" onClick={() => move(1)}>›</button>
+              </div>
+              <p>{nail.shape} · {nail.length} in · {nail.polish?.finish || 'Bare'}</p>
+              {nail.layers.length > 0 && <ol>{nail.layers.map(layer => <li key={layer.id}>{layerRecipe(layer)}</li>)}</ol>}
+              <Field label="Tip size" value={sizes[finger]} maxLength={14} onChange={v => editFinger('sizes', v)} />
+              <Field label="Finger notes" value={fingers[finger]} multiline maxLength={2000} onChange={v => editFinger('fingers', v)} />
+            </section>
+          </>}
+          {field(linkField, card ? 'Booking link (optional)' : 'Artist reference link (optional)',
+            { type: 'url', placeholder: 'https://', maxLength: 300, 'aria-invalid': href === null })}
+          {href === null ? <p role="alert">Use a valid HTTPS link or leave this field empty.</p>
+            : <p>{href ? 'The QR code and PDF link open ' + new URL(href).hostname : 'Add a link to include a scannable QR code.'}</p>}
+          <small>Export edits stay here until you leave this design. Downloads are private until you share them.</small>
+        </>}
+      </fieldset>
+    </div>
+    <div className="ec-footer">
+      <span role="status">{busy ? 'Preparing file…' : error}</span>
+      {(!plain && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('pdf')}>Download PDF</button>)}
+      {(card || plain) && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('png')}>Download PNG</button>}
+    </div>
+  </dialog>;
+}
