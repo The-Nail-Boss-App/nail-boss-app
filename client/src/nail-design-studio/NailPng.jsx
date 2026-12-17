@@ -1,5 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
-
 const WIDTH = 480;
 const HEIGHT = 960;
 
@@ -116,50 +114,3 @@ export async function nailPng(nodes, background) {
   return new Promise((resolve, reject) => result.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'));
 }
 
-export function NailExport({ stage, name, activeIndex, onClose }) {
-  const dialog = useRef(null);
-  const [scope, setScope] = useState('set');
-  const [background, setBackground] = useState('transparent');
-  const [status, setStatus] = useState('');
-  const busy = status === 'Rendering…';
-  useEffect(() => {
-    const node = dialog.current;
-    node.showModal();
-    return () => node.close();
-  }, []);
-  async function download() {
-    setStatus('Rendering…');
-    try {
-      const indices = scope === 'set' ? Array.from({ length: 10 }, (_, i) => i) : [activeIndex];
-      const nodes = indices.map(i => stage.current.querySelector(`svg[data-export-index="${i}"]`));
-      const blob = await nailPng(nodes, background);
-      if (!dialog.current) return;
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.href = url;
-      link.download = `AnitaSet-${name.replace(/[^a-z0-9]+/gi, '-')}-${scope === 'set' ? 'set' : activeIndex + 1}.png`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      onClose();
-    } catch {
-      setStatus('Could not render all artwork. Check your connection and try again.');
-    }
-  }
-  return <dialog ref={dialog} aria-label="Export PNG" className="studio-local-draft studio-local-draft--confirm"
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2>Export PNG</h2>
-    <p><label>Artwork <select disabled={busy} value={scope} onChange={e => setScope(e.target.value)}>
-      <option value="set">Full set · 2400 × 1920</option>
-      <option value="single">Active nail · 480 × 960</option>
-    </select></label></p>
-    <p><label>Background <select disabled={busy} value={background} onChange={e => setBackground(e.target.value)}>
-      <option value="transparent">Transparent</option>
-      <option value="#ffffff">White</option>
-      <option value="#808080">Gray</option>
-      <option value="#000000">Black</option>
-    </select></label></p>
-    <p role="status">{status}</p>
-    <button disabled={busy} type="button" onClick={download}>Download PNG</button>
-    <button disabled={busy} type="button" onClick={onClose}>Cancel</button>
-  </dialog>;
-}

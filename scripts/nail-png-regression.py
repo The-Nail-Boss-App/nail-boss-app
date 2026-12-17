@@ -1,6 +1,6 @@
-"""Standalone local Chromium check for the Studio PNG path.
+"""Standalone local Chromium check for Studio artwork and Export Center downloads.
 
-Run from the repo root with esbuild, React 18, Python Playwright, Pillow
+Run from the repo root with client dependencies, esbuild, Python Playwright, Pillow
 and numpy installed. CHROMIUM_PATH can point at a local browser.
 All design data lives in a disposable browser context.
 """
@@ -21,15 +21,14 @@ ORIGIN = "http://localhost:8181/"
 ASSET = "assets/everyday-foils/zebra.webp"
 
 
-def download(page, scope, zoom):
+def download(page, scope):
     page.get_by_role("button", name="Export", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Export PNG")
+    dialog = page.get_by_role("dialog", name="Export Center")
+    dialog.get_by_role("button", name="PNG", exact=True).click()
     dialog.get_by_label("Artwork").select_option(scope)
-    if zoom == 2:
-        # Full sets share a scale. Crop all ten viewports for the same tip close-up.
-        page.locator("[data-export-index]").evaluate_all("es=>es.forEach(e=>e.setAttribute('viewBox','72.48 -3.52 95.04 367.04'))")
     with page.expect_download() as event:
         dialog.get_by_text("Download PNG").click()
+    dialog.get_by_label("Close Export Center").click()
     with Image.open(event.value.path()) as image:
         assert image.format == "PNG"
         return image.convert("RGBA")
@@ -57,8 +56,8 @@ def test_browser(page, folder):
             route.fulfill(content_type="text/html", body=routes[path])
         elif path in ("desk.js", "desk.css"):
             route.fulfill(path=folder / path)
-        elif path == ASSET:
-            route.fulfill(path=CLIENT / "public" / ASSET)
+        elif path in (ASSET, "anitaset-logo-secondary.png"):
+            route.fulfill(path=CLIENT / "public" / path)
         else:
             route.fulfill(status=404, body="")
 
@@ -88,18 +87,41 @@ def test_browser(page, folder):
     ref.set_viewport_size(dict(width=480, height=960))
     for zoom in [1, 2]:
         if zoom == 2:
-            nail.evaluate("e => e.setAttribute('viewBox','72.48 -3.52 95.04 367.04')")
+            page.get_by_label("Workspace View selector").select_option("full")
+            # Prepare the same close-up on every finger before the preview captures the set.
+            page.locator("[data-export-index]").evaluate_all("es=>es.forEach(e=>e.setAttribute('viewBox','72.48 -3.52 95.04 367.04'))")
         routes["reference"] = "<style>body{margin:0}svg{display:block;width:480px;height:960px}</style>" + nail.evaluate("e=>e.outerHTML")
         ref.goto(ORIGIN + "reference")
         ref.wait_for_load_state("load")
         reference = Image.open(io.BytesIO(ref.screenshot(omit_background=True))).convert("RGBA")
-        single = download(page, "single", zoom)
+        single = download(page, "single")
         compare(reference, single)
         print("Testing set", zoom, nail.get_attribute("viewBox"))
-        full = download(page, "set", zoom)
+        full = download(page, "set")
         assert full.size == (2400, 1920)
         assert single.tobytes() == full.crop((0, 0, 480, 960)).tobytes()
-        assert page.locator("[data-export-index]").count() == 1
+        assert page.locator("[data-export-index]").count() == (10 if zoom == 2 else 1)
+    page.get_by_role("button", name="Export", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Export Center")
+    dialog.locator("canvas").wait_for()
+    dialog.get_by_label("Booking link (optional)").fill("javascript:alert(1)")
+    assert dialog.get_by_text("Download PDF", exact=True).is_disabled()
+    dialog.get_by_label("Booking link (optional)").fill("https://example.com/book")
+    dialog.get_by_text("Nail Blueprint", exact=True).click()
+    dialog.get_by_label("Artist reference link (optional)").fill("https://example.com/private")
+    dialog.get_by_label("Set notes").fill("Long notes for the artist.\n" * 85)
+    dialog.get_by_text("Next", exact=True).click()
+    for current, other in [(b"https://example.com/private", b"https://example.com/book"), (b"https://example.com/book", b"https://example.com/private")]:
+        with page.expect_download() as event:
+            dialog.get_by_text("Download PDF", exact=True).click()
+        pdf = event.value.path().read_bytes()
+        assert pdf.startswith(b"%PDF") and current in pdf and other not in pdf
+        dialog.get_by_text("Client Card", exact=True).click()
+    with page.expect_download() as event:
+        dialog.get_by_text("Download PNG", exact=True).click()
+    with Image.open(event.value.path()) as image:
+        assert image.format == "PNG" and image.size == (1080, 1350)
+    dialog.get_by_label("Close Export Center").click()
     assert json.loads(page.evaluate("k=>localStorage.getItem(k)", key)) == doc
 
 
@@ -114,4 +136,4 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         test_browser(browser.new_context(viewport=dict(width=1500, height=950)).new_page(), folder)
         browser.close()
-        print("PASS: zebra PNG at 1x and 2x, single and full set")
+        print("PASS: zebra PNG at 1x and 2x, single and full set, Client Card PNG, PDF links and Blueprint pagination")

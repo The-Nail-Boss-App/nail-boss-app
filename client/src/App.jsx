@@ -264,7 +264,7 @@ export default function App() {
       case PAGES.STUDIO:
         return (
           <ProtectedAppErrorBoundary boundaryKey={PAGES.STUDIO}>
-            <DesignStudio ref={designStudioRef} />
+            <DesignStudio ref={designStudioRef} artist={techName} />
           </ProtectedAppErrorBoundary>
         );
       case PAGES.PROPOSALS:
@@ -288,7 +288,7 @@ export default function App() {
       default:
         return (
           <ProtectedAppErrorBoundary boundaryKey={PAGES.STUDIO}>
-            <DesignStudio ref={designStudioRef} />
+            <DesignStudio ref={designStudioRef} artist={techName} />
           </ProtectedAppErrorBoundary>
         );
     }
