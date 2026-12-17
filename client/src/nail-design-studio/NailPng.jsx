@@ -67,7 +67,7 @@ function frame(svg) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export async function nailPng(nodes, background) {
+export async function nailPng(nodes, background, onGeometry) {
   const set = nodes.length === 10;
   if (!set && nodes.length !== 1) throw new Error('Incomplete set');
   const result = canvas(WIDTH * (set ? 5 : 1), HEIGHT * (set ? 2 : 1));
@@ -80,6 +80,22 @@ export async function nailPng(nodes, background) {
   const frames = nodes.map(frame);
   const width = Math.max(...frames.map(box => box.width));
   const height = Math.max(...frames.map(box => box.height));
+  // Map the actual nail mask into the centred SVG viewport. A raised piece
+  // may enlarge or offset a frame but must never move the cuticle.
+  if (onGeometry) {
+    const scale = Math.min(WIDTH / width, HEIGHT / height);
+    onGeometry(nodes.map((node, i) => {
+      const mask = node.querySelector('clipPath[id^="hero-effect-mask-"] path');
+      const bounds = mask?.getBBox();
+      if (!bounds?.width || !bounds.height) return null;
+      const box = frames[i];
+      return {
+        cx: WIDTH / 2 + (bounds.x + bounds.width / 2 - box.x - box.width / 2) * scale,
+        top: HEIGHT / 2 + (bounds.y - box.y - box.height / 2) * scale,
+        width: bounds.width * scale, height: bounds.height * scale,
+      };
+    }));
+  }
   const copies = nodes.map((node, index) => {
     const svg = node.cloneNode(true);
     const box = frames[index];
