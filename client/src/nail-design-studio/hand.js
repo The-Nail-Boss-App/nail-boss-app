@@ -72,18 +72,13 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
   if (!tiles) return;
   // Let long extensions follow a more parallel direction and project
   // into the palm. The thumb sits behind the four curled fingers.
-  const longest = Math.max(...tiles.map(({ bed }) => bed.height / bed.width));
-  const reach = Math.min(1, Math.max(0, (longest - 2.35) / 1.75));
   const longAngles = [-49, 11, 15, 12, 15];
   const placed = anchors.map(([x, y, base, start, f], i) => {
     const { tile, bed, x1, y1, w, h } = tiles[i];
     const sx = (base * widths[width]) / bed.width;
-    const pitch = Math.min(
-      reach,
-      Math.max(0, (bed.height / bed.width - 2.35) / 1.75),
-    );
+    const pitch = Math.min(1, Math.max(0, (bed.height / bed.width - 2.35) / 1.75));
     const sy = ((base * f) / bed.width) * (1 - 0.27 * pitch);
-    const angle = start + reach * (longAngles[i] - start);
+    const angle = start + pitch * (longAngles[i] - start);
     const left = (x1 - bed.cx) * sx,
       top = (y1 - bed.top) * sy;
     return { tile, x1, y1, w, h, x, y, left, top, W: w * sx, H: h * sy, angle };
