@@ -62,7 +62,7 @@ export function prepareHand(sheet, geometry) {
     throw Error('Select a transparent full-set Original PNG.');
   return anchors.map((_, i) => trim(sheet, i, geometry?.[i]));
 }
-export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
+export function drawHand(canvas, photo, tiles, width = 'Standard', logo, positions = anchors) {
   canvas.width = 2244;
   canvas.height = 2804;
   const c = canvas.getContext('2d');
@@ -73,7 +73,7 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
   // Let long extensions follow a more parallel direction and project
   // into the palm. The thumb sits behind the four curled fingers.
   const longAngles = [-49, 11, 15, 12, 15];
-  const placed = anchors.map(([x, y, base, start, f], i) => {
+  const placed = positions.map(([x, y, base, start, f], i) => {
     const { tile, bed, x1, y1, w, h } = tiles[i];
     const sx = (base * widths[width]) / bed.width;
     const pitch = Math.min(1, Math.max(0, (bed.height / bed.width - 2.35) / 1.75));

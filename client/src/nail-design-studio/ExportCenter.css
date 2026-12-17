@@ -87,3 +87,12 @@ dialog.export-center {
 @media(max-width:700px) and (max-height:710px) {
   .export-center .ec-hand p {display:none}
 }
+.export-center .ec-model {clear:both;display:grid;gap:5px;color:#ffb9df;font-size:13px;margin:6px 0}
+.export-center .ec-tones {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));margin:0 -3px 3px}
+.export-center .ec-tones button {display:grid;place-items:center;padding:0;border:0;min-width:0}
+.export-center .ec-tones button:is([aria-pressed],:hover) {background:none;box-shadow:none}
+.export-center .ec-tones span {width:min(24px,calc(100% - 7px));aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 1px #ffffff50}
+.export-center .ec-tones [aria-pressed=true] span {box-shadow:0 0 0 2px #151218,0 0 0 4px var(--ec-pink)}
+.export-center .ec-fullness {display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.export-center .ec-fullness button {padding:6px 2px}
+.export-center .ec-hand summary {cursor:pointer}

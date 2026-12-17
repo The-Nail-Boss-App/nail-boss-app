@@ -6,6 +6,7 @@ import './ExportCenter.css';
 import { PresentationDesigner } from './PresentationDesigner';
 import { drawPresentation, initialPresentation } from './presentation';
 
+import { defaultTone, handPortrait, models, tones } from './handModels';
 import {drawHand,prepareHand,widths} from './hand';
 
 const formats = { designer: 'Presentation Designer', hand: 'Hand Mockups', card: 'Client Card', blueprint: 'Nail Blueprint' };
@@ -59,17 +60,26 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const [error, setError] = useState('');
   const designer = format === 'designer';
   const hand = format === 'hand';
-  const [photo, setPhoto] = useState(null);
+  const [tone, setTone] = useState(defaultTone);
+  const [fullness, setFullness] = useState('Medium');
+  const model = models[fullness];
+  const photoUrl = model === models.Medium ? '/nail-check.webp' : '/nail-check-variants.webp';
+  const [source, setSource] = useState(null);
+  const photo = useMemo(() => {
+    if (!hand || source?.url !== photoUrl) return null;
+    if (!source.image) return false;
+    try { return handPortrait(source.image, model, tone); } catch { return false; }
+  }, [hand, source, photoUrl, model, tone]);
   const [bed, setBed] = useState('Standard');
   useEffect(() => {
     if (!hand) return;
     let active = true;
-    setPhoto(null);
-    picture('/nail-check.webp').then(image => {
-      if (active) setPhoto(image);
-    }).catch(() => { if (active) setPhoto(false); });
+    setSource(null);
+    picture(photoUrl).then(image => {
+      if (active) setSource({ url: photoUrl, image });
+    }).catch(() => { if (active) setSource({ url: photoUrl, image: null }); });
     return () => { active = false; };
-  }, [hand, attempt]);
+  }, [hand, attempt, photoUrl]);
   const plain = designer && original;
   const styled = designer && !original;
   const single = designer && scope === 'single';
@@ -165,7 +175,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     });
   }, [ready, designer, hand, card, art, logo, theme, decorated, texture, nails, details]);
   const pages = useMemo(() => {
-    if (hand && ready) return [{ render: canvas => drawHand(canvas, photo, tiles, bed, logo) }];
+    if (hand && ready) return [{ render: canvas => drawHand(canvas, photo, tiles, bed, logo, model.anchors) }];
     if (!ready || designer || hand) return [];
     const common = { title, artist: displayArtist, theme, layout };
     // Keep artist-only fields out of the client card, including PDF metadata.
@@ -175,7 +185,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
       sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
     });
-  }, [ready, designer, hand, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details, photo, tiles, bed]);
+  }, [ready, designer, hand, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details, photo, tiles, bed, model]);
   const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   async function download(ext) {
@@ -251,6 +261,24 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
         <legend>{hand ? 'The Nail Check' : card ? 'Client booking details' : designer ? 'Presentation Designer' : 'Artist instructions'}</legend>
         {hand ? <>
           <p>Left hand · All five nails</p>
+          <div className="ec-model">
+            <strong>Skin tone · {String(tone + 1).padStart(2, '0')}</strong>
+            <div role="group" aria-label="Skin tone" className="ec-tones">
+              {tones.map((color, index) => (
+                <button key={color} type="button" aria-label={`Skin tone ${index + 1}`}
+                  aria-pressed={tone === index} onClick={() => setTone(index)}>
+                  <span style={{ backgroundColor: color }} />
+                </button>
+              ))}
+            </div>
+            <strong>Hand fullness</strong>
+            <div role="group" aria-label="Hand fullness" className="ec-fullness">
+              {Object.keys(models).map(key => (
+                <button key={key} type="button" aria-pressed={fullness === key}
+                  onClick={() => setFullness(key)}>{key}</button>
+              ))}
+            </div>
+          </div>
           <details>
             <summary>More Options</summary>
             <label>Nail bed width<select value={bed} onChange={e => setBed(e.target.value)}>

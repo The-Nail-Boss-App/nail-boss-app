@@ -1,7 +1,8 @@
-"""HM-01. Run from the repo root with client dependencies, esbuild, Pillow
+"""HM-02. Run from the repo root with client dependencies, esbuild, Pillow
 and Python Playwright. Set CHROMIUM_PATH to override the default executable.
 Only temporary storage and local assets are used.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,7 @@ def test_browser(page, folder):
             route.fulfill(content_type="text/html", body=routes[path])
         elif path in ("desk.js", "desk.css"):
             route.fulfill(path=folder / path)
-        elif path.startswith("gems/") or path in ("nail-check.webp",ASSET, "anitaset-logo-secondary.png", "export-textures.webp"):
+        elif path.startswith("gems/") or path in ("nail-check.webp","nail-check-variants.webp",ASSET, "anitaset-logo-secondary.png", "export-textures.webp"):
             route.fulfill(path=CLIENT / "public" / path)
         else:
             route.fulfill(status=404, body="")
@@ -64,6 +65,38 @@ def test_browser(page, folder):
     dialog.get_by_text("Hand Mockups").tap()
     preview = dialog.locator('canvas[width="2244"]')
     preview.wait_for()
+    def choose(name):
+        control = dialog.get_by_role("button", name=name, exact=True)
+        control.tap()
+        assert control.get_attribute("aria-pressed") == "true"
+        preview.wait_for()
+        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+
+    assert dialog.get_by_role("button", name="Medium").get_attribute("aria-pressed") == "true"
+    assert dialog.get_by_role("button", name="Skin tone 6").get_attribute("aria-pressed") == "true"
+    assert dialog.get_by_role("group", name="Skin tone").get_by_role("button").count() == 10
+    samples = set()
+    for model in ("Slender", "Medium", "Full"):
+        choose(model)
+        for tone in range(1, 11):
+            choose(f"Skin tone {tone}")
+            # Compare actual preview pixels with decoded PNG bytes without
+            # transporting the entire 6-megapixel preview through Playwright.
+            digest = preview.evaluate("""async c => {
+              const ctx = c.getContext('2d');
+              const data = ctx.getImageData(0, 0, c.width, c.height).data;
+              return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
+            }""")
+            samples.add(bytes(digest))
+            with page.expect_download() as event:
+                dialog.get_by_text("Download PNG").tap()
+            with Image.open(event.value.path()) as im:
+                assert im.size == (2244, 2804)
+                assert hashlib.sha256(im.convert("RGBA").tobytes()).digest() == bytes(digest)
+        print("PASS", model, "10 preview/download pairs", flush=True)
+    assert len(samples) == 30
+    choose("Medium")
+    choose("Skin tone 6")
     assert page.locator('[data-export-index][data-nail-length="3"]').count() == 10
     assert page.locator("[data-sticker-id]").count() == 5
     assert not dialog.locator("details").evaluate("e=>e.open")
@@ -100,4 +133,4 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         test_browser(browser.new_context(has_touch=True,is_mobile=True,viewport=dict(width=1500, height=950)).new_page(), folder)
         browser.close()
-        print("PASS: HM-01")
+        print("PASS: HM-02")
