@@ -216,10 +216,10 @@ function GlitterLayers({ path, surfaceBounds, particleBounds, color, fleckColor,
 }
 
 /** Shared ordered pipeline: pigment → curvature → edges → material → reflection → top coat → detail. */
-export function MaterialLayers(props) {
+export function MaterialLayers({ deferReflection, ...props }) {
   return <>
     <PolishLayers {...props}/>
-    <DeskReflection {...props}/>
+    {!deferReflection && <DeskReflection {...props}/>}
   </>;
 }
 

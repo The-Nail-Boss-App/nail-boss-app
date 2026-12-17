@@ -14,6 +14,7 @@ import { FRENCH_TIP_TARGET } from './FrenchTip';
 import { foilPaint, FoilTint, printedFoil, PrintedFoilPaint, transferFoilApplication, TransferFoilPaints } from './TransferFoil';
 import { matteLightingMask, topCoatApplication, topCoatPaint, TopCoatPaints } from './TopCoat';
 import { chromeApplication, ChromeReflection } from './ChromeSponge';
+import { DeskReflection } from './DiffusedLighting';
 import { memo, useEffect, useRef, useState } from 'react';
 import { CreativeColor, CreativeSlider } from './StudioPrimitives';
 import './DetailBrush.css';
@@ -124,13 +125,20 @@ function EmbossHitArea({ tracks, bounds, preset }) {
 
 export const ApplicationMarks = memo(function ApplicationMarks({ tracks, bounds, layerId, chromePaint, clipId, markId, tipBounds }) {
   return tracks.map((track, index) => {
-    if (track.surfaceEffect) return <SurfaceEffectMark key={index} effect={track.surfaceEffect} color={track.color}
-      settings={track.settings} bounds={tipBounds ?? bounds} />;
+    // Restore only the gloss displaced by this coating. The surrounding
+    // stroke group already applies its erase, French tip and nail masks.
+    const lightId = `${clipId}-coat-${markId ?? 'preview'}-${index}`;
+    if (track.surfaceEffect) return <g key={index}>
+      <SurfaceEffectMark effect={track.surfaceEffect} color={track.color}
+        settings={track.settings} bounds={tipBounds ?? bounds} />
+      <DeskReflection uid={lightId} opacity={track.settings.opacity} />
+    </g>;
     if (track.ombre) {
       const id = `${clipId}-ombre-${markId}-${index}`;
       return <g key={index} data-effect-layer="ombre">
         <defs><OmbreGradient id={id} value={{ colorA: track.color, ...track.settings }} /></defs>
         <rect {...bounds} fill={`url(#${id})`} opacity={track.settings.opacity} />
+        <DeskReflection uid={lightId} opacity={track.settings.opacity} />
       </g>;
     }
     if (track.airbrush) return <AirbrushMist key={index} track={track} bounds={bounds}
