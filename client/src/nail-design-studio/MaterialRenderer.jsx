@@ -1,3 +1,4 @@
+import { OriginalGloss, DeskReflection } from './DiffusedLighting';
 import { useId } from 'react';
 import { features } from '../config/features';
 import { HybridJellyMaterial } from './HybridMaterialRenderer';
@@ -99,8 +100,10 @@ function MatteLayers({ path, color, opacity, uid, baseProps }) {
     <path data-material-layer="edge-darkening" d={path} fill={`url(#${uid}-matte-edges)`} opacity={p.edge}/>
     <path data-material-layer="cuticle-tip-depth" d={path} fill={`url(#${uid}-matte-cuticle-tip)`} opacity=".12"/>
     <path data-material-layer="material-diffusion" d={path} fill={`url(#${uid}-matte-diffuse)`} opacity={p.diffuse}/>
-    <path data-material-layer="reflection" d={path} fill={`url(#${uid}-matte-reflection)`} opacity={p.reflection}/>
-    <path data-material-layer="top-coat" d={path} fill="none" stroke="#fff" strokeWidth=".7" strokeOpacity={p.topCoat}/>
+    <OriginalGloss>
+      <path data-material-layer="reflection" d={path} fill={`url(#${uid}-matte-reflection)`} opacity={p.reflection}/>
+      <path data-material-layer="top-coat" d={path} fill="none" stroke="#fff" strokeWidth=".7" strokeOpacity={p.topCoat}/>
+    </OriginalGloss>
   </g>;
 }
 
@@ -171,8 +174,10 @@ function JellyLayers({ path, color, opacity, uid, baseProps }) {
     <path data-material-layer="internal-color-depth" d={path} fill={`url(#${uid}-jelly-depth)`} opacity={.52 + control * .16} style={{ mixBlendMode: 'multiply' }}/>
     <path data-material-layer="edge-concentration" d={path} fill={`url(#${uid}-jelly-edges)`} opacity={.42 + control * .16} style={{ mixBlendMode: 'multiply' }}/>
     <path data-material-layer="tip-concentration" d={path} fill={`url(#${uid}-jelly-tip)`} opacity={.4 + control * .14} style={{ mixBlendMode: 'multiply' }}/>
-    <path data-material-layer="reflection" d={path} fill={`url(#${uid}-jelly-reflection)`} opacity=".46"/>
-    <path data-material-layer="top-coat" d={path} fill="none" stroke={tones.transmission} strokeWidth="1.1" strokeOpacity=".34"/>
+    <OriginalGloss>
+      <path data-material-layer="reflection" d={path} fill={`url(#${uid}-jelly-reflection)`} opacity=".46"/>
+      <path data-material-layer="top-coat" d={path} fill="none" stroke={tones.transmission} strokeWidth="1.1" strokeOpacity=".34"/>
+    </OriginalGloss>
   </g>;
 }
 
@@ -202,14 +207,23 @@ function GlitterLayers({ path, surfaceBounds, particleBounds, color, fleckColor,
       <g data-particle-depth="surface-near">{population('surface').map((particle) => paint(particle))}</g>
       <g data-particle-depth="specular">{population('specular').map((particle) => paint(particle, true))}</g>
     </g>
-    <path data-material-layer="reflection" data-glitter-highlight="restrained" d={path} fill={`url(#${uid}-reflection)`} opacity={glitterGloss.reflection}/>
-    <path data-material-layer="secondary-reflection" d={path} fill={`url(#${uid}-secondary-reflection)`} opacity={glitterGloss.secondaryReflection}/>
-    <path data-material-layer="top-coat" d={path} fill="none" stroke="#fff" strokeWidth="1.2" strokeOpacity={glitterGloss.topCoat}/>
+    <OriginalGloss>
+      <path data-material-layer="reflection" data-glitter-highlight="restrained" d={path} fill={`url(#${uid}-reflection)`} opacity={glitterGloss.reflection}/>
+      <path data-material-layer="secondary-reflection" d={path} fill={`url(#${uid}-secondary-reflection)`} opacity={glitterGloss.secondaryReflection}/>
+      <path data-material-layer="top-coat" d={path} fill="none" stroke="#fff" strokeWidth="1.2" strokeOpacity={glitterGloss.topCoat}/>
+    </OriginalGloss>
   </g>;
 }
 
 /** Shared ordered pipeline: pigment → curvature → edges → material → reflection → top coat → detail. */
-export function MaterialLayers({ path, surfaceBounds, particleBounds, finish = 'Cream', color = '#D94C70', fleckColor = '#E8D7A8', glitterDensity = .46, opacity = 1, shine = .68, uid = 'material', baseProps = {} }) {
+export function MaterialLayers(props) {
+  return <>
+    <PolishLayers {...props}/>
+    <DeskReflection {...props}/>
+  </>;
+}
+
+function PolishLayers({ path, surfaceBounds, particleBounds, finish = 'Cream', color = '#D94C70', fleckColor = '#E8D7A8', glitterDensity = .46, opacity = 1, shine = .68, uid = 'material', baseProps = {} }) {
   if (finish === 'Jelly') {
     if (features.materials.hybridJellyRenderer.enabled) {
       const hybrid = renderHybridJellySafely({ path, color, opacity, uid, baseProps });
@@ -229,9 +243,11 @@ export function MaterialLayers({ path, surfaceBounds, particleBounds, finish = '
     <path data-material-layer="edge-darkening" d={path} fill={`url(#${uid}-edges)`} opacity={p.edge}/>
     {p.transmission > 0 && <path data-material-layer="internal-light-transmission" d={path} fill={`url(#${uid}-transmission)`} opacity={p.transmission}/>} 
     <path data-material-layer="material-diffusion" d={path} fill={neutralCream ? '#FFFFFF' : '#f5edf2'} opacity={neutralCream ? Math.min(p.diffuse, .025) : p.diffuse}/>
-    <path data-material-layer="reflection" d={path} fill={`url(#${uid}-reflection)`} opacity={gloss.reflection}/>
-    {neutralCream && <path data-material-layer="secondary-reflection" d={path} fill={`url(#${uid}-secondary-reflection)`} opacity={gloss.secondaryReflection}/>}
-    <path data-material-layer="top-coat" d={path} fill="none" stroke="#fff" strokeWidth={neutralCream ? '1.4' : '2.2'} strokeOpacity={gloss.topCoat}/>
+    <OriginalGloss>
+      <path data-material-layer="reflection" d={path} fill={`url(#${uid}-reflection)`} opacity={gloss.reflection}/>
+      {neutralCream && <path data-material-layer="secondary-reflection" d={path} fill={`url(#${uid}-secondary-reflection)`} opacity={gloss.secondaryReflection}/>}
+      <path data-material-layer="top-coat" d={path} fill="none" stroke="#fff" strokeWidth={neutralCream ? '1.4' : '2.2'} strokeOpacity={gloss.topCoat}/>
+    </OriginalGloss>
     {p.grain > 0 && <path data-material-layer="surface-detail" d={path} fill={`url(#${uid}-grain)`} opacity={p.grain}/>} 
   </g>;
 }
