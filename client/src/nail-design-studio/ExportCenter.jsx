@@ -121,12 +121,13 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     setArt(null);
     const ids = single ? [activeIndex] : Array.from({ length: 10 }, (_, i) => i);
     const nodes = ids.map(i => stage.current.querySelector(`svg[data-export-index="${i}"]`));
-    nailPng(nodes, bg).then(async blob => {
+    let geometry;
+    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }).then(async blob => {
       if (!mounted) return;
       const url = URL.createObjectURL(blob);
       try {
         const image = await picture(url);
-        if (mounted) setArt({ image, blob, renderKey });
+        if (mounted) setArt({ image, blob, renderKey, geometry });
       } finally { URL.revokeObjectURL(url); }
     }).catch(() => { if (mounted) setFailed(true); });
     return () => { mounted = false; };
@@ -139,7 +140,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const decorated = card && fields.pattern !== false;
   const tiles = useMemo(() => {
     if (!hand || art?.renderKey !== renderKey) return null;
-    try { return prepareHand(art.image); } catch { return false; }
+    try { return prepareHand(art.image, art.geometry); } catch { return false; }
   }, [hand, art, renderKey]);
   const ready = (!hand || (Boolean(photo) && Boolean(tiles))) && (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
   const details = useMemo(() => {
@@ -230,7 +231,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
         onClick={() => { dialog.current.querySelectorAll('.ec-content, fieldset').forEach(node => { node.scrollTop = 0; }); setFormat(id); setPage(0); setError(''); }}>{label}</button>)}</nav>
     {styled && ready ? <PresentationDesigner key={scope} controls={artworkControls} image={art.image} logo={logo} nails={nails}
       title={caption} artist={credit} state={presentation} update={single ? updateNail : updateSet} busy={busy}
-      editTitle={setCaption} editArtist={setCredit} /> : <div className="ec-content">
+      editTitle={setCaption} editArtist={setCredit} /> : <div className={hand ? "ec-content ec-hand" : "ec-content"}>
       <section className="ec-preview" aria-label="Live preview">
         {loadError ? <div role="alert">Could not render all artwork. Check your connection and try again.
           <button type="button" onClick={() => setAttempt(i => i + 1)}>Retry</button></div>

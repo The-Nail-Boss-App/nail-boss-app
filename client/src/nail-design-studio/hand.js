@@ -13,7 +13,7 @@ export const widths = {
   Wide: 1.09,
   'Extra Wide': 1.17,
 };
-function trim(sheet, i) {
+function trim(sheet, i, mask) {
   const tile = document.createElement('canvas');
   tile.width = 480;
   tile.height = 960;
@@ -35,21 +35,32 @@ function trim(sheet, i) {
       y2 = Math.max(y2, y);
     }
   if (x2 < x1) throw Error('Missing nail artwork');
+  const bed = mask || {
+    cx: (x1 + x2 + 1) / 2,
+    top: y1,
+    width: x2 - x1 + 1,
+    height: y2 - y1 + 1,
+  };
   // Soft sidewall shading stays within the original alpha mask.
   c.globalCompositeOperation = 'source-atop';
-  const shade = c.createLinearGradient(x1, 0, x2, 0);
+  const shade = c.createLinearGradient(
+    bed.cx - bed.width / 2,
+    0,
+    bed.cx + bed.width / 2,
+    0,
+  );
   shade.addColorStop(0, 'rgba(35,7,12,.33)');
   shade.addColorStop(0.2, 'rgba(35,7,12,0)');
   shade.addColorStop(0.72, 'rgba(35,7,12,0)');
   shade.addColorStop(1, 'rgba(35,7,12,.35)');
   c.fillStyle = shade;
   c.fillRect(0, 0, 480, 960);
-  return { tile, x1, y1, w: x2 - x1 + 1, h: y2 - y1 + 1 };
+  return { bed, tile, x1, y1, w: x2 - x1 + 1, h: y2 - y1 + 1 };
 }
-export function prepareHand(sheet) {
+export function prepareHand(sheet, geometry) {
   if (sheet.width !== 2400 || sheet.height !== 1920)
     throw Error('Select a transparent full-set Original PNG.');
-  return anchors.map((_, i) => trim(sheet, i));
+  return anchors.map((_, i) => trim(sheet, i, geometry?.[i]));
 }
 export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
   canvas.width = 2244;
@@ -59,26 +70,26 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
   c.imageSmoothingQuality = 'high';
   c.drawImage(photo, 0, 0, 1122, 1402);
   if (!tiles) return;
-  const placed = anchors.map(([x, y, bed, angle, f], i) => {
-    const { tile, x1, y1, w, h } = tiles[i];
-    const W = bed * widths[width],
-      H = ((bed * h) / w) * f;
-    return { tile, x1, y1, w, h, x, y, W, H, angle };
-  });
-  // Keep long designs in frame without cutting off the tip.
-  let scale = 1;
-  for (const { x, y, H, W, angle } of placed) {
-    const rad = (angle * Math.PI) / 180,
-      dx = -Math.sin(rad),
-      dy = Math.cos(rad);
-    scale = Math.min(
-      scale,
-      (1402 - y - W / 2 - 20) / (H * dy),
-      ((dx < 0 ? x : 1122 - x) - W / 2 - 20) / (H * Math.abs(dx)),
+  // Let long extensions follow a more parallel direction and project
+  // into the palm. The thumb sits behind the four curled fingers.
+  const longest = Math.max(...tiles.map(({ bed }) => bed.height / bed.width));
+  const reach = Math.min(1, Math.max(0, (longest - 2.35) / 1.75));
+  const longAngles = [-49, 11, 15, 12, 15];
+  const placed = anchors.map(([x, y, base, start, f], i) => {
+    const { tile, bed, x1, y1, w, h } = tiles[i];
+    const sx = (base * widths[width]) / bed.width;
+    const pitch = Math.min(
+      reach,
+      Math.max(0, (bed.height / bed.width - 2.35) / 1.75),
     );
-  }
+    const sy = ((base * f) / bed.width) * (1 - 0.27 * pitch);
+    const angle = start + reach * (longAngles[i] - start);
+    const left = (x1 - bed.cx) * sx,
+      top = (y1 - bed.top) * sy;
+    return { tile, x1, y1, w, h, x, y, left, top, W: w * sx, H: h * sy, angle };
+  });
   for (const shadow of [true, false])
-    for (const { tile, x1, y1, w, h, x, y, W, H, angle } of placed) {
+    for (const { tile, x1, y1, w, h, x, y, left, top, W, H, angle } of placed) {
       c.save();
       c.translate(x, y);
       c.rotate((angle * Math.PI) / 180);
@@ -92,7 +103,7 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
         c.shadowBlur = 6;
         c.shadowOffsetY = 3;
       }
-      c.drawImage(tile, x1, y1, w, h, -W / 2, 0, W, H * scale);
+      c.drawImage(tile, x1, y1, w, h, left, top, W, H);
       c.restore();
     }
   if (logo) {

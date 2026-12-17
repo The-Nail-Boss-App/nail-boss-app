@@ -72,5 +72,18 @@ dialog.export-center {
 
 .export-center details summary {cursor:pointer;color:var(--ec-pink);padding:12px 0}
 @media (max-width:520px) {
-  .export-center nav {display:grid;grid-template-columns:1fr 1fr}
+  dialog.export-center[open] > nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px) {
+  .export-center .ec-hand {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(130px,1fr) auto}
+  .export-center .ec-hand .ec-preview {height:auto;min-height:0}
+  .export-center .ec-hand fieldset {padding:6px 14px}
+  .export-center .ec-hand legend {padding:0}
+  .export-center .ec-hand details {clear:both}
+  .export-center .ec-hand summary {padding:9px 0}
+  .export-center .ec-hand label {display:flex;align-items:center;gap:10px;margin:0}
+  .export-center .ec-hand select {flex:1;margin:0}
+}
+@media(max-width:700px) and (max-height:710px) {
+  .export-center .ec-hand p {display:none}
 }
