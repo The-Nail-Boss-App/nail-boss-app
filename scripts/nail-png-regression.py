@@ -46,6 +46,51 @@ def compare(reference, image):
         assert np.max(abs(x - y)) <= 12
 
 
+def test_presentations(page, dialog):
+    dialog.get_by_role("button", name="Presentation Designer", exact=True).click()
+    preview = dialog.get_by_role("region", name="Presentation preview").locator("canvas")
+    preview.wait_for()
+    buttons = dialog.get_by_role("group", name="Nail arrangement").get_by_role("button")
+    assert buttons.count() == 8
+    thumbnails = set()
+    for button in buttons.all():
+        button.click()
+        assert button.get_attribute("aria-pressed") == "true"
+        with page.expect_download() as event:
+            dialog.get_by_text("Download PNG", exact=True).click()
+        with Image.open(event.value.path()) as image:
+            assert image.size == (2400, 1500)
+            thumbnails.add(image.resize((96, 60)).tobytes())
+    assert len(thumbnails) == 8
+    dialog.get_by_label("Signature nail", exact=True).select_option("7")
+    dialog.get_by_label("Canvas size").select_option("Portrait")
+    dialog.get_by_label("Layout name").fill("My spotlight")
+    dialog.get_by_text("Save layout", exact=True).click()
+    buttons.first.click()
+    dialog.get_by_text("My spotlight", exact=True).click()
+    assert dialog.get_by_label("Signature nail", exact=True).input_value() == "7"
+    assert dialog.get_by_label("Canvas size").input_value() == "Portrait"
+    before = preview.evaluate("c => c.toDataURL()")
+    box = preview.bounding_box()
+    x = box["x"] + box["width"] * (480 - 253) / 960
+    y = box["y"] + box["height"] * 605 / 1200
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 30, steps=5)
+    page.mouse.up()
+    assert dialog.get_by_label("Horizontal", exact=False).input_value() != "-253"
+    dialog.get_by_text("Undo", exact=True).click()
+    assert dialog.get_by_label("Horizontal", exact=False).input_value() == "-253"
+    dialog.get_by_text("Hide outline", exact=True).click()
+    assert preview.evaluate("c => c.toDataURL()") == before
+    page.set_viewport_size(dict(width=390, height=844))
+    assert preview.is_visible()
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    dialog.get_by_text("Delete", exact=True).click()
+    dialog.get_by_text("Confirm delete", exact=True).click()
+    assert not dialog.get_by_text("My spotlight", exact=True).count()
+
+
 def test_browser(page, folder):
     # Avoid a network server and exercise actual same-origin image fetching.
     routes = {"": '<link rel="stylesheet" href="/desk.css"><main></main><script src="/desk.js"></script>'}
@@ -150,6 +195,7 @@ def test_browser(page, folder):
         dialog.get_by_text("Download PNG", exact=True).click()
     with Image.open(event.value.path()) as image:
         assert image.format == "PNG" and image.size == (1080, 1350)
+    test_presentations(page, dialog)
     dialog.get_by_label("Close Export Center").click()
     assert json.loads(page.evaluate("k=>localStorage.getItem(k)", key)) == doc
 
@@ -165,4 +211,4 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         test_browser(browser.new_context(viewport=dict(width=1500, height=950)).new_page(), folder)
         browser.close()
-        print("PASS: zebra PNG at 1x and 2x, single and full set, Client Card PNG, PDF links and Blueprint pagination")
+        print("PASS: zebra PNG at 1x and 2x, single and full set, Client Card PNG, PDF links, Blueprint pagination and presentation layouts")

@@ -1,0 +1,192 @@
+// All coordinates are relative to the centre of the nail area, in a
+// 960-unit-wide document. A pose always refers to the same Studio finger.
+export const arrangements = [
+  'Classic stacked', 'Straight across', 'Staggered', 'Fan display',
+  'Diagonal cascade', 'Mirrored hands', 'Luxury press-on display', 'Signature nail spotlight',
+];
+export const dimensions = { Landscape: 600, Square: 960, Portrait: 1200 };
+export const templateKey = 'anitaset.presentation.templates.v1';
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const radians = angle => angle * Math.PI / 180;
+const pose = (x, y, size, angle = 0) => ({ x, y, size, angle });
+
+function slot(layout, i) {
+  const c = i % 5, j = c - 2, t = i - 4.5, side = i < 5 ? -1 : 1;
+  switch (layout) {
+    case 1: return pose(t * 89, 0, 140);
+    case 2: return pose(t * 87, i % 2 ? 88 : -88, 191);
+    case 3: {
+      const a = t * 8.7;
+      return pose(619 * Math.sin(radians(a)), 619 * Math.cos(radians(a)) - 544, 133, -a);
+    }
+    case 4: return pose(j * 144 + side * 47, j * 29 + side * 89, 143, -11);
+    case 5: return pose(side * (68 + c * 84), [85,-8,-72,-31,51][c],
+      [129,138,142,138,123][c], side * [21,11,2,-8,-16][c]);
+    case 6: return pose(j * 130, side * 89, 148);
+    case 7: {
+      if (i === 3) return pose(-253, 0, 340);
+      const col = i >= 5 ? j : (c === 4 ? 1.5 : c - 1.5);
+      return pose(167 + col * 102, side * 95, 148);
+    }
+    default: return pose(j * 143, side * 106, 184);
+  }
+}
+
+export function arrange(layout = 0, signature = 3) {
+  const poses = Array.from({ length: 10 }, (_, i) => slot(layout, i));
+  if (layout === 7) [poses[3], poses[signature]] = [poses[signature], poses[3]];
+  return { layout, signature, poses, spacing: 100 };
+}
+
+export function initialPresentation() {
+  return { ...arrange(), format: 'Landscape', background: '#fff8f4', shadow: 24,
+    showTitle: true, showArtist: false };
+}
+
+export const middle = state => dimensions[state.format] / 2 + 5;
+
+// Allow room for the caption, logo and shadow even at a rotated corner.
+// This uses the whole transparent source tile, including raised artwork.
+export function fitPose(p, format) {
+  const a = radians(p.angle);
+  const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
+  const size = clamp(p.size, 55, 370);
+  const dx = 461 - size * (cos / 4 + sin / 2);
+  const dy = dimensions[format] / 2 - 87 - size * (cos / 2 + sin / 4);
+  return pose(clamp(p.x, -dx, dx), clamp(p.y, -dy, dy), size, p.angle);
+}
+
+// Store positions at 100% spacing. Applying the spread only at draw time
+// lets a wide layout return to its original spacing after reaching an edge.
+export function positions(state) {
+  return state.poses.map(p => fitPose({
+    ...p, x: p.x * state.spacing / 100, y: p.y * state.spacing / 100,
+  }, state.format));
+}
+
+export function changePose(state, index, change) {
+  const poses = state.poses.slice();
+  const p = fitPose({ ...positions(state)[index], ...change }, state.format);
+  poses[index] = { ...p, x: p.x * 100 / state.spacing, y: p.y * 100 / state.spacing };
+  return { ...state, poses };
+}
+
+export function hitTest(state, x, y) {
+  let nearest = -1, distance = Infinity;
+  positions(state).forEach((p, i) => {
+    const a = radians(p.angle), dx = x - p.x, dy = y - p.y;
+    const u = dx * Math.cos(a) + dy * Math.sin(a);
+    const v = dy * Math.cos(a) - dx * Math.sin(a);
+    const score = Math.hypot(u * 2, v) / p.size;
+    if (Math.abs(u) <= p.size / 4 + 5 && Math.abs(v) <= p.size / 2 + 5 && score <= distance) {
+      nearest = i;
+      distance = score;
+    }
+  });
+  return nearest;
+}
+
+// Explicit allowlist for local storage. Never store pixels, a Studio design,
+// client information, artist names or booking links with a reusable layout.
+export function templateSettings(value) {
+  if (!value || !Number.isInteger(value.layout) || !arrangements[value.layout] ||
+      !Number.isInteger(value.signature) || value.signature < 0 || value.signature > 9 ||
+      !Object.keys(dimensions).includes(value.format) || !/^#[0-9a-f]{6}$/i.test(value.background) ||
+      !Number.isFinite(value.shadow) || !Number.isFinite(value.spacing) ||
+      !Array.isArray(value.poses) || value.poses.length !== 10 ||
+      !value.poses.every(p => p && [p.x, p.y, p.size, p.angle].every(Number.isFinite))) return null;
+  return { layout: value.layout, signature: value.signature, format: value.format,
+    background: value.background, shadow: clamp(value.shadow, 0, 80),
+    spacing: clamp(value.spacing, 65, 140), showTitle: Boolean(value.showTitle),
+    showArtist: Boolean(value.showArtist),
+    poses: value.poses.map(p => pose(clamp(p.x, -800, 800), clamp(p.y, -900, 900),
+      clamp(p.size, 55, 370), clamp(p.angle, -180, 180))) };
+}
+
+export function readTemplates(storage) {
+  const entries = JSON.parse(storage.getItem(templateKey) || '[]');
+  if (!Array.isArray(entries)) throw new Error('Invalid layout library');
+  return entries.map(item => {
+    const settings = templateSettings(item?.settings);
+    if (!settings || typeof item.name !== 'string') throw new Error('Invalid layout');
+    return { name: item.name, settings };
+  });
+}
+
+function contrast(hex) {
+  const rgb = hex.match(/[0-9a-f]{2}/gi).map(v => parseInt(v, 16) / 255)
+    .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722 > .21 ? '#271020' : '#ffffff';
+}
+
+// Drawing selection is opt-in for the editor. Thumbnails and exports never
+// draw selection handles, guides, bounding boxes or preset labels.
+export function drawPresentation(canvas, image, logo, state, options = {}) {
+  const { width = 2400, selected = -1, title = '', artist = '', thumbnail = false } = options;
+  const h = dimensions[state.format], scale = width / 960;
+  canvas.width = width;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.imageSmoothingQuality = 'high';
+  const box = (x, y, w, height, fill, radius) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, height, radius);
+    ctx.fill();
+  };
+  ctx.fillStyle = state.background;
+  ctx.fillRect(0, 0, 960, h);
+  ctx.save();
+  ctx.translate(480, middle(state));
+  if (state.layout === 6) {
+    box(-371,-208,742,416,'#321225',24);
+    box(-361,-198,722,396,'#dfb878',18);
+    box(-358,-195,716,390,'#321225',16);
+    box(-338,-177,676,354,'#f7e8e2',10);
+    box(-318,-1,636,2,'#d8b5a4',0);
+  }
+  if (state.layout === 7) {
+    box(-400,-206,294,412,'#dcb69d',147);
+    box(-396,-202,286,404,state.background,143);
+  }
+  positions(state).forEach(({ x, y, size, angle }, i) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(radians(angle));
+    if (state.shadow && !thumbnail) {
+      ctx.shadowColor = 'rgba(42, 8, 30, ' + state.shadow / 100 + ')';
+      ctx.shadowOffsetX = 2 * scale;
+      ctx.shadowOffsetY = 5 * scale;
+      ctx.shadowBlur = 8 * scale;
+    }
+    ctx.drawImage(image, i % 5 * 480, Math.floor(i / 5) * 960, 480, 960,
+      -size / 4, -size / 2, size / 2, size);
+    ctx.restore();
+  });
+  if (selected >= 0) {
+    const { x, y, angle, size } = positions(state)[selected];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(radians(angle));
+    ctx.setLineDash([9,5]);
+    ctx.strokeStyle = '#dc167e';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-size / 4 - 4, -size / 2 - 4, size / 2 + 8, size + 8);
+    ctx.restore();
+  }
+  ctx.restore();
+  if (thumbnail) return;
+  ctx.fillStyle = contrast(state.background);
+  ctx.textAlign = 'center';
+  if (state.showTitle && title) {
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.fillText(title, 480, 43, 876);
+  }
+  if (state.showArtist && artist) {
+    ctx.font = '17px Arial, sans-serif';
+    ctx.fillText(artist, 480, state.showTitle ? 68 : 46, 876);
+  }
+  box(411, h - 61, 138, 53, '#321225', 12);
+  ctx.drawImage(logo, 0, logo.height * .32, logo.width, logo.height * .36, 420, h - 56, 120, 43.2);
+}
