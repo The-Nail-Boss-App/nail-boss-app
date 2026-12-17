@@ -93,7 +93,7 @@ def test_presentations(page, dialog):
     dialog.get_by_text("Delete", exact=True).click()
     dialog.get_by_text("Confirm delete", exact=True).click()
     assert not dialog.get_by_text("My spotlight", exact=True).count()
-    dialog.get_by_label("Artwork", exact=True).select_option("single")
+    dialog.get_by_role("combobox", name="Artwork", exact=True).select_option("single")
     preview.wait_for()
     assert buttons.count() == 0
     dialog.get_by_label("Transparent background", exact=True).check()
@@ -110,11 +110,11 @@ def test_presentations(page, dialog):
         assert image.size == (480, 960)
         assert image.convert("RGBA").getpixel((0, 0)) == (128, 128, 128, 255)
     dialog.get_by_role("button", name="Customize", exact=True).click()
-    dialog.get_by_label("Artwork", exact=True).select_option("set")
+    dialog.get_by_role("combobox", name="Artwork", exact=True).select_option("set")
     preview.wait_for()
     assert dialog.get_by_label("Canvas size").input_value() == "Portrait"
     dialog.get_by_role("button", name="Original", exact=True).click()
-    assert dialog.get_by_label("Background", exact=True).input_value() == "transparent"
+    assert dialog.get_by_role("combobox", name="Background", exact=True).input_value() == "transparent"
 
 
 def test_browser(page, folder):
