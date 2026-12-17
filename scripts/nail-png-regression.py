@@ -56,7 +56,7 @@ def test_browser(page, folder):
             route.fulfill(content_type="text/html", body=routes[path])
         elif path in ("desk.js", "desk.css"):
             route.fulfill(path=folder / path)
-        elif path in (ASSET, "anitaset-logo-secondary.png"):
+        elif path in (ASSET, "anitaset-logo-secondary.png", "export-textures.webp"):
             route.fulfill(path=CLIENT / "public" / path)
         else:
             route.fulfill(status=404, body="")
@@ -103,11 +103,37 @@ def test_browser(page, folder):
         assert page.locator("[data-export-index]").count() == (10 if zoom == 2 else 1)
     page.get_by_role("button", name="Export", exact=True).click()
     dialog = page.get_by_role("dialog", name="Export Center")
-    dialog.locator("canvas").wait_for()
+    dialog.locator(".ec-preview canvas").wait_for()
+    def check_layouts(labels):
+        buttons = dialog.get_by_role("group", name="Layout", exact=True).get_by_role("button")
+        assert buttons.count() == len(labels)
+        previews = set()
+        for label in labels:
+            button = dialog.get_by_role("button", name=label, exact=True)
+            button.click()
+            assert button.get_attribute("aria-pressed") == "true"
+            # Sample the actual document canvas rather than the picker thumbnails.
+            fingerprint = dialog.locator(".ec-preview canvas").evaluate("""canvas => {
+                const mini = document.createElement('canvas');
+                mini.width = mini.height = 64;
+                mini.getContext('2d').drawImage(canvas, 0, 0, 64, 64);
+                return mini.toDataURL();
+            }""")
+            previews.add(fingerprint)
+        assert len(previews) == len(labels)
+
+    check_layouts(["The Atelier", "The Remix", "The Gold Standard", "After Dark",
+                   "The Escape", "The Artisan", "The Glam Edit", "The Studio Standard"])
+    dialog.get_by_label("Palette").select_option("lilac")
+    dialog.get_by_label("Decorative background").uncheck()
+    dialog.get_by_label("Show design details and swatches").uncheck()
+    assert not dialog.get_by_label("Appointment").count()
     dialog.get_by_label("Booking link (optional)").fill("javascript:alert(1)")
     assert dialog.get_by_text("Download PDF", exact=True).is_disabled()
     dialog.get_by_label("Booking link (optional)").fill("https://example.com/book")
     dialog.get_by_text("Nail Blueprint", exact=True).click()
+    check_layouts(["The Professional", "The Assembly Guide", "The Creative Playbook"])
+    assert dialog.get_by_label("Palette").input_value() == "original"
     dialog.get_by_label("Artist reference link (optional)").fill("https://example.com/private")
     dialog.get_by_label("Set notes").fill("Long notes for the artist.\n" * 85)
     dialog.get_by_text("Next", exact=True).click()
@@ -117,6 +143,9 @@ def test_browser(page, folder):
         pdf = event.value.path().read_bytes()
         assert pdf.startswith(b"%PDF") and current in pdf and other not in pdf
         dialog.get_by_text("Client Card", exact=True).click()
+        assert dialog.get_by_label("Palette").input_value() == "lilac"
+        assert not dialog.get_by_label("Decorative background").is_checked()
+        assert dialog.get_by_role("button", name="The Studio Standard").get_attribute("aria-pressed") == "true"
     with page.expect_download() as event:
         dialog.get_by_text("Download PNG", exact=True).click()
     with Image.open(event.value.path()) as image:

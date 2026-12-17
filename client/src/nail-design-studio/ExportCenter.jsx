@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { nailPng } from './NailPng';
-import { blueprint, checkedLink, clientCard, layerRecipe, pdfBlob, pngBlob } from './exportDocuments';
+import { cardLayouts, printLayouts, blueprint, checkedLink, clientCard, layerRecipe, pdfBlob, pngBlob } from './exportDocuments';
 import './ExportCenter.css';
 
 const formats = { card: 'Client Card', blueprint: 'Nail Blueprint', png: 'PNG' };
@@ -29,10 +29,10 @@ function PngPreview({ image }) {
   return <canvas ref={ref} className="ec-png" aria-label="PNG preview" />;
 }
 
-function PagePreview({ page }) {
+function PagePreview({ page, thumbnail = false }) {
   const ref = useRef(null);
-  useEffect(() => { page.render(ref.current); }, [page]);
-  return <canvas ref={ref} aria-label="Export preview" />;
+  useEffect(() => { page.render(ref.current, null, thumbnail ? .32 : undefined); }, [page, thumbnail]);
+  return <canvas ref={ref} aria-hidden={thumbnail} aria-label={thumbnail ? undefined : "Export preview"} />;
 }
 
 export function ExportCenter({ stage, name, artist, fields, onChange, activeIndex, nails, onClose }) {
@@ -44,6 +44,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const [finger, setFinger] = useState(activeIndex);
   const [pageIndex, setPage] = useState(0);
   const [art, setArt] = useState(null);
+  const [texture, setTexture] = useState(null);
   const [logo, setLogo] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -75,6 +76,9 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   }, []);
   useEffect(() => {
     let mounted = true;
+    picture('/export-textures.webp').then(image => {
+      if (mounted) setTexture(image);
+    }).catch(() => { if (mounted) setTexture(false); });
     picture('/anitaset-logo-secondary.png').then(image => {
       if (mounted) setLogo(image);
     }).catch(() => { if (mounted) setLogo(false); });
@@ -97,18 +101,43 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     return () => { mounted = false; };
   }, [activeIndex, stage, single, bg, renderKey, attempt]);
 
-  const ready = art?.renderKey === renderKey && (plain || Boolean(logo));
+  const layoutKey = format + 'Layout';
+  const themeKey = format + 'Theme';
+  const layout = fields[layoutKey] ?? 0;
+  const theme = fields[themeKey] ?? 'original';
+  const decorated = card && fields.pattern !== false;
+  const ready = (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
+  const details = useMemo(() => {
+    if (!card || fields.showDetails === false) return null;
+    const distinct = values => [...new Set(values.filter(Boolean))];
+    const list = values => distinct(values).join(' / ');
+    return {
+      shapes: list(nails.map(n => n.shape)),
+      lengths: list(nails.map(n => n.length + ' in')),
+      finishes: list(nails.map(n => n.polish?.finish)),
+      colors: distinct(nails.map(n => n.polish?.colorHex)),
+      occasion: fields.occasion, appointment: fields.appointment, contact: fields.contact,
+    };
+  }, [card, nails, fields.showDetails, fields.occasion, fields.appointment, fields.contact]);
+  const thumbnails = useMemo(() => {
+    if (!ready || plain) return [];
+    return (card ? cardLayouts : printLayouts).map((label, index) => {
+      const sample = { layout: index, theme, title: 'Design', artist: 'AnitaSet' };
+      return card ? clientCard(art.image, logo, { ...sample, details, texture: decorated && texture })[0]
+        : blueprint(art.image, logo, nails, { ...sample, sizes: [], fingers: [] })[0];
+    });
+  }, [ready, plain, card, art, logo, theme, decorated, texture, nails, details]);
   const pages = useMemo(() => {
     if (!ready || plain) return [];
-    const common = { title, artist: displayArtist, theme: fields.theme };
+    const common = { title, artist: displayArtist, theme, layout };
     // Keep artist-only fields out of the client card, including PDF metadata.
     return card ? clientCard(art.image, logo, {
-      ...common, booking: href, price: fields.price, duration: fields.duration, message: fields.message,
+      ...common, details, texture: decorated && texture, booking: href, price: fields.price, duration: fields.duration, message: fields.message,
     }) : blueprint(art.image, logo, nails, {
       ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
       sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
     });
-  }, [ready, plain, card, title, displayArtist, fields, href, art, logo, nails]);
+  }, [ready, plain, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details]);
   const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   async function download(ext) {
@@ -139,7 +168,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     onChange={value => change(id, value)} {...options} />;
   const move = amount => setFinger(i => (i + amount + 10) % 10);
   const nail = nails[finger];
-  const loadError = failed || (!plain && logo === false);
+  const loadError = (decorated && texture === false) || failed || (!plain && logo === false);
   return <dialog ref={dialog} aria-label="Export Center" className="export-center"
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <div className="ec-header">
@@ -173,12 +202,32 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
             <option value="#808080">Gray</option><option value="#000000">Black</option>
           </select></label>
         </> : <>
+          <div className="ec-layouts" role="group" aria-label="Layout">
+            {(card ? cardLayouts : printLayouts).map((label, index) =>
+              <button key={label} type="button" aria-pressed={layout === index} onClick={() => {
+                change(layoutKey, index);
+                setPage(0);
+                dialog.current.querySelector('.ec-content').scrollTop = 0;
+              }}>
+                {thumbnails[index] && <PagePreview page={thumbnails[index]} thumbnail />}
+                {label}
+              </button>)}
+          </div>
+          {card && <label className="ec-pattern"><input type="checkbox" checked={decorated}
+            onChange={e => change('pattern', e.target.checked)} /> Decorative background</label>}
           {field('title', 'Design title', { value: fields.title ?? name, maxLength: 64 })}
           {field('artist', 'Artist or studio', { value: displayArtist, maxLength: 44 })}
-          <label>Palette<select value={fields.theme ?? 'pearl'} onChange={e => change('theme', e.target.value)}>
-            <option value="pearl">Rose pearl</option><option value="ice">Ice blue</option><option value="lilac">Lilac</option>
+          <label>Palette<select value={theme} onChange={e => change(themeKey, e.target.value)}>
+            <option value="original">Layout colors</option><option value="pearl">Rose pearl</option><option value="ice">Ice blue</option><option value="lilac">Lilac</option>
           </select></label>
           {card ? <>
+            <label className="ec-pattern"><input type="checkbox" checked={Boolean(details)}
+              onChange={e => change('showDetails', e.target.checked)} /> Show design details and swatches</label>
+            {details && <>
+              {field('occasion', 'Occasion', { maxLength: 32 })}
+              {field('appointment', 'Appointment', { maxLength: 32 })}
+              {field('contact', 'Client-facing contact', { maxLength: 44 })}
+            </>}
             <div className="ec-pair">
               {field('price', 'Price', { placeholder: 'From $85', maxLength: 24 })}
               {field('duration', 'Duration', { placeholder: '90 min', maxLength: 22 })}

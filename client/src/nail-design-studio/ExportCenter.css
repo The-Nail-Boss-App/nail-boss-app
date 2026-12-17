@@ -61,3 +61,11 @@ dialog.export-center {
   .export-center .ec-footer span:empty {display:none}
   .export-center .ec-footer button {flex:1;min-height:44px}
 }
+
+.export-center .ec-layouts {clear:both;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.export-center .ec-layouts:has(button:nth-child(4)) {grid-template-columns:repeat(4,minmax(0,1fr))}
+.export-center .ec-layouts button {display:flex;flex-direction:column;align-items:center;gap:6px;padding:5px 3px 7px;font-size:11px;color:var(--ec-pink);min-width:0;overflow-wrap:anywhere}
+.export-center .ec-layouts button[aria-pressed=true] {color:white;border-color:var(--ec-pink)}
+.export-center .ec-layouts canvas {height:75px;width:100%;border-radius:4px}
+.export-center .ec-pattern {display:flex;gap:7px;align-items:center}
+.export-center .ec-pattern input {width:18px;height:18px;min-height:0;accent-color:var(--ec-pink);margin:0}
