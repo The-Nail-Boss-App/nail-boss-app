@@ -5,7 +5,9 @@ import './ExportCenter.css';
 import { PresentationDesigner } from './PresentationDesigner';
 import { drawPresentation, initialPresentation } from './presentation';
 
-const formats = { designer: 'Presentation Designer', card: 'Client Card', blueprint: 'Nail Blueprint' };
+import {drawHand,prepareHand,widths} from './hand';
+
+const formats = { designer: 'Presentation Designer', hand: 'Hand Mockups', card: 'Client Card', blueprint: 'Nail Blueprint' };
 
 function Field({ label, value, onChange, multiline, maxLength = 60, ...props }) {
   const Input = multiline ? 'textarea' : 'input';
@@ -55,6 +57,18 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const designer = format === 'designer';
+  const hand = format === 'hand';
+  const [photo, setPhoto] = useState(null);
+  const [bed, setBed] = useState('Standard');
+  useEffect(() => {
+    if (!hand) return;
+    let active = true;
+    setPhoto(null);
+    picture('/nail-check.webp').then(image => {
+      if (active) setPhoto(image);
+    }).catch(() => { if (active) setPhoto(false); });
+    return () => { active = false; };
+  }, [hand, attempt]);
   const plain = designer && original;
   const styled = designer && !original;
   const single = designer && scope === 'single';
@@ -74,7 +88,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const key = single ? 'nail-' + activeIndex : 'set';
   const renderKey = key + bg;
   const linkField = card ? 'booking' : 'reference';
-  const href = designer ? '' : checkedLink(fields[linkField]);
+  const href = designer || hand ? '' : checkedLink(fields[linkField]);
   const title = fields.title?.trim() || name || 'Untitled Design';
   const fingers = fields.fingers ?? [];
   const sizes = fields.sizes ?? [];
@@ -123,7 +137,11 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const layout = fields[layoutKey] ?? 0;
   const theme = fields[themeKey] ?? 'original';
   const decorated = card && fields.pattern !== false;
-  const ready = (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
+  const tiles = useMemo(() => {
+    if (!hand || art?.renderKey !== renderKey) return null;
+    try { return prepareHand(art.image); } catch { return false; }
+  }, [hand, art, renderKey]);
+  const ready = (!hand || (Boolean(photo) && Boolean(tiles))) && (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
   const details = useMemo(() => {
     if (!card || fields.showDetails === false) return null;
     const distinct = values => [...new Set(values.filter(Boolean))];
@@ -137,15 +155,16 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     };
   }, [card, nails, fields.showDetails, fields.occasion, fields.appointment, fields.contact]);
   const thumbnails = useMemo(() => {
-    if (!ready || designer) return [];
+    if (!ready || designer || hand) return [];
     return (card ? cardLayouts : printLayouts).map((label, index) => {
       const sample = { layout: index, theme, title: 'Design', artist: 'AnitaSet' };
       return card ? clientCard(art.image, logo, { ...sample, details, texture: decorated && texture })[0]
         : blueprint(art.image, logo, nails, { ...sample, sizes: [], fingers: [] })[0];
     });
-  }, [ready, designer, card, art, logo, theme, decorated, texture, nails, details]);
+  }, [ready, designer, hand, card, art, logo, theme, decorated, texture, nails, details]);
   const pages = useMemo(() => {
-    if (!ready || designer) return [];
+    if (hand && ready) return [{ render: canvas => drawHand(canvas, photo, tiles, bed, logo) }];
+    if (!ready || designer || hand) return [];
     const common = { title, artist: displayArtist, theme, layout };
     // Keep artist-only fields out of the client card, including PDF metadata.
     return card ? clientCard(art.image, logo, {
@@ -154,7 +173,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
       sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
     });
-  }, [ready, designer, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details]);
+  }, [ready, designer, hand, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details, photo, tiles, bed]);
   const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   async function download(ext) {
@@ -164,7 +183,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     try {
       let blob = art.blob;
       if (ext === 'pdf') blob = await pdfBlob(pages, title + ' · ' + formats[format]);
-      else if (card || styled) {
+      else if (card || styled || hand) {
         const canvas = document.createElement('canvas');
         if (styled) drawPresentation(canvas, art.image, logo, presentation, { title: caption, artist: credit });
         else pages[0].render(canvas);
@@ -186,7 +205,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     onChange={value => change(id, value)} {...options} />;
   const move = amount => setFinger(i => (i + amount + 10) % 10);
   const nail = nails[finger];
-  const loadError = (decorated && texture === false) || failed || (!plain && logo === false);
+  const loadError = (hand && (photo === false || tiles === false)) || (decorated && texture === false) || failed || (!plain && logo === false);
   const artworkControls = <div className="pd-source">
     <label>Artwork<select value={scope} onChange={e => { setScope(e.target.value); setError(''); }}>
       <option value="set">Full set</option>
@@ -224,8 +243,17 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
         </div>}
       </section>
       <fieldset disabled={busy}>
-        <legend>{card ? 'Client booking details' : designer ? 'Presentation Designer' : 'Artist instructions'}</legend>
-        {designer ? <>
+        <legend>{hand ? 'The Nail Check' : card ? 'Client booking details' : designer ? 'Presentation Designer' : 'Artist instructions'}</legend>
+        {hand ? <>
+          <p>Left hand · All five nails</p>
+          <details>
+            <summary>More Options</summary>
+            <label>Nail bed width<select value={bed} onChange={e => setBed(e.target.value)}>
+              {Object.keys(widths).map(w => <option key={w}>{w}</option>)}
+            </select></label>
+          </details>
+          <p>PNG · 2244 × 2804 px</p>
+        </> : designer ? <>
           {artworkControls}
           {plain ? <>
             <label>Background<select value={background} onChange={e => setBackground(e.target.value)}>
@@ -307,8 +335,8 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     </div>}
     <div className="ec-footer">
       <span role="status">{busy ? 'Preparing file…' : error}</span>
-      {(!designer && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('pdf')}>Download PDF</button>)}
-      {(card || designer) && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('png')}>Download PNG</button>}
+      {(!designer && !hand && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('pdf')}>Download PDF</button>)}
+      {(card || designer || hand) && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('png')}>Download PNG</button>}
     </div>
   </dialog>;
 }

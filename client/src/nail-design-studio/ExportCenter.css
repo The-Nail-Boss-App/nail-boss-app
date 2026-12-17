@@ -69,3 +69,8 @@ dialog.export-center {
 .export-center .ec-layouts canvas {height:75px;width:100%;border-radius:4px}
 .export-center .ec-pattern {display:flex;gap:7px;align-items:center}
 .export-center .ec-pattern input {width:18px;height:18px;min-height:0;accent-color:var(--ec-pink);margin:0}
+
+.export-center details summary {cursor:pointer;color:var(--ec-pink);padding:12px 0}
+@media (max-width:520px) {
+  .export-center nav {display:grid;grid-template-columns:1fr 1fr}
+}
