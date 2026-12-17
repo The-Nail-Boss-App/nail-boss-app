@@ -51,14 +51,14 @@ export function initialPresentation(single = false) {
 function percentage(value, minimum, maximum) {
   return Number.isFinite(value) ? clamp(value, minimum, maximum) : 100;
 }
-function typography(state) {
-  const title = state.showTitle ? 40 * percentage(state.titleSize, 70, 150) / 100 : 0;
-  const artist = state.showArtist ? 28 * percentage(state.artistSize, 70, 160) / 100 : 0;
+function typography(state, titleText, artistText) {
+  const title = state.showTitle && titleText.trim() ? 40 * percentage(state.titleSize, 70, 150) / 100 : 0;
+  const artist = state.showArtist && artistText.trim() ? 28 * percentage(state.artistSize, 70, 160) / 100 : 0;
   return { title, artist };
 }
 
-export function middle(state) {
-  const { title, artist } = typography(state);
+export function middle(state, titleText = '', artistText = '') {
+  const { title, artist } = typography(state, titleText, artistText);
   const shift = state.format === 'Landscape' ? Math.max(0, title + artist - 58) : 0;
   return dimensions[state.format] / 2 + 5 + shift;
 }
@@ -167,7 +167,8 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
     ctx.fillRect(0, 0, 960, h);
   }
   ctx.save();
-  ctx.translate(480, middle(state));
+  const centerY = middle(state, title, artist);
+  ctx.translate(480, centerY);
   if (state.layout === 6) {
     box(-371,-208,742,416,'#321225',24);
     box(-361,-198,722,396,'#dfb878',18);
@@ -183,7 +184,7 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
   if (!thumbnail && !state.transparent) {
     const w = 2.4 * percentage(state.logoSize, 80, 150);
     const stampHeight = w * .36;
-    const bottom = h - middle(state) - 14;
+    const bottom = h - centerY - 14;
     box(-w / 2 - 10, bottom - stampHeight - 6, w + 20, stampHeight + 12, '#321225', 14);
     ctx.drawImage(logo, 0, logo.height * .32, logo.width, logo.height * .36,
       -w / 2, bottom - stampHeight, w, stampHeight);
@@ -217,15 +218,14 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
   if (thumbnail) return;
   ctx.fillStyle = state.transparent ? '#271020' : contrast(state.background);
   ctx.textAlign = 'center';
-  const sizes = typography(state);
-  const hasTitle = state.showTitle && title.trim();
-  if (hasTitle) {
+  const sizes = typography(state, title, artist);
+  if (sizes.title) {
     ctx.font = 'bold ' + sizes.title + 'px Georgia, serif';
     ctx.fillText(title, 480, 10 + sizes.title, 876);
   }
-  if (state.showArtist && artist.trim()) {
+  if (sizes.artist) {
     ctx.font = '600 ' + sizes.artist + 'px Arial, sans-serif';
-    const top = hasTitle ? 10 + sizes.title * 1.2 : 12;
+    const top = sizes.title ? 10 + sizes.title * 1.2 : 12;
     ctx.fillText(artist, 480, top + sizes.artist, 876);
   }
 }

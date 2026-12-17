@@ -126,3 +126,15 @@ test('the stamp sits behind artwork, transparent exports omit it and caption siz
   draw();
   assert.ok(calls.every(([image]) => image !== logo));
 });
+
+test('Landscape reserves space only for captions with visible text', () => {
+  const state = { ...initialPresentation(), showArtist: true, titleSize: 150, artistSize: 160 };
+  for (const transparent of [false, true]) {
+    state.transparent = transparent;
+    assert.equal(middle(state, '  ', ''), 305);
+    assert.equal(middle(state, 'Set', ' '), 307);
+    assert.equal(middle(state, '', 'Artist'), 305);
+    assert.equal(middle(state, 'Set', 'Artist'), 351.8);
+    assert.equal(middle({ ...state, showTitle: false }, 'Set', 'Artist'), 305);
+  }
+});

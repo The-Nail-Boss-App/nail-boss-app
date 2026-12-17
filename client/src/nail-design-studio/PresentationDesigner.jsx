@@ -103,7 +103,7 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
   function point(event) {
     const r = board.current.getBoundingClientRect();
     return { x: (event.clientX - r.left) * 960 / r.width - 480,
-      y: (event.clientY - r.top) * height / r.height - middle(state) };
+      y: (event.clientY - r.top) * height / r.height - middle(state, title, artist) };
   }
   function start(event) {
     if (busy || drag.current || event.button !== 0) return;

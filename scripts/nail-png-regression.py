@@ -54,6 +54,32 @@ def test_presentations(page, dialog):
     dialog.get_by_role("button", name="Customize", exact=True).click()
     preview = dialog.get_by_role("region", name="Presentation preview").locator("canvas")
     preview.wait_for()
+    # Invisible captions may not displace an existing arrangement, even at
+    # the largest font sizes. Check preview and completed downloads separately.
+    title = dialog.get_by_label("Presentation title", exact=True)
+    original_title = title.input_value()
+    title.fill("   ")
+    dialog.get_by_label("Show artist or studio").check()
+    artist = dialog.get_by_label("Presentation artist", exact=True)
+    original_artist = artist.input_value()
+    artist.fill("")
+    for transparent in (False, True):
+        dialog.get_by_label("Transparent background", exact=True).set_checked(transparent)
+        def snapshot():
+            with page.expect_download() as event:
+                dialog.get_by_text("Download PNG", exact=True).click()
+            with Image.open(event.value.path()) as image:
+                return preview.evaluate("c => c.toDataURL()"), image.convert("RGBA").tobytes()
+        before = snapshot()
+        dialog.get_by_label("Design title size", exact=False).fill("150")
+        dialog.get_by_label("Artist name size", exact=False).fill("160")
+        assert snapshot() == before
+        dialog.get_by_label("Design title size", exact=False).fill("100")
+        dialog.get_by_label("Artist name size", exact=False).fill("100")
+    dialog.get_by_label("Transparent background", exact=True).uncheck()
+    artist.fill(original_artist)
+    dialog.get_by_label("Show artist or studio").uncheck()
+    title.fill(original_title)
     buttons = dialog.get_by_role("group", name="Nail arrangement").get_by_role("button")
     assert buttons.count() == 8
     thumbnails = set()
