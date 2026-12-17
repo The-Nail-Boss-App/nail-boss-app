@@ -1,4 +1,4 @@
-.export-center nav button:nth-child(3) {flex:1.5}
+.export-center nav button:first-child {flex:1.5}
 .export-center .pd-content .pd-preview {display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
 .export-center .pd-stage {height:100%;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;min-width:0}
 .export-center .pd-stage canvas {width:auto;height:auto;max-height:100%;max-width:100%;flex:none;touch-action:none;cursor:grab}
@@ -16,7 +16,7 @@
 .export-center .pd-content input[type=color] {padding:3px;cursor:pointer}
 .export-center .pd-library .pd-row {justify-content:flex-start}
 @media (max-width:700px) {
-  .export-center nav {display:grid;grid-template-columns:1fr 1fr}
+  .export-center nav {display:grid;grid-template-columns:1.4fr 1fr 1fr}
   .export-center nav button {min-width:0;padding:4px}
   .export-center .pd-content.ec-content {display:grid;grid-template-rows:minmax(0,45%) minmax(0,55%);grid-template-columns:minmax(0,1fr);overflow:hidden}
   .export-center .pd-content .pd-preview {height:auto;min-height:0;padding:5px 9px;gap:4px}
@@ -31,3 +31,12 @@
   .export-center nav button {font-size:11px}
   .export-center .pd-content .pd-preview {padding:4px;gap:2px}
 }
+
+.export-center .pd-source {clear:both}
+.export-center .pd-mode {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+.export-center .pd-mode button {color:var(--ec-pink)}
+.export-center .pd-mode button[aria-pressed=true] {color:white}
+.export-center .ec-png, .export-center .pd-stage[data-transparent=true] canvas {
+  background:repeating-conic-gradient(#d2cad3 0 25%,#f4eff4 0 50%) 0 0 / 22px 22px;
+}
+.export-center input[type=color] {padding:3px;cursor:pointer}

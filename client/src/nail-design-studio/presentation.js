@@ -38,8 +38,12 @@ export function arrange(layout = 0, signature = 3) {
   return { layout, signature, poses, spacing: 100 };
 }
 
-export function initialPresentation() {
-  return { ...arrange(), format: 'Landscape', background: '#fff8f4', shadow: 24,
+export function singlePose() {
+  return { layout: 0, signature: 0, spacing: 100, poses: [pose(0, 0, 340)] };
+}
+
+export function initialPresentation(single = false) {
+  return { ...(single ? singlePose() : arrange()), transparent: false, format: 'Landscape', background: '#fff8f4', shadow: 24,
     showTitle: true, showArtist: false };
 }
 
@@ -88,14 +92,16 @@ export function hitTest(state, x, y) {
 
 // Explicit allowlist for local storage. Never store pixels, a Studio design,
 // client information, artist names or booking links with a reusable layout.
-export function templateSettings(value) {
+export function templateSettings(value, single = false) {
   if (!value || !Number.isInteger(value.layout) || !arrangements[value.layout] ||
       !Number.isInteger(value.signature) || value.signature < 0 || value.signature > 9 ||
       !Object.keys(dimensions).includes(value.format) || !/^#[0-9a-f]{6}$/i.test(value.background) ||
       !Number.isFinite(value.shadow) || !Number.isFinite(value.spacing) ||
-      !Array.isArray(value.poses) || value.poses.length !== 10 ||
+      !Array.isArray(value.poses) || value.poses.length !== (single ? 1 : 10) ||
       !value.poses.every(p => p && [p.x, p.y, p.size, p.angle].every(Number.isFinite))) return null;
+  if (single && (value.signature !== 0 || value.layout !== 0)) return null;
   return { layout: value.layout, signature: value.signature, format: value.format,
+    transparent: value.transparent === true,
     background: value.background, shadow: clamp(value.shadow, 0, 80),
     spacing: clamp(value.spacing, 65, 140), showTitle: Boolean(value.showTitle),
     showArtist: Boolean(value.showArtist),
@@ -103,11 +109,15 @@ export function templateSettings(value) {
       clamp(p.size, 55, 370), clamp(p.angle, -180, 180))) };
 }
 
-export function readTemplates(storage) {
-  const entries = JSON.parse(storage.getItem(templateKey) || '[]');
+export function layoutKey(single) {
+  return single ? templateKey + '.single' : templateKey;
+}
+
+export function readTemplates(storage, single = false) {
+  const entries = JSON.parse(storage.getItem(layoutKey(single)) || '[]');
   if (!Array.isArray(entries)) throw new Error('Invalid layout library');
   return entries.map(item => {
-    const settings = templateSettings(item?.settings);
+    const settings = templateSettings(item?.settings, single);
     if (!settings || typeof item.name !== 'string') throw new Error('Invalid layout');
     return { name: item.name, settings };
   });
@@ -135,8 +145,10 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
     ctx.roundRect(x, y, w, height, radius);
     ctx.fill();
   };
-  ctx.fillStyle = state.background;
-  ctx.fillRect(0, 0, 960, h);
+  if (!state.transparent) {
+    ctx.fillStyle = state.background;
+    ctx.fillRect(0, 0, 960, h);
+  }
   ctx.save();
   ctx.translate(480, middle(state));
   if (state.layout === 6) {
@@ -177,7 +189,7 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
   }
   ctx.restore();
   if (thumbnail) return;
-  ctx.fillStyle = contrast(state.background);
+  ctx.fillStyle = state.transparent ? '#271020' : contrast(state.background);
   ctx.textAlign = 'center';
   if (state.showTitle && title) {
     ctx.font = 'bold 34px Georgia, serif';
@@ -187,6 +199,7 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
     ctx.font = '17px Arial, sans-serif';
     ctx.fillText(artist, 480, state.showTitle ? 68 : 46, 876);
   }
+  if (state.transparent) return;
   box(411, h - 61, 138, 53, '#321225', 12);
   ctx.drawImage(logo, 0, logo.height * .32, logo.width, logo.height * .36, 420, h - 56, 120, 43.2);
 }
