@@ -2,6 +2,8 @@
 and Python Playwright. Set CHROMIUM_PATH to override the default executable.
 Only temporary storage and local assets are used.
 """
+import base64
+import io
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 CLIENT = Path("client").resolve()
@@ -89,6 +91,67 @@ def test_browser(page, folder):
     dialog.get_by_text("Presentation Designer", exact=True).first.tap()
     assert dialog.get_by_role("combobox", name="Background", exact=True).input_value() == "transparent"
     assert json.loads(page.evaluate("k=>localStorage.getItem(k)", key)) == doc
+    check_sheer_export(page, key, doc)
+
+def check_sheer_export(page, key, doc):
+    """A second shadow-only broad pass must not change any downloaded color."""
+    cream = dict(name="QA blue", colorHex="#34579B", finish="Cream", opacity=1, viscosity=.62, shine=.68)
+    jelly = dict(cream, name="QA berry", colorHex="#B50E48", finish="Jelly", opacity=.38, translucency=.72)
+    doc["metadata"].update(polishFormulations=[jelly] + [cream] * 9, activePolishFormulation=jelly,
+                           defaultNailPolish=cream, unpaintedNails=[],
+                           nailGeometry=[dict(shapeId="Stiletto", length=n) for n in (3, 1, 2, 1, 2) * 2])
+    doc["nail"]["effect"] = dict(id="Jelly", version="1", parameters=dict(baseColor="#B50E48", opacity=.38, translucency=.72))
+    # Put a raised clear gem off-center on the extended Jelly thumb.
+    gem = next(layer for layer in doc["layers"] if layer["id"] == "raised3")
+    gem["payload"].update(nailId="left-thumb", target="whole-nail")
+    gem["transform"].update(x=.72, y=.42, rotation=35)
+    raw = json.dumps(doc)
+    page.evaluate("([k,v])=>localStorage.setItem(k,v)", [key, raw])
+    page.reload()
+    page.set_viewport_size(dict(width=390, height=844))
+    page.get_by_role("button", name="Export", exact=True).tap()
+    dialog = page.get_by_role("dialog", name="Export Center")
+    dialog.get_by_text("Hand Mockups").tap()
+    preview = dialog.locator('canvas[width="2244"]')
+    preview.wait_for()
+
+    def download():
+        with page.expect_download() as event:
+            dialog.get_by_text("Download PNG").tap()
+        with Image.open(event.value.path()) as image:
+            return image.convert("RGB")
+
+    actual = download()
+    preview_png = preview.evaluate("c=>c.toDataURL().split(',')[1]")
+    with Image.open(io.BytesIO(base64.b64decode(preview_png))) as image:
+        assert actual.tobytes() == image.convert("RGB").tobytes()
+
+    # An independent shadow-only control: during this download displace the
+    # caster in device coordinates and bring just its shadow back. The contact
+    # pass, hand, placements, artwork and logo are drawn by the normal path.
+    page.evaluate("""() => {
+      const original = CanvasRenderingContext2D.prototype.drawImage;
+      window.shadowCalls = { broad: 0, contact: 0 };
+      CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
+        if (this.canvas.width !== 2244 || args.length !== 8) return original.call(this, image, ...args);
+        if (this.shadowBlur === 6) window.shadowCalls.contact++;
+        if (this.shadowBlur !== 24) return original.call(this, image, ...args);
+        window.shadowCalls.broad++;
+        this.save();
+        const m = this.getTransform();
+        m.e -= 4096;
+        this.setTransform(m);
+        this.shadowOffsetX += 4096;
+        try { return original.call(this, image, ...args); } finally { this.restore(); }
+      };
+    }""")
+    reference = download()
+    assert page.evaluate("window.shadowCalls") == dict(broad=5, contact=5)
+    extrema = ImageChops.difference(actual, reference).getextrema()
+    assert max(high for _, high in extrema) <= 2, extrema
+    assert page.evaluate("k=>localStorage.getItem(k)", key) == raw
+    print("PASS: mixed-length Jelly and Cream, raised clear gem, both shadows and one color pass")
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         folder = Path(tmp)
