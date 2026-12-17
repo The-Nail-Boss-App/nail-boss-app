@@ -66,13 +66,13 @@ def test_presentations(page, dialog):
             assert image.size == (2400, 1500)
             thumbnails.add(image.resize((96, 60)).tobytes())
     assert len(thumbnails) == 8
-    dialog.get_by_label("Signature nail", exact=True).select_option("7")
+    dialog.get_by_role("combobox", name="Signature nail", exact=True).select_option("7")
     dialog.get_by_label("Canvas size").select_option("Portrait")
     dialog.get_by_label("Layout name").fill("My spotlight")
     dialog.get_by_text("Save layout", exact=True).click()
     buttons.first.click()
     dialog.get_by_text("My spotlight", exact=True).click()
-    assert dialog.get_by_label("Signature nail", exact=True).input_value() == "7"
+    assert dialog.get_by_role("combobox", name="Signature nail", exact=True).input_value() == "7"
     assert dialog.get_by_label("Canvas size").input_value() == "Portrait"
     before = preview.evaluate("c => c.toDataURL()")
     box = preview.bounding_box()
