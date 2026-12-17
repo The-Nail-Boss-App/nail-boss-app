@@ -27,7 +27,7 @@ def download(page, scope):
     assert not dialog.get_by_role("button", name="PNG", exact=True).count()
     assert dialog.get_by_role("button", name="Presentation Designer").get_attribute("aria-pressed") == "true"
     assert dialog.get_by_role("button", name="Original", exact=True).get_attribute("aria-pressed") == "true"
-    assert dialog.get_by_label("Background", exact=True).input_value() == "transparent"
+    assert dialog.get_by_role("combobox", name="Background", exact=True).input_value() == "transparent"
     dialog.get_by_label("Artwork").select_option(scope)
     with page.expect_download() as event:
         dialog.get_by_text("Download PNG").click()
@@ -103,7 +103,7 @@ def test_presentations(page, dialog):
         assert image.size == (2400, 1500)
         assert image.convert("RGBA").getpixel((0, 0))[3] == 0
     dialog.get_by_role("button", name="Original", exact=True).click()
-    dialog.get_by_label("Background", exact=True).select_option("#808080")
+    dialog.get_by_role("combobox", name="Background", exact=True).select_option("#808080")
     with page.expect_download() as event:
         dialog.get_by_text("Download PNG", exact=True).click()
     with Image.open(event.value.path()) as image:
