@@ -1,3 +1,4 @@
+import { withPngSoftware } from "./pngSoftware";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { nailPng } from './NailPng';
 import { cardLayouts, printLayouts, blueprint, checkedLink, clientCard, layerRecipe, pdfBlob, pngBlob } from './exportDocuments';
@@ -189,6 +190,9 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
         if (styled) drawPresentation(canvas, art.image, logo, presentation, { title: caption, artist: credit });
         else pages[0].render(canvas);
         blob = await pngBlob(canvas);
+      }
+      if (ext === "png" && ((plain && background === "transparent") || (styled && !single && presentation.transparent))) {
+        blob = await withPngSoftware(blob);
       }
       if (!dialog.current) return;
       const anchor = document.createElement('a');
