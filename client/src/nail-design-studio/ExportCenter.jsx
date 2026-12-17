@@ -151,8 +151,8 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const decorated = card && fields.pattern !== false;
   const tiles = useMemo(() => {
     if (!hand || art?.renderKey !== renderKey) return null;
-    try { return prepareHand(art.image, art.geometry); } catch { return false; }
-  }, [hand, art, renderKey]);
+    try { return prepareHand(art.image, art.geometry, nails); } catch { return false; }
+  }, [hand, art, renderKey, nails]);
   const ready = (!hand || (Boolean(photo) && Boolean(tiles))) && (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
   const details = useMemo(() => {
     if (!card || fields.showDetails === false) return null;

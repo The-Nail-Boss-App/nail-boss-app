@@ -1,3 +1,4 @@
+import { projectSurface } from './handSurface';
 // Coordinates in the 1122 x 1402 source portrait. Cuticle centre, bed width,
 // axis rotation, foreshortening. Studio order starts with the thumb.
 const anchors = [
@@ -13,13 +14,14 @@ export const widths = {
   Wide: 1.09,
   'Extra Wide': 1.17,
 };
-function trim(sheet, i, mask) {
+function trim(sheet, i, mask, matte) {
   const tile = document.createElement('canvas');
   tile.width = 480;
   tile.height = 960;
   const c = tile.getContext('2d');
   c.drawImage(sheet, i * 480, 0, 480, 960, 0, 0, 480, 960);
-  const a = c.getImageData(0, 0, 480, 960).data;
+  const source = c.getImageData(0, 0, 480, 960);
+  const a = source.data;
   let x1 = 480,
     y1 = 960,
     x2 = -1,
@@ -41,26 +43,12 @@ function trim(sheet, i, mask) {
     width: x2 - x1 + 1,
     height: y2 - y1 + 1,
   };
-  // Soft sidewall shading stays within the original alpha mask.
-  c.globalCompositeOperation = 'source-atop';
-  const shade = c.createLinearGradient(
-    bed.cx - bed.width / 2,
-    0,
-    bed.cx + bed.width / 2,
-    0,
-  );
-  shade.addColorStop(0, 'rgba(35,7,12,.33)');
-  shade.addColorStop(0.2, 'rgba(35,7,12,0)');
-  shade.addColorStop(0.72, 'rgba(35,7,12,0)');
-  shade.addColorStop(1, 'rgba(35,7,12,.35)');
-  c.fillStyle = shade;
-  c.fillRect(0, 0, 480, 960);
-  return { bed, tile, x1, y1, w: x2 - x1 + 1, h: y2 - y1 + 1 };
+  return projectSurface(source, bed, { x1, y1, x2, y2 }, i, matte);
 }
-export function prepareHand(sheet, geometry) {
+export function prepareHand(sheet, geometry, nails) {
   if (sheet.width !== 2400 || sheet.height !== 1920)
     throw Error('Select a transparent full-set Original PNG.');
-  return anchors.map((_, i) => trim(sheet, i, geometry?.[i]));
+  return anchors.map((_, i) => trim(sheet, i, geometry?.[i], nails?.[i]?.polish?.finish === "Matte"));
 }
 export function drawHand(canvas, photo, tiles, width = 'Standard', logo, positions = anchors) {
   canvas.width = 2244;
@@ -72,7 +60,7 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo, positio
   if (!tiles) return;
   // Let long extensions follow a more parallel direction and project
   // into the palm. The thumb sits behind the four curled fingers.
-  const longAngles = [-49, 11, 15, 12, 15];
+  const longAngles = [-51, 9, 15, 17, 20];
   const placed = positions.map(([x, y, base, start, f], i) => {
     const { tile, bed, x1, y1, w, h } = tiles[i];
     const sx = (base * widths[width]) / bed.width;
@@ -83,24 +71,32 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo, positio
       top = (y1 - bed.top) * sy;
     return { tile, x1, y1, w, h, x, y, left, top, W: w * sx, H: h * sy, angle };
   });
-  for (const shadow of [true, false])
-    for (const { tile, x1, y1, w, h, x, y, left, top, W, H, angle } of placed) {
-      c.save();
-      c.translate(x, y);
-      c.rotate((angle * Math.PI) / 180);
-      if (shadow) {
-        c.shadowColor = 'rgba(50,12,3,.54)';
-        c.shadowBlur = 24;
-        c.shadowOffsetY = 22;
-        c.shadowOffsetX = 4;
-      } else {
-        c.shadowColor = 'rgba(39,4,0,.42)';
-        c.shadowBlur = 6;
-        c.shadowOffsetY = 3;
-      }
-      c.drawImage(tile, x1, y1, w, h, left, top, W, H);
-      c.restore();
+  // Cast the silhouettes onto the palm first. Move the source outside
+  // the destination in device space, leaving only its shadow on the hand.
+  function paint(nail, color, blur, dx, dy, spread = 0) {
+    const { tile, x1, y1, w, h, x, y, left, top, W, H, angle } = nail;
+    const shift = color ? canvas.width : 0;
+    c.save();
+    c.translate(x - shift / 2, y);
+    c.rotate((angle * Math.PI) / 180);
+    c.transform(1, 0, spread, 1, 0, 0);
+    if (color) {
+      c.shadowColor = color;
+      c.shadowBlur = blur;
+      c.shadowOffsetY = dy;
+      c.shadowOffsetX = shift + dx;
     }
+    c.drawImage(tile, x1, y1, w, h, left, top, W, H);
+    c.restore();
+  }
+  for (const nail of placed) {
+    paint(nail, 'rgba(44,12,5,.52)', 53, 10, 36, .08);
+    paint(nail, 'rgba(35,8,3,.46)', 19, 5, 13, .025);
+  }
+  for (const nail of placed) {
+    paint(nail, 'rgba(53,16,11,.76)', 5, 2, 6);
+    paint(nail);
+  }
   if (logo) {
     const h = 210,
       w = (logo.width / logo.height) * h;
