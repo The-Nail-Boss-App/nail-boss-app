@@ -96,3 +96,33 @@ test('previous full-set templates retain their original colors and opaque backgr
   assert.deepEqual(readTemplates(storage)[0].settings, { ...old, transparent: false });
   assert.deepEqual(readTemplates(storage, true), []);
 });
+
+test('caption and stamp sizes round-trip and older layouts use the new defaults', () => {
+  const state = { ...initialPresentation(), titleSize: 122, artistSize: 131, logoSize: 94 };
+  assert.deepEqual(templateSettings(state), state);
+  const old = { ...state };
+  for (const key of ['titleSize', 'artistSize', 'logoSize']) delete old[key];
+  assert.deepEqual(templateSettings(old), initialPresentation());
+  assert.equal(templateSettings({ ...state, logoSize: 0 }).logoSize, 80);
+  assert.equal(templateSettings({ ...state, artistSize: Infinity }).artistSize, 100);
+});
+
+test('the stamp sits behind artwork, transparent exports omit it and caption sizes are independent', () => {
+  const art = {}, logo = { width: 2000, height: 2000 }, calls = [];
+  const ctx = new Proxy({
+    drawImage(image, ...args) { calls.push([image, ...args]); },
+    fillText(text) { calls.push([text, this.font]); },
+  }, { get: (obj, key) => obj[key] ?? (() => {}) });
+  const state = { ...initialPresentation(), showArtist: true, artistSize: 150, logoSize: 125 };
+  const draw = () => drawPresentation({ getContext: () => ctx }, art, logo, state, { title: 'Set', artist: 'Artist' });
+  draw();
+  assert.equal(calls[0][0], logo);
+  assert.equal(calls[0][7], 300);
+  assert.equal(calls[1][0], art);
+  assert.match(calls[11][1], /40px/);
+  assert.match(calls[12][1], /42px/);
+  calls.length = 0;
+  state.transparent = true;
+  draw();
+  assert.ok(calls.every(([image]) => image !== logo));
+});

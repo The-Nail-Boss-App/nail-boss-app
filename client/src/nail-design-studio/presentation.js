@@ -44,10 +44,24 @@ export function singlePose() {
 
 export function initialPresentation(single = false) {
   return { ...(single ? singlePose() : arrange()), transparent: false, format: 'Landscape', background: '#fff8f4', shadow: 24,
-    showTitle: true, showArtist: false };
+    showTitle: true, showArtist: false, titleSize: 100, artistSize: 100, logoSize: 100 };
 }
 
-export const middle = state => dimensions[state.format] / 2 + 5;
+// Percentages keep the same proportions on the preview and the PNG.
+function percentage(value, minimum, maximum) {
+  return Number.isFinite(value) ? clamp(value, minimum, maximum) : 100;
+}
+function typography(state) {
+  const title = state.showTitle ? 40 * percentage(state.titleSize, 70, 150) / 100 : 0;
+  const artist = state.showArtist ? 28 * percentage(state.artistSize, 70, 160) / 100 : 0;
+  return { title, artist };
+}
+
+export function middle(state) {
+  const { title, artist } = typography(state);
+  const shift = state.format === 'Landscape' ? Math.max(0, title + artist - 58) : 0;
+  return dimensions[state.format] / 2 + 5 + shift;
+}
 
 // Allow room for the caption, logo and shadow even at a rotated corner.
 // This uses the whole transparent source tile, including raised artwork.
@@ -105,6 +119,9 @@ export function templateSettings(value, single = false) {
     background: value.background, shadow: clamp(value.shadow, 0, 80),
     spacing: clamp(value.spacing, 65, 140), showTitle: Boolean(value.showTitle),
     showArtist: Boolean(value.showArtist),
+    titleSize: percentage(value.titleSize, 70, 150),
+    artistSize: percentage(value.artistSize, 70, 160),
+    logoSize: percentage(value.logoSize, 80, 150),
     poses: value.poses.map(p => pose(clamp(p.x, -800, 800), clamp(p.y, -900, 900),
       clamp(p.size, 55, 370), clamp(p.angle, -180, 180))) };
 }
@@ -162,6 +179,15 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
     box(-400,-206,294,412,'#dcb69d',147);
     box(-396,-202,286,404,state.background,143);
   }
+  // Above any presentation frame, behind the nail art, anchored to the page.
+  if (!thumbnail && !state.transparent) {
+    const w = 2.4 * percentage(state.logoSize, 80, 150);
+    const stampHeight = w * .36;
+    const bottom = h - middle(state) - 14;
+    box(-w / 2 - 10, bottom - stampHeight - 6, w + 20, stampHeight + 12, '#321225', 14);
+    ctx.drawImage(logo, 0, logo.height * .32, logo.width, logo.height * .36,
+      -w / 2, bottom - stampHeight, w, stampHeight);
+  }
   positions(state).forEach(({ x, y, size, angle }, i) => {
     ctx.save();
     ctx.translate(x, y);
@@ -191,15 +217,15 @@ export function drawPresentation(canvas, image, logo, state, options = {}) {
   if (thumbnail) return;
   ctx.fillStyle = state.transparent ? '#271020' : contrast(state.background);
   ctx.textAlign = 'center';
-  if (state.showTitle && title) {
-    ctx.font = 'bold 34px Georgia, serif';
-    ctx.fillText(title, 480, 43, 876);
+  const sizes = typography(state);
+  const hasTitle = state.showTitle && title.trim();
+  if (hasTitle) {
+    ctx.font = 'bold ' + sizes.title + 'px Georgia, serif';
+    ctx.fillText(title, 480, 10 + sizes.title, 876);
   }
-  if (state.showArtist && artist) {
-    ctx.font = '17px Arial, sans-serif';
-    ctx.fillText(artist, 480, state.showTitle ? 68 : 46, 876);
+  if (state.showArtist && artist.trim()) {
+    ctx.font = '600 ' + sizes.artist + 'px Arial, sans-serif';
+    const top = hasTitle ? 10 + sizes.title * 1.2 : 12;
+    ctx.fillText(artist, 480, top + sizes.artist, 876);
   }
-  if (state.transparent) return;
-  box(411, h - 61, 138, 53, '#321225', 12);
-  ctx.drawImage(logo, 0, logo.height * .32, logo.width, logo.height * .36, 420, h - 56, 120, 43.2);
 }

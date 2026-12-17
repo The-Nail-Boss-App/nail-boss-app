@@ -216,12 +216,23 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
       {state.transparent ? <p>The background and logo are hidden. Captions, shadows and layout decorations stay visible.</p> :
       <label>Background color<input type="color" value={state.background}
         onChange={e => apply({ ...state, background: e.target.value })} /></label>}
+      <h3>Title, artist &amp; branding</h3>
       <label className="ec-pattern"><input type="checkbox" checked={state.showTitle}
         onChange={e => apply({ ...state, showTitle: e.target.checked })} />Show design title</label>
-      {state.showTitle && <label>Presentation title<input maxLength={64} value={title} onChange={e => editTitle(e.target.value)} /></label>}
+      {state.showTitle && <>
+        <label>Presentation title<input maxLength={64} value={title} onChange={e => editTitle(e.target.value)} /></label>
+        <Slider label="Design title size" unit="%" min={70} max={150} value={state.titleSize}
+          update={titleSize => apply({ ...state, titleSize })} />
+      </>}
       <label className="ec-pattern"><input type="checkbox" checked={state.showArtist}
         onChange={e => apply({ ...state, showArtist: e.target.checked })} />Show artist or studio</label>
-      {state.showArtist && <label>Presentation artist<input maxLength={44} value={artist} onChange={e => editArtist(e.target.value)} /></label>}
+      {state.showArtist && <>
+        <label>Presentation artist<input maxLength={44} value={artist} onChange={e => editArtist(e.target.value)} /></label>
+        <Slider label="Artist name size" unit="%" min={70} max={160} value={state.artistSize}
+          update={artistSize => apply({ ...state, artistSize })} />
+      </>}
+      {!state.transparent && <Slider label="AnitaSet logo size" unit="%" min={80} max={150}
+        value={state.logoSize} update={logoSize => apply({ ...state, logoSize })} />}
       <Library state={state} restore={next => { apply(next); select(null); }} />
     </fieldset>
   </div>;
