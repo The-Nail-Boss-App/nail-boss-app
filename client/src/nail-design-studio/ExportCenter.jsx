@@ -97,7 +97,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   // and document needs the unmodified transparent source tiles.
   const bg = plain ? (background === 'custom' ? customColor : background) : 'transparent';
   const key = single ? 'nail-' + activeIndex : 'set';
-  const renderKey = key + bg;
+  const renderKey = key + bg + (hand ? '-hand' : '');
   const linkField = card ? 'booking' : 'reference';
   const href = designer || hand ? '' : checkedLink(fields[linkField]);
   const title = fields.title?.trim() || name || 'Untitled Design';
@@ -133,16 +133,17 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     const ids = single ? [activeIndex] : Array.from({ length: 10 }, (_, i) => i);
     const nodes = ids.map(i => stage.current.querySelector(`svg[data-export-index="${i}"]`));
     let geometry;
-    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }).then(async blob => {
+    const raised = hand ? [] : null;
+    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }, raised).then(async blob => {
       if (!mounted) return;
       const url = URL.createObjectURL(blob);
       try {
         const image = await picture(url);
-        if (mounted) setArt({ image, blob, renderKey, geometry });
+        if (mounted) setArt({ image, blob, renderKey, geometry, raised });
       } finally { URL.revokeObjectURL(url); }
     }).catch(() => { if (mounted) setFailed(true); });
     return () => { mounted = false; };
-  }, [activeIndex, stage, single, bg, renderKey, attempt]);
+  }, [activeIndex, stage, single, hand, bg, renderKey, attempt]);
 
   const layoutKey = format + 'Layout';
   const themeKey = format + 'Theme';
@@ -151,7 +152,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const decorated = card && fields.pattern !== false;
   const tiles = useMemo(() => {
     if (!hand || art?.renderKey !== renderKey) return null;
-    try { return prepareHand(art.image, art.geometry, nails); } catch { return false; }
+    try { return prepareHand(art.image, art.geometry, nails, art.raised); } catch { return false; }
   }, [hand, art, renderKey, nails]);
   const ready = (!hand || (Boolean(photo) && Boolean(tiles))) && (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
   const details = useMemo(() => {

@@ -4,7 +4,7 @@ const clamp = n => Math.min(1, Math.max(0, n));
 const bell = n => Math.exp(-n * n);
 const pad = 48;
 
-export function projectSurface(source, bed, bounds, finger, matte) {
+export function projectSurface(source, bed, bounds, finger, matte, accent = false) {
   const { cx, top, width, height } = bed;
   const { x1, y1, x2, y2 } = bounds;
   const tile = document.createElement('canvas');
@@ -32,17 +32,17 @@ export function projectSurface(source, bed, bounds, finger, matte) {
 
   for (let y = y1; y <= end; y++) {
     const t = clamp((y - top) / height);
-    const taper = 1 - long * .115 * t;
+    const taper = 1 - long * .094 * t;
     const ridge = Math.sin(Math.PI * t);
     const strip = -.38 + roll + .15 * ridge + .04 * t + .018 * Math.sin(14 * t + finger);
     const shine = bell((t - .24 - .05 * finger) / .21) * clamp((t - .027) * 13);
     for (let x = left; x <= right; x++) {
       // Inverse map the convex cross section. Continue beyond both sidewalls
       // so an overhanging stone or hoop is never cut off at the polish mask.
-      const u = (x - cx) * 2 / (width * taper) - roll * .36 * ridge;
+      const u = (x - cx) * 2 / (width * taper);
       const side = Math.min(1, u * u);
       const sx = cx + u * width * .5 * (.94 + .06 * side);
-      const sy = y - width * (.095 * (1 - side) * t + .135 * side * (1 - t));
+      const sy = y - width * (.148 * (1 - side) * t + .108 * side * (1 - t));
       const ix = Math.floor(sx), iy = Math.floor(sy);
       if (ix < -1 || ix >= source.width || iy < -1 || iy >= source.height) continue;
       const fx = sx - ix, fy = sy - iy;
@@ -59,15 +59,24 @@ export function projectSurface(source, bed, bounds, finger, matte) {
         blue += weight * src[offset + 2];
       }
       if (alpha < .5) continue;
+      if (accent) {
+        // Keep the raised material out of the polish lighting and cuticle fade.
+        const at = ((y + pad) * tile.width + x + pad) * 4;
+        pixels[at] = red / alpha;
+        pixels[at + 1] = green / alpha;
+        pixels[at + 2] = blue / alpha;
+        pixels[at + 3] = alpha;
+        continue;
+      }
       const distance = (sy - top) / width;
       const root = clamp(1 - (distance - .17 * side) / .27);
       const surface = clamp((1.04 - Math.abs(u)) * 6);
       // Shade the rim, not the parts of an embellishment that overhang it.
       const rim = clamp((1.14 - Math.abs(u)) * 7);
       const free = clamp((distance - 1.1) * .8);
-      const light = 1 - rim * (.107 - .067 * free + .29 * side + .075 * u + .24 * root);
-      const glint = .43 * bell((u - strip) / .052) * shine;
-      const tipLight = .28 * bell((u - strip + .09) / .047) * bell((t - .82) / .115);
+      const light = 1 - rim * (.09 - .055 * free + .36 * side + .075 * u + .24 * root);
+      const glint = .65 * bell((u - strip) / .052) * shine;
+      const tipLight = .49 * bell((u - strip + .09) / .047) * bell((t - .82) / .115);
       const reflection = matte ? 0 : surface * (
         glint + tipLight + .41 * bell((u - strip - .07) / .025) * bell((t - .16 - .04 * finger) / .064) +
         .16 * bell((u - strip) / .24) * ridge +

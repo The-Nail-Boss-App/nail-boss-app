@@ -549,7 +549,7 @@ export function StickerLayer({ layers, clipId, tipClipId, bounds, raised = false
   const visibleLayers = layers?.filter(layer => (stickerTool(layer) !== 'sticker-studio') === raised);
   if (!visibleLayers?.length) return null;
   const strips = raised ? [] : surfaceStrips(bounds, artworkId ? `${clipId}-${artworkId}` : clipId);
-  return <g data-sticker-layer="">
+  return <g data-sticker-layer="" data-raised-stickers={raised || undefined}>
     <defs>{strips.map(strip => <clipPath key={strip.id} id={strip.id}>
       <rect x={strip.x} y={bounds.y - bounds.height} width={strip.width} height={3 * bounds.height} />
     </clipPath>)}</defs>
