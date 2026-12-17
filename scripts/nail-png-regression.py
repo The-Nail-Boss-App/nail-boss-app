@@ -1,0 +1,117 @@
+"""Standalone local Chromium check for the Studio PNG path.
+
+Run from the repo root with esbuild, React 18, Python Playwright, Pillow
+and numpy installed. CHROMIUM_PATH can point at a local browser.
+All design data lives in a disposable browser context.
+"""
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+CLIENT = Path("client").resolve()
+ORIGIN = "http://localhost:8181/"
+ASSET = "assets/everyday-foils/zebra.webp"
+
+
+def download(page, scope, zoom):
+    page.get_by_role("button", name="Export", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Export PNG")
+    dialog.get_by_label("Artwork").select_option(scope)
+    if zoom == 2:
+        # Full sets share a scale. Crop all ten viewports for the same tip close-up.
+        page.locator("[data-export-index]").evaluate_all("es=>es.forEach(e=>e.setAttribute('viewBox','72.48 -3.52 95.04 367.04'))")
+    with page.expect_download() as event:
+        dialog.get_by_text("Download PNG").click()
+    with Image.open(event.value.path()) as image:
+        assert image.format == "PNG"
+        return image.convert("RGBA")
+
+
+def compare(reference, image):
+    assert reference.size == image.size == (480, 960)
+    a, b = [np.asarray(i, dtype=int) for i in (reference, image)]
+    opaque = (a[:, :, 3] == 255) & (b[:, :, 3] == 255)
+    assert np.max(abs(a[:, :, 3] - b[:, :, 3])) <= 12
+    assert np.max(abs(a[opaque] - b[opaque])) <= 12
+    for tone in (0, 128, 255):
+        bg = Image.new("RGBA", image.size, (tone, tone, tone, 255))
+        x, y = [np.asarray(Image.alpha_composite(bg, i), dtype=int) for i in (reference, image)]
+        assert np.max(abs(x - y)) <= 12
+
+
+def test_browser(page, folder):
+    # Avoid a network server and exercise actual same-origin image fetching.
+    routes = {"": '<link rel="stylesheet" href="/desk.css"><main></main><script src="/desk.js"></script>'}
+
+    def respond(route):
+        path = route.request.url[len(ORIGIN):]
+        if path in routes:
+            route.fulfill(content_type="text/html", body=routes[path])
+        elif path in ("desk.js", "desk.css"):
+            route.fulfill(path=folder / path)
+        elif path == ASSET:
+            route.fulfill(path=CLIENT / "public" / ASSET)
+        else:
+            route.fulfill(status=404, body="")
+
+    page.context.route("**/*", respond)
+    page.goto(ORIGIN)
+    page.get_by_label("Finish", exact=True).first.select_option("Cream")
+    page.get_by_role("button", name="Save Design", exact=True).click()
+    page.wait_for_function("Object.keys(localStorage).some(k=>k.startsWith('anitaset.hero-design.'))")
+    key, raw = page.evaluate("Object.entries(localStorage).find(([k])=>k.startsWith('anitaset.hero-design.'))")
+    doc = json.loads(raw)
+    doc["metadata"]["nailGeometry"] = [dict(shapeId="Square", length=3)] + [{}] * 9
+    doc["metadata"]["frenchTips"] = [dict(colorHex="#FFFFFF", tipType="Cream", smileWidth=1, tipHeight=.42)] + [None] * 9
+    points = [dict(x=x, y=y) for x, y in [(.15, -1), (.15, 2), (.5, 2), (.5, -1), (.85, -1), (.85, 2)]]
+    doc["layers"] = [dict(
+        id="test-foil", name="Transfer Foils", type="brush", visible=True, locked=False,
+        opacity=1, blendMode="normal", transform=dict(x=0, y=0, scaleX=1, scaleY=1, rotation=0),
+        payload=dict(nailId="left-thumb", version=1, kind="anitaset.transfer-foil",
+                     color="#111111", width=48, points=points, target="french-tip",
+                     settings=dict(foil="everyday-zebra", coverage="full-length", scale=100, x=0, y=0)))]
+    page.evaluate("([k,v])=>localStorage.setItem(k,v)", [key, json.dumps(doc)])
+    page.reload()
+    page.locator('[data-desk-action="diffused"]').click()
+    nail = page.locator('[data-export-index="0"]')
+    assert nail.locator("[data-printed-transfer] image").count() == 1
+    assert nail.locator("[data-diffused-light]").count() >= 1
+    ref = page.context.new_page()
+    ref.set_viewport_size(dict(width=480, height=960))
+    for zoom in [1, 2]:
+        if zoom == 2:
+            nail.evaluate("e => e.setAttribute('viewBox','72.48 -3.52 95.04 367.04')")
+        routes["reference"] = "<style>body{margin:0}svg{display:block;width:480px;height:960px}</style>" + nail.evaluate("e=>e.outerHTML")
+        ref.goto(ORIGIN + "reference")
+        ref.wait_for_load_state("load")
+        reference = Image.open(io.BytesIO(ref.screenshot(omit_background=True))).convert("RGBA")
+        single = download(page, "single", zoom)
+        compare(reference, single)
+        print("Testing set", zoom, nail.get_attribute("viewBox"))
+        full = download(page, "set", zoom)
+        assert full.size == (2400, 1920)
+        assert single.tobytes() == full.crop((0, 0, 480, 960)).tobytes()
+        assert page.locator("[data-export-index]").count() == 1
+    assert json.loads(page.evaluate("k=>localStorage.getItem(k)", key)) == doc
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        folder = Path(tmp)
+        esbuild = shutil.which("esbuild") or CLIENT / "node_modules/.bin/esbuild"
+        subprocess.run([esbuild, "--bundle", "--jsx=automatic", "--loader:.js=jsx",
+                        "--loader=jsx", "--outfile=" + str(folder / "desk.js")], cwd=CLIENT,
+                       input=b"import {createRoot} from 'react-dom/client';import Studio from './src/nail-design-studio/NailDesignStudio';createRoot(document.querySelector('main')).render(<Studio/>);",
+                       check=True)
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        test_browser(browser.new_context(viewport=dict(width=1500, height=950)).new_page(), folder)
+        browser.close()
+        print("PASS: zebra PNG at 1x and 2x, single and full set")

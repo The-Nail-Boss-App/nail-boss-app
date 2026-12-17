@@ -1,3 +1,4 @@
+import { OriginalGloss } from './DiffusedLighting';
 import React from 'react';
 
 export const HYBRID_JELLY_LAYER_ORDER = Object.freeze([
@@ -74,8 +75,10 @@ export function HybridJellyMaterial({ path, color, opacity = 1, uid, baseProps =
       <path data-material-layer="apex-highlight" d={path} fill={`url(#${uid}-apex)`}/>
       <path data-material-layer="edge-depth" d={path} fill={`url(#${uid}-depth)`} style={{ mixBlendMode: 'multiply' }}/>
       <path data-material-layer="jelly-transmission" d={path} fill={`url(#${uid}-transmit)`} opacity={transmission}/>
-      <path data-material-layer="reflection" d={path} fill={`url(#${uid}-reflect)`} opacity={JELLY_MATERIAL_PROFILE.reflectionStrength}/>
-      <path data-material-layer="top-coat" data-top-coat-pigment="none" d={path} fill={`url(#${uid}-top-coat)`}/>
+      <OriginalGloss>
+        <path data-material-layer="reflection" d={path} fill={`url(#${uid}-reflect)`} opacity={JELLY_MATERIAL_PROFILE.reflectionStrength}/>
+        <path data-material-layer="top-coat" data-top-coat-pigment="none" d={path} fill={`url(#${uid}-top-coat)`}/>
+      </OriginalGloss>
     </g>
   </g>;
 }
