@@ -5,7 +5,7 @@ import './ExportCenter.css';
 import { PresentationDesigner } from './PresentationDesigner';
 import { drawPresentation, initialPresentation } from './presentation';
 
-const formats = { card: 'Client Card', blueprint: 'Nail Blueprint', designer: 'Presentation Designer', png: 'PNG' };
+const formats = { designer: 'Presentation Designer', card: 'Client Card', blueprint: 'Nail Blueprint' };
 
 function Field({ label, value, onChange, multiline, maxLength = 60, ...props }) {
   const Input = multiline ? 'textarea' : 'input';
@@ -40,9 +40,11 @@ function PagePreview({ page, thumbnail = false }) {
 export function ExportCenter({ stage, name, artist, fields, onChange, activeIndex, nails, onClose }) {
   const dialog = useRef(null);
   const touch = useRef(null);
-  const [format, setFormat] = useState('card');
+  const [format, setFormat] = useState('designer');
   const [scope, setScope] = useState('set');
+  const [original, setOriginal] = useState(true);
   const [background, setBackground] = useState('transparent');
+  const [customColor, setCustomColor] = useState('#fff8f4');
   const [finger, setFinger] = useState(activeIndex);
   const [pageIndex, setPage] = useState(0);
   const [art, setArt] = useState(null);
@@ -53,21 +55,26 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const designer = format === 'designer';
-  const [presentation, setPresentation] = useState(() => fields.presentation ?? initialPresentation());
+  const plain = designer && original;
+  const styled = designer && !original;
+  const single = designer && scope === 'single';
+  const [setLayout, updateSet] = useState(() => fields.presentation ?? initialPresentation());
+  const [nailLayout, updateNail] = useState(() => fields.nailPresentation ?? initialPresentation(true));
+  const presentation = single ? nailLayout : setLayout;
   const [caption, setCaption] = useState(fields.presentationTitle ?? fields.title ?? name ?? '');
   const [credit, setCredit] = useState(fields.presentationArtist ?? fields.artist ?? artist ?? '');
   function close() {
-    onChange(prev => ({ ...prev, presentation, presentationTitle: caption, presentationArtist: credit }));
+    onChange(prev => ({ ...prev, presentation: setLayout, nailPresentation: nailLayout, presentationTitle: caption, presentationArtist: credit }));
     onClose();
   }
   const card = format === 'card';
-  const plain = format === 'png';
-  const single = plain && scope === 'single';
-  const bg = plain ? background : 'transparent';
+  // Only Original sends a background to the PNG renderer. Every composition
+  // and document needs the unmodified transparent source tiles.
+  const bg = plain ? (background === 'custom' ? customColor : background) : 'transparent';
   const key = single ? 'nail-' + activeIndex : 'set';
   const renderKey = key + bg;
   const linkField = card ? 'booking' : 'reference';
-  const href = plain || designer ? '' : checkedLink(fields[linkField]);
+  const href = designer ? '' : checkedLink(fields[linkField]);
   const title = fields.title?.trim() || name || 'Untitled Design';
   const fingers = fields.fingers ?? [];
   const sizes = fields.sizes ?? [];
@@ -130,15 +137,15 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     };
   }, [card, nails, fields.showDetails, fields.occasion, fields.appointment, fields.contact]);
   const thumbnails = useMemo(() => {
-    if (!ready || plain || designer) return [];
+    if (!ready || designer) return [];
     return (card ? cardLayouts : printLayouts).map((label, index) => {
       const sample = { layout: index, theme, title: 'Design', artist: 'AnitaSet' };
       return card ? clientCard(art.image, logo, { ...sample, details, texture: decorated && texture })[0]
         : blueprint(art.image, logo, nails, { ...sample, sizes: [], fingers: [] })[0];
     });
-  }, [ready, plain, designer, card, art, logo, theme, decorated, texture, nails, details]);
+  }, [ready, designer, card, art, logo, theme, decorated, texture, nails, details]);
   const pages = useMemo(() => {
-    if (!ready || plain || designer) return [];
+    if (!ready || designer) return [];
     const common = { title, artist: displayArtist, theme, layout };
     // Keep artist-only fields out of the client card, including PDF metadata.
     return card ? clientCard(art.image, logo, {
@@ -147,7 +154,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
       sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
     });
-  }, [ready, plain, designer, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details]);
+  }, [ready, designer, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details]);
   const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   async function download(ext) {
@@ -157,9 +164,9 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     try {
       let blob = art.blob;
       if (ext === 'pdf') blob = await pdfBlob(pages, title + ' · ' + formats[format]);
-      else if (card || designer) {
+      else if (card || styled) {
         const canvas = document.createElement('canvas');
-        if (designer) drawPresentation(canvas, art.image, logo, presentation, { title: caption, artist: credit });
+        if (styled) drawPresentation(canvas, art.image, logo, presentation, { title: caption, artist: credit });
         else pages[0].render(canvas);
         blob = await pngBlob(canvas);
       }
@@ -167,7 +174,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       const anchor = document.createElement('a');
       const url = URL.createObjectURL(blob);
       anchor.href = url;
-      const suffix = plain ? key : formats[format].replace(' ', '-');
+      const suffix = plain ? key : formats[format].replace(' ', '-') + (single ? '-' + key : '');
       anchor.download = `AnitaSet-${title.replace(/[^a-z0-9]+/gi, '-')}-${suffix}.${ext}`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -180,6 +187,19 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const move = amount => setFinger(i => (i + amount + 10) % 10);
   const nail = nails[finger];
   const loadError = (decorated && texture === false) || failed || (!plain && logo === false);
+  const artworkControls = <div className="pd-source">
+    <label>Artwork<select value={scope} onChange={e => { setScope(e.target.value); setError(''); }}>
+      <option value="set">Full set</option>
+      <option value="single">Active nail · {nails[activeIndex].finger}</option>
+    </select></label>
+    <div className="pd-mode" role="group" aria-label="Presentation style">
+      <button type="button" aria-pressed={original} onClick={() => {
+        setOriginal(true); setBackground('transparent'); setError('');
+      }}>Original</button>
+      <button type="button" aria-pressed={!original}
+        onClick={() => { setOriginal(false); setError(''); }}>Customize</button>
+    </div>
+  </div>;
   return <dialog ref={dialog} aria-label="Export Center" className="export-center"
     onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
     <div className="ec-header">
@@ -189,8 +209,8 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     <nav aria-label="Export format">{Object.entries(formats).map(([id, label]) =>
       <button key={id} type="button" disabled={busy} aria-pressed={format === id}
         onClick={() => { dialog.current.querySelectorAll('.ec-content, fieldset').forEach(node => { node.scrollTop = 0; }); setFormat(id); setPage(0); setError(''); }}>{label}</button>)}</nav>
-    {designer && ready ? <PresentationDesigner image={art.image} logo={logo} nails={nails}
-      title={caption} artist={credit} state={presentation} update={setPresentation} busy={busy}
+    {styled && ready ? <PresentationDesigner key={scope} controls={artworkControls} image={art.image} logo={logo} nails={nails}
+      title={caption} artist={credit} state={presentation} update={single ? updateNail : updateSet} busy={busy}
       editTitle={setCaption} editArtist={setCredit} /> : <div className="ec-content">
       <section className="ec-preview" aria-label="Live preview">
         {loadError ? <div role="alert">Could not render all artwork. Check your connection and try again.
@@ -203,17 +223,23 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
           <button type="button" disabled={page + 1 === pages.length} onClick={() => setPage(page + 1)}>Next</button>
         </div>}
       </section>
-      {designer ? <p>Preparing the Presentation Designer…</p> : <fieldset disabled={busy}>
-        <legend>{card ? 'Client booking details' : plain ? 'Original artwork' : 'Artist instructions'}</legend>
-        {plain ? <>
-          <label>Artwork<select value={scope} onChange={e => setScope(e.target.value)}>
-            <option value="set">Full set · 2400 × 1920</option>
-            <option value="single">Active nail · 480 × 960</option>
-          </select></label>
-          <label>Background<select value={background} onChange={e => setBackground(e.target.value)}>
-            <option value="transparent">Transparent</option><option value="#ffffff">White</option>
-            <option value="#808080">Gray</option><option value="#000000">Black</option>
-          </select></label>
+      <fieldset disabled={busy}>
+        <legend>{card ? 'Client booking details' : designer ? 'Presentation Designer' : 'Artist instructions'}</legend>
+        {designer ? <>
+          {artworkControls}
+          {plain ? <>
+            <label>Background<select value={background} onChange={e => setBackground(e.target.value)}>
+              <option value="transparent">Transparent</option><option value="#ffffff">White</option>
+              <option value="#808080">Gray</option><option value="#000000">Black</option>
+              <option value="custom">Custom color</option>
+            </select></label>
+            {background === 'custom' && <label>Background color<input type="color" value={customColor}
+              onChange={e => setCustomColor(e.target.value)} /></label>}
+            <p>PNG · {single ? '480 × 960' : '2400 × 1920'} px</p>
+            <p>Original keeps your Studio artwork free of captions, logos and added shadows.</p>
+            <p>{single ? 'Choose Customize to position and style this nail.' :
+              'Choose Customize for eight layouts, drag controls and your saved arrangements.'}</p>
+          </> : !loadError && <p>Preparing the presentation…</p>}
         </> : <>
           <div className="ec-layouts" role="group" aria-label="Layout">
             {(card ? cardLayouts : printLayouts).map((label, index) =>
@@ -277,12 +303,12 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
             : <p>{href ? 'The QR code and PDF link open ' + new URL(href).hostname : 'Add a link to include a scannable QR code.'}</p>}
           <small>Export edits stay here until you leave this design. Downloads are private until you share them.</small>
         </>}
-      </fieldset>}
+      </fieldset>
     </div>}
     <div className="ec-footer">
       <span role="status">{busy ? 'Preparing file…' : error}</span>
-      {(!plain && !designer && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('pdf')}>Download PDF</button>)}
-      {(card || plain || designer) && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('png')}>Download PNG</button>}
+      {(!designer && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('pdf')}>Download PDF</button>)}
+      {(card || designer) && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('png')}>Download PNG</button>}
     </div>
   </dialog>;
 }

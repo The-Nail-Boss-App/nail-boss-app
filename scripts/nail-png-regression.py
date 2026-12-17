@@ -24,7 +24,10 @@ ASSET = "assets/everyday-foils/zebra.webp"
 def download(page, scope):
     page.get_by_role("button", name="Export", exact=True).click()
     dialog = page.get_by_role("dialog", name="Export Center")
-    dialog.get_by_role("button", name="PNG", exact=True).click()
+    assert not dialog.get_by_role("button", name="PNG", exact=True).count()
+    assert dialog.get_by_role("button", name="Presentation Designer").get_attribute("aria-pressed") == "true"
+    assert dialog.get_by_role("button", name="Original", exact=True).get_attribute("aria-pressed") == "true"
+    assert dialog.get_by_label("Background", exact=True).input_value() == "transparent"
     dialog.get_by_label("Artwork").select_option(scope)
     with page.expect_download() as event:
         dialog.get_by_text("Download PNG").click()
@@ -48,6 +51,7 @@ def compare(reference, image):
 
 def test_presentations(page, dialog):
     dialog.get_by_role("button", name="Presentation Designer", exact=True).click()
+    dialog.get_by_role("button", name="Customize", exact=True).click()
     preview = dialog.get_by_role("region", name="Presentation preview").locator("canvas")
     preview.wait_for()
     buttons = dialog.get_by_role("group", name="Nail arrangement").get_by_role("button")
@@ -89,6 +93,28 @@ def test_presentations(page, dialog):
     dialog.get_by_text("Delete", exact=True).click()
     dialog.get_by_text("Confirm delete", exact=True).click()
     assert not dialog.get_by_text("My spotlight", exact=True).count()
+    dialog.get_by_label("Artwork", exact=True).select_option("single")
+    preview.wait_for()
+    assert buttons.count() == 0
+    dialog.get_by_label("Transparent background", exact=True).check()
+    with page.expect_download() as event:
+        dialog.get_by_text("Download PNG", exact=True).click()
+    with Image.open(event.value.path()) as image:
+        assert image.size == (2400, 1500)
+        assert image.convert("RGBA").getpixel((0, 0))[3] == 0
+    dialog.get_by_role("button", name="Original", exact=True).click()
+    dialog.get_by_label("Background", exact=True).select_option("#808080")
+    with page.expect_download() as event:
+        dialog.get_by_text("Download PNG", exact=True).click()
+    with Image.open(event.value.path()) as image:
+        assert image.size == (480, 960)
+        assert image.convert("RGBA").getpixel((0, 0)) == (128, 128, 128, 255)
+    dialog.get_by_role("button", name="Customize", exact=True).click()
+    dialog.get_by_label("Artwork", exact=True).select_option("set")
+    preview.wait_for()
+    assert dialog.get_by_label("Canvas size").input_value() == "Portrait"
+    dialog.get_by_role("button", name="Original", exact=True).click()
+    assert dialog.get_by_label("Background", exact=True).input_value() == "transparent"
 
 
 def test_browser(page, folder):
@@ -148,6 +174,7 @@ def test_browser(page, folder):
         assert page.locator("[data-export-index]").count() == (10 if zoom == 2 else 1)
     page.get_by_role("button", name="Export", exact=True).click()
     dialog = page.get_by_role("dialog", name="Export Center")
+    dialog.get_by_role("button", name="Client Card", exact=True).click()
     dialog.locator(".ec-preview canvas").wait_for()
     def check_layouts(labels):
         buttons = dialog.get_by_role("group", name="Layout", exact=True).get_by_role("button")

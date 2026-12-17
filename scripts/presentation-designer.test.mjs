@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   arrange, arrangements, changePose, dimensions, drawPresentation, hitTest,
-  initialPresentation, middle, positions, readTemplates, templateSettings,
+  initialPresentation, layoutKey, middle, positions, readTemplates, templateSettings,
 } from '../client/src/nail-design-studio/presentation.js';
 
 function render(state, options) {
@@ -75,4 +75,24 @@ test('saved layouts contain only validated presentation settings', () => {
   const storage = { getItem: () => JSON.stringify([{ name: 'Pearl', settings: saved }]) };
   assert.deepEqual(readTemplates(storage)[0].settings, state);
   assert.throws(() => readTemplates({ getItem: () => 'invalid' }));
+});
+
+test('single nail uses the only source tile and a separate template collection', () => {
+  const single = changePose(initialPresentation(true), 0, { angle: 25, x: -62 });
+  single.transparent = true;
+  assert.deepEqual(render(single).tiles, [[0, 0, 480, 960]]);
+  assert.equal(hitTest(single, -62, 0), 0);
+  assert.equal(templateSettings(single), null);
+  assert.equal(templateSettings(initialPresentation(), true), null);
+  assert.deepEqual(templateSettings(single, true), single);
+  assert.notEqual(layoutKey(true), layoutKey(false));
+});
+
+test('previous full-set templates retain their original colors and opaque background', () => {
+  const old = { ...initialPresentation(), ...arrange(6), background: '#123456' };
+  delete old.transparent;
+  const storage = { getItem: key => key === 'anitaset.presentation.templates.v1'
+    ? JSON.stringify([{ name: 'My set', settings: old }]) : null };
+  assert.deepEqual(readTemplates(storage)[0].settings, { ...old, transparent: false });
+  assert.deepEqual(readTemplates(storage, true), []);
 });

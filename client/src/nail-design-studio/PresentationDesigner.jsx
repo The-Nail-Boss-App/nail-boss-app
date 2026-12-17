@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   arrangements, arrange, changePose, dimensions, drawPresentation, hitTest, middle,
-  readTemplates, positions, templateKey, templateSettings,
+  readTemplates, positions, layoutKey, singlePose, templateSettings,
 } from './presentation';
 import './PresentationDesigner.css';
 
@@ -22,15 +22,16 @@ function Slider({ label, value, min, max, unit = '', update }) {
 }
 
 function Library({ state, restore }) {
+  const single = state.poses.length === 1;
   const [name, setName] = useState('');
   const [notice, setNotice] = useState('');
   const [templates, setTemplates] = useState(() => {
-    try { return readTemplates(window.localStorage); } catch { return null; }
+    try { return readTemplates(window.localStorage, single); } catch { return null; }
   });
   const [remove, setRemove] = useState(null);
   function persist(next, message) {
     try {
-      window.localStorage.setItem(templateKey, JSON.stringify(next));
+      window.localStorage.setItem(layoutKey(single), JSON.stringify(next));
       setTemplates(next);
       setNotice(message);
       setName('');
@@ -43,7 +44,7 @@ function Library({ state, restore }) {
       setNotice('That name is in use. Choose another name to keep both layouts.');
       return;
     }
-    persist([...templates, { name: label, settings: templateSettings(state) }], 'Layout saved on this browser.');
+    persist([...templates, { name: label, settings: templateSettings(state, single) }], 'Layout saved on this browser.');
   }
   if (!templates) return <p role="alert">Saved layouts are unavailable in this browser.</p>;
   return <section className="pd-library">
@@ -66,7 +67,8 @@ function Library({ state, restore }) {
   </section>;
 }
 
-export function PresentationDesigner({ image, logo, nails, title, artist, state, update, busy, editTitle, editArtist }) {
+export function PresentationDesigner({ image, logo, nails, title, artist, state, update, busy, editTitle, editArtist, controls }) {
+  const single = state.poses.length === 1;
   const board = useRef(null);
   const drag = useRef(null);
   const sliding = useRef(false);
@@ -91,7 +93,7 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
     update(next);
   }
   function choose(layout) {
-    apply({ ...state, ...arrange(layout, state.signature) });
+    apply({ ...state, ...(single ? singlePose() : arrange(layout, state.signature)) });
     select(null);
   }
   function adjust(changes) {
@@ -155,7 +157,7 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
   const options = nails.map(({ finger }, i) => <option key={finger} value={i}>{finger}</option>);
   return <div className="ec-content pd-content">
     <section className="ec-preview pd-preview" aria-label="Presentation preview">
-      <div className="pd-stage">
+      <div className="pd-stage" data-transparent={shown.transparent}>
         <canvas tabIndex={0} ref={board} aria-label="Arrange nails by dragging or using arrow keys"
           onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
           onLostPointerCapture={finish} onKeyDown={nudge} />
@@ -177,6 +179,8 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
       onPointerCancel={() => { sliding.current = false; }}
       onKeyDown={() => { sliding.current = false; }}>
       <legend>Presentation Designer</legend>
+      {controls}
+      {!single && <>
       <div role="group" aria-label="Nail arrangement" className="pd-gallery">
         {arrangements.map((label, i) => <button type="button" key={label} aria-pressed={state.layout === i}
           onClick={() => choose(i)}>
@@ -187,13 +191,15 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
         onChange={e => spotlight(Number(e.target.value))}>{options}</select></label>}
       <p>Drag a nail or choose a finger below. The pink outline stays off your export.</p>
       <label>Adjust nail<select value={index} onChange={e => select(Number(e.target.value))}>{options}</select></label>
+      </>}
+      {single && <p>Drag the nail or adjust it below. The outline stays off your export.</p>}
       <div className="ec-pair">
         <Slider label="Size" value={current.size} min={55} max={370} update={size => adjust({ size })} />
         <Slider label="Rotation" unit="°" value={current.angle} min={-180} max={180} update={angle => adjust({ angle })} />
         <Slider label="Horizontal" value={current.x} min={-460} max={460} update={x => adjust({ x })} />
         <Slider label="Vertical" value={current.y} min={85-height/2} max={height/2-85} update={y => adjust({ y })} />
       </div>
-      <label className="ec-pattern"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} />Snap to center and nearby nails</label>
+      <label className="ec-pattern"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} />Snap to center{!single && ' and nearby nails'}</label>
       <div className="pd-row">
         <button type="button" onClick={() => adjust({ x: 0 })}>Center X</button>
         <button type="button" onClick={() => adjust({ y: 0 })}>Center Y</button>
@@ -203,10 +209,13 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
       <label>Canvas size<select value={state.format} onChange={e => apply({ ...state, format: e.target.value })}>
         {Object.entries(dimensions).map(([key, h]) => <option key={key} value={key}>{key} · 2400 × {h * 2.5}</option>)}
       </select></label>
-      <Slider label="Spacing" unit="%" min={65} max={140} value={state.spacing} update={v => apply({ ...state, spacing: v })} />
+      {!single && <Slider label="Spacing" unit="%" min={65} max={140} value={state.spacing} update={v => apply({ ...state, spacing: v })} />}
       <Slider label="Shadow" unit="%" min={0} max={80} value={state.shadow} update={shadow => apply({ ...state, shadow })} />
+      <label className="ec-pattern"><input type="checkbox" checked={Boolean(state.transparent)}
+        onChange={e => apply({ ...state, transparent: e.target.checked })} />Transparent background</label>
+      {state.transparent ? <p>The background and logo are hidden. Captions, shadows and layout decorations stay visible.</p> :
       <label>Background color<input type="color" value={state.background}
-        onChange={e => apply({ ...state, background: e.target.value })} /></label>
+        onChange={e => apply({ ...state, background: e.target.value })} /></label>}
       <label className="ec-pattern"><input type="checkbox" checked={state.showTitle}
         onChange={e => apply({ ...state, showTitle: e.target.checked })} />Show design title</label>
       {state.showTitle && <label>Presentation title<input maxLength={64} value={title} onChange={e => editTitle(e.target.value)} /></label>}
