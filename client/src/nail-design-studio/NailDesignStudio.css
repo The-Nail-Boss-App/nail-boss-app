@@ -99,6 +99,14 @@
   .nail-design-studio__brand h1 span:last-child { font-size: 24px; }
 }
 
+@media (max-width: 767px) and (orientation: portrait) {
+  .nail-design-studio__command-bar {
+    justify-content: start;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) { .nail-design-studio__command-button { transition: none; } }
 
 .nail-design-studio__tool-ribbon {
