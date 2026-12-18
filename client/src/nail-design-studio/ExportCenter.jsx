@@ -191,7 +191,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
         else pages[0].render(canvas);
         blob = await pngBlob(canvas);
       }
-      if (ext === "png" && ((plain && background === "transparent") || (styled && !single && presentation.transparent))) {
+      if (ext === "png" && ((plain && background === "transparent") || (styled && presentation.transparent))) {
         blob = await withPngSoftware(blob);
       }
       if (!dialog.current) return;
