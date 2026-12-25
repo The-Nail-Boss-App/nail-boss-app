@@ -86,13 +86,17 @@ export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
   for (const shadow of [true, false])
     for (const { tile, x1, y1, w, h, x, y, left, top, W, H, angle } of placed) {
       c.save();
+      // Cast the broad shadow from outside the output. Canvas shadow offsets
+      // use output pixels, independent of the placement transform.
+      const shadowDistance = canvas.width * 2;
+      if (shadow) c.translate(-shadowDistance / 2, 0);
       c.translate(x, y);
       c.rotate((angle * Math.PI) / 180);
       if (shadow) {
         c.shadowColor = 'rgba(50,12,3,.54)';
         c.shadowBlur = 24;
         c.shadowOffsetY = 22;
-        c.shadowOffsetX = 4;
+        c.shadowOffsetX = shadowDistance + 4;
       } else {
         c.shadowColor = 'rgba(39,4,0,.42)';
         c.shadowBlur = 6;
