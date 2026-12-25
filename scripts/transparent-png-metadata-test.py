@@ -45,20 +45,22 @@ def capture(browser, directory):
         original = page.evaluate('key => localStorage[key]', key)
         button('Export').click()
         dialog = page.get_by_role('dialog', name='Export Center')
-        for mode in ('single', 'set', 'opaque', 'custom'):
-            dialog.get_by_label('Artwork').select_option('single' if mode == 'single' else 'set')
+        for mode in ('single', 'set', 'opaque', 'custom', 'custom-single', 'opaque-custom-single'):
+            scope = 'single' if mode.endswith('single') else 'set'
+            dialog.get_by_role('combobox', name='Artwork', exact=True).select_option(scope)
             if mode == 'opaque':
                 dialog.get_by_role('combobox', name='Background', exact=True).select_option('#808080')
-            if mode == 'custom':
+            if 'custom' in mode:
                 button('Customize').click()
-                dialog.get_by_label('Transparent background').check()
+                dialog.get_by_label('Transparent background', exact=True).set_checked(not mode.startswith('opaque'))
             with page.expect_download() as event:
                 button('Download PNG').click()
             result = event.value
             results[mode] = result.suggested_filename, result.path().read_bytes()
-        with page.expect_download() as repeated:
-            button('Download PNG').click()
-        assert repeated.value.path().read_bytes() == results['custom'][1]
+            if mode == 'custom':
+                with page.expect_download() as repeated:
+                    button('Download PNG').click()
+                assert repeated.value.path().read_bytes() == results[mode][1]
         assert page.evaluate('key => localStorage[key]', key) == original
         context.close()
         server.shutdown()
@@ -72,11 +74,16 @@ with sync_playwright() as pw:
         old_name, old = before[mode]
         assert name == old_name and name.startswith('AnitaSet-')
         expected = list(chunks(old))
-        if mode != 'opaque':
-            expected.insert(-1, b'tEXtSoftware\0AnitaSet')
+        tag = b'tEXtSoftware\0AnitaSet'
+        if mode == 'custom-single':
+            assert tag not in expected
+            expected.insert(-1, tag)
+        assert expected.count(tag) == (0 if mode.startswith('opaque') else 1)
         assert list(chunks(data)) == expected
         image = Image.open(io.BytesIO(data)).convert('RGBA')
-        assert image.tobytes() == Image.open(io.BytesIO(old)).convert('RGBA').tobytes()
+        original = Image.open(io.BytesIO(old)).convert('RGBA')
+        assert image.size == original.size and image.tobytes() == original.tobytes()
+        assert image.getchannel('A').getextrema() == ((255, 255) if mode.startswith('opaque') else (0, 255))
         if mode == 'custom':
             assert image.getchannel('A').crop((1050,1360,1350,1468)).getextrema() == (0,0)
         print(mode, name, image.size, 'passed')
