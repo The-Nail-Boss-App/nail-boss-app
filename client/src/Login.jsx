@@ -46,11 +46,10 @@ export default function Login({ onLogin }) {
 
   return (
     <main className="join" style={{ '--district-art': "url(/assets/anitaset/artist-district/hero/artist-district-hero.png)" }}>
-      <div className="join-wrap">
+      <div className={first ? "join-wrap join-welcome" : "join-wrap"}>
         <header>
           <div className="join-logo"><LogoMark variant="wordmark" /></div>
-          {first ? <button type="button" onClick={() => setStep('plans')}>View memberships →</button> :
-            <button type="button" onClick={() => setStep('entry')}>Back to Studio entry</button>}
+          {!first && <button type="button" onClick={() => setStep('entry')}>Back to Studio entry</button>}
         </header>
         {first ? (
           <section className="join-entry">
@@ -68,7 +67,7 @@ export default function Login({ onLogin }) {
                 onChange={e => { setName(e.target.value); setError(''); }} />
               {error && <p id="name-error" role="alert">{error}</p>}
               <button type="submit" className="join-main" data-testid="button-login">Enter AnitaSet →</button>
-              <button type="button" onClick={() => setStep('plans')}>Explore plans and pricing</button>
+              <button type="button" onClick={() => setStep('plans')}>View memberships →</button>
               <button type="button" onClick={() => { setRoles(['Client / Nail Lover']); choose(memberships[0]); }}>Preview the free client experience</button>
             </form>
           </section>
