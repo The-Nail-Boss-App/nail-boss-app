@@ -45,10 +45,10 @@ export default function Login({ onLogin }) {
   }
 
   return (
-    <main className="join" style={{ '--district-art': "url(/assets/anitaset/artist-district/hero/artist-district-hero.png)" }}>
+    <main className={step === 'plans' ? 'join join-plans' : 'join'} style={{ '--district-art': "url(/assets/anitaset/artist-district/hero/artist-district-hero.png)" }}>
       <div className={first ? "join-wrap join-welcome" : "join-wrap"}>
         <header>
-          <div className="join-logo"><LogoMark variant="wordmark" /></div>
+          {step !== 'plans' && <div className="join-logo"><LogoMark variant="wordmark" /></div>}
           {!first && <button type="button" onClick={() => setStep('entry')}>Back to Studio entry</button>}
         </header>
         {first ? (
@@ -74,7 +74,12 @@ export default function Login({ onLogin }) {
         ) : (
           <section className="join-flow">
             <small>MEMBERSHIP PREVIEW · {step === 'plans' ? '1' : step === 'roles' ? '2' : '3'} OF 3</small>
-            <h1 ref={heading} tabIndex={-1}>{step === 'plans' ? 'Join AnitaSet' : step === 'roles' ? 'Customize your experience' : 'Review your membership'}</h1>
+            <h1 ref={heading} tabIndex={-1}>
+              {step === 'plans' ? <>
+                Join
+                <span className="join-logo"><LogoMark variant="wordmark" style={{ width: '100%' }} /></span>
+              </> : step === 'roles' ? 'Customize your experience' : 'Review your membership'}
+            </h1>
             {step === 'plans' && <>
               <p>Preview the plans. Paid memberships include a seven-day free trial. Enrollment is not open yet.</p>
               <div className="join-switch" role="group" aria-label="Billing frequency">

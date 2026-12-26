@@ -27,6 +27,9 @@ describe('AnitaSet membership preview', () => {
 
   it('shows the approved rates, preserves the selected experiences and never starts checkout', () => {
     click('View memberships');
+    expect(page.querySelectorAll('img[alt="AnitaSet"]')).toHaveLength(1);
+    expect(page.querySelector('h1').textContent.trim()).toBe('Join');
+    expect(page.querySelector('h1 img').alt).toBe('AnitaSet');
     const rates = () => [...page.querySelectorAll('.join-rate strong')].map(el => el.textContent);
     expect(rates()).toEqual(['$0', '$59', '$129', '$349']);
     click('Annual');
