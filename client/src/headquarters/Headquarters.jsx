@@ -9,6 +9,13 @@ import HeadquartersAssistant from './HeadquartersAssistant';
 import './headquartersStyles.css';
 
 export default function Headquarters({ techName, onNavigate }) {
+  const assistantRef = React.useRef(null);
+  function openAssistant() {
+    const guide = assistantRef.current;
+    guide.open = true;
+    guide.querySelector('summary').focus();
+  }
+
   return (
     <main className="hq-room" aria-labelledby="headquarters-title">
       <HeadquartersHero techName={techName} onNavigate={onNavigate} />
@@ -20,8 +27,8 @@ export default function Headquarters({ techName, onNavigate }) {
         </div>
         <HeadquartersLive />
       </div>
-      <HeadquartersPriorities onNavigate={onNavigate} />
-      <HeadquartersAssistant />
+      <HeadquartersPriorities onAskAnita={openAssistant} onNavigate={onNavigate} />
+      <HeadquartersAssistant assistantRef={assistantRef} onNavigate={onNavigate} />
     </main>
   );
 }

@@ -7,7 +7,7 @@ export const officialAssets = {
 };
 
 export const assetSlots = {
-  anitaPortrait: 'Replace officialAssets.anitaPortrait with the approved full-body Anita concierge image when delivered.',
+  anitaPortrait: 'Replace officialAssets.anitaPortrait with the approved full-body Anita virtual assistant image when delivered.',
   headquartersBlueprintPhoto: 'Replace officialAssets.headquartersBlueprintPhoto with the Founder Approved Headquarters photographic environment when delivered.',
 };
 
@@ -48,7 +48,7 @@ export const priorities = [
   { description: 'Post to Community', enabled: false, icon: '♧' },
   { description: 'Add New Product', enabled: false, icon: '▣' },
   { description: 'Create Promotion', enabled: false, icon: '📣' },
-  { description: 'AI Shop Manager', enabled: false, icon: '☼' },
+  { description: 'Ask Anita', enabled: true, assistant: true, icon: '☼' },
 ];
 
 export const liveUpdates = [
