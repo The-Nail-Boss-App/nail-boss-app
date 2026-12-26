@@ -19,8 +19,8 @@ export default function HeadquartersHero({ techName, onNavigate }) {
           <p className="hq-boss">Welcome back, <strong>{name || 'Boss'}!</strong></p>
           <button type="button" className="hq-hero__cta" onClick={() => onNavigate('studio')}>Explore Headquarters <span aria-hidden="true">→</span></button>
         </div>
-        <figure className="hq-anita" data-testid="headquarters-anita-presence" aria-label="Anita, the Headquarters concierge and shop manager, standing inside AnitaSet Headquarters">
-          {officialAssets.anitaPortrait ? <img src={officialAssets.anitaPortrait} alt="Anita, AnitaSet Headquarters concierge" /> : <div className="hq-anita__illustration" role="img" aria-label="Illustrated Anita concierge placeholder awaiting approved production portrait"><span className="hq-anita__hair" /><span className="hq-anita__face" /><span className="hq-anita__body" /><span className="hq-anita__tablet" /></div>}
+        <figure className="hq-anita" data-testid="headquarters-anita-presence" aria-label="Anita, your virtual business assistant">
+          {officialAssets.anitaPortrait ? <img src={officialAssets.anitaPortrait} alt="Anita, your virtual business assistant" /> : <div className="hq-anita__illustration" role="img" aria-label="Illustration of Anita, your virtual business assistant"><span className="hq-anita__hair" /><span className="hq-anita__face" /><span className="hq-anita__body" /><span className="hq-anita__tablet" /></div>}
         </figure>
         <div className="hq-landmark" aria-label="Headquarters architectural nail monument using official AnitaSet favicon">
           <div className="hq-landmark__rings"><img src={officialAssets.favicon} alt="" aria-hidden="true" /></div>

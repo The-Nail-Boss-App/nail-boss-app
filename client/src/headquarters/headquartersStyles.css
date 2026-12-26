@@ -8,3 +8,14 @@
 @media(max-width:1180px){.hq-hero__right{flex-wrap:wrap;justify-content:flex-end}.hq-hero__stage{grid-template-columns:1fr .55fr .65fr;min-height:auto}.hq-briefing{grid-column:1/4;border-left:0;border-top:1px solid rgba(240,79,150,.35);display:flex;gap:20px}.hq-stats{grid-template-columns:repeat(3,1fr)}.hq-lower-grid{grid-template-columns:1fr}.hq-rooms{grid-template-columns:repeat(2,1fr)}.hq-directory{grid-template-columns:repeat(3,1fr)}.hq-priority-actions{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:720px){.hq-room{padding:10px}.hq-hero__topline{position:relative;inset:auto;padding:14px;background:#050204;display:block}.hq-hero__logo{width:180px;margin-bottom:12px}.hq-hero__right{justify-content:flex-start}.hq-search{min-width:0}.hq-alert,.hq-founder-chip{display:none}.hq-hero__stage{grid-template-columns:1fr;padding:24px 18px}.hq-briefing{grid-column:auto;display:block}.hq-cityline{display:none}.hq-anita{height:300px}.hq-anita__illustration{transform:scale(.78);transform-origin:bottom center}.hq-landmark__rings{width:210px}.hq-boss strong{font-size:36px}.hq-stats,.hq-rooms,.hq-directory,.hq-priority-actions{grid-template-columns:1fr}.hq-priority-bar,.hq-assistant{display:block}.hq-priority-actions{margin-top:12px}.hq-assistant button{margin-top:12px;width:100%}}
 @media (prefers-reduced-motion: reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.hq-assistant { display: block; text-align: center; }
+.hq-assistant h2 { color: #ff9dce; font-size: clamp(18px, 2vw, 24px); margin: 0 0 8px; }
+.hq-assistant p { font: inherit; font-size: 15px; line-height: 1.55; color: #f6dcea; }
+.hq-assistant summary { cursor: pointer; padding: 13px 16px; color: #ffc5e5; font-weight: 700; }
+.hq-assistant summary:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+#anita-guide > summary { width: fit-content; margin: 12px auto 0; border: 1px solid #e457a3; border-radius: 12px; background: #531538; }
+.hq-guide-topics { max-width: 700px; margin: 16px auto 0; text-align: left; }
+.hq-guide-topics details { border-top: 1px solid #65334c; }
+.hq-guide-topics p { text-align: left; padding: 0 16px 14px; }
+.hq-guide-topics button { margin: 0 0 14px; }

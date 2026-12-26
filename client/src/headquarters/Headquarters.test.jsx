@@ -10,6 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const sourceFiles = [
   'Headquarters.jsx',
   'HeadquartersHero.jsx',
+  'HeadquartersAssistant.jsx',
   'HeadquartersMetrics.jsx',
   'HeadquartersDoors.jsx',
   'HeadquartersDirectory.jsx',
@@ -88,14 +89,43 @@ describe('Headquarters', () => {
   it('renders the approved seven Quick Actions items', () => {
     renderHeadquarters();
     expect(container.querySelectorAll('[data-testid="headquarters-priority-item"]')).toHaveLength(7);
-    ['New Design', 'New Proposal', 'Add Client', 'Post to Community', 'Add New Product', 'Create Promotion', 'AI Shop Manager'].forEach((label) => expect(container.textContent).toContain(label));
+    ['New Design', 'New Proposal', 'Add Client', 'Post to Community', 'Add New Product', 'Create Promotion', 'Ask Anita'].forEach((label) => expect(container.textContent).toContain(label));
   });
 
   it('renders Anita presence, environment, compact utility access, live updates, and Assistant access', () => {
     renderHeadquarters();
     expect(container.querySelector('[data-testid="headquarters-environment-layer"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="headquarters-anita-presence"]')).not.toBeNull();
-    ['What’s Happening', 'Summer Chrome Week', 'New Nail Shop', 'Featured Artist', 'Vendor Spotlight', 'Trending Shape', 'AI Shop Manager'].forEach((label) => expect(container.textContent).toContain(label));
+    ['What’s Happening', 'Summer Chrome Week', 'New Nail Shop', 'Featured Artist', 'Vendor Spotlight', 'Trending Shape', 'Ask Anita'].forEach((label) => expect(container.textContent).toContain(label));
+  });
+
+  it('keeps help optional and opens the guide from Quick Actions without navigating', () => {
+    renderHeadquarters();
+    const guide = container.querySelector('#anita-guide');
+    expect(guide.open).toBe(false);
+    expect(container.textContent).toContain('Anita™ — Your Virtual Business Assistant');
+    expect(container.textContent).toContain('From your first design to your next business milestone, Anita is always within reach.');
+    act(() => buttonsContainingText('Ask Anita')[0].click());
+    expect(guide.open).toBe(true);
+    expect(document.activeElement).toBe(guide.querySelector('summary'));
+    expect(navigations).toEqual([]);
+    act(() => guide.querySelector('summary').click());
+    expect(guide.open).toBe(false);
+  });
+
+  it('only routes on an explicit action and leaves client messages unsent', () => {
+    renderHeadquarters();
+    const guide = container.querySelector('#anita-guide');
+    act(() => guide.querySelector('summary').click());
+    const topics = guide.querySelectorAll('details');
+    expect(topics).toHaveLength(4);
+    topics.forEach(topic => act(() => topic.querySelector('summary').click()));
+    expect(navigations).toEqual([]);
+    expect(guide.textContent).toContain('Client Card');
+    expect(guide.textContent).toContain('Nail Blueprint');
+    expect(guide.textContent).toContain('$88.50');
+    guide.querySelectorAll('button').forEach(button => act(() => button.click()));
+    expect(navigations).toEqual(['studio', 'studio', 'proposals']);
   });
 
   it('does not render legacy Dashboard language', () => {
