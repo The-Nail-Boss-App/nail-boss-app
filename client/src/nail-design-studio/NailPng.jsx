@@ -67,7 +67,7 @@ function frame(svg) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export async function nailPng(nodes, background, onGeometry) {
+export async function nailPng(nodes, background, onGeometry, raised) {
   const set = nodes.length === 10;
   if (!set && nodes.length !== 1) throw new Error('Incomplete set');
   const result = canvas(WIDTH * (set ? 5 : 1), HEIGHT * (set ? 2 : 1));
@@ -116,17 +116,53 @@ export async function nailPng(nodes, background, onGeometry) {
       if (!assets.has(src)) assets.set(src, await imageData(src));
       el.setAttribute('href', assets.get(src));
     }
-    const xml = new XMLSerializer().serializeToString(svg);
-    const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
-    try {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      paintTiles(ctx, image, (index % 5) * WIDTH, Math.floor(index / 5) * HEIGHT);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+    if (raised) raised[index] = await hardware(svg, nodes[index]);
+    await rasterize(svg, ctx, (index % 5) * WIDTH, Math.floor(index / 5) * HEIGHT);
   }
   return new Promise((resolve, reject) => result.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'));
 }
 
+// Use a bounded sprite sheet per nail. A round crystal must stay round even
+// when the polish underneath is projected onto a much shorter nail bed.
+async function hardware(svg, node) {
+  const pieces = [...svg.querySelectorAll('[data-sticker-id]')].filter(el => !el.closest('[clip-path]'));
+  if (!pieces.length) return null;
+  const original = new Map([...node.querySelectorAll('[data-sticker-id]')].map(el => [el.dataset.stickerId, el]));
+  const bed = node.querySelector('clipPath[id^="hero-effect-mask-"] path').getBBox();
+  const cols = Math.ceil(Math.sqrt(pieces.length));
+  const size = Math.min(320, Math.floor(1536 / cols));
+  const edge = size * cols;
+  const overlay = svg.cloneNode(false);
+  overlay.setAttribute('viewBox', '0 0 ' + edge + ' ' + edge);
+  overlay.setAttribute('width', edge);
+  overlay.setAttribute('height', edge);
+  overlay.append(...[...svg.children].filter(el => el.tagName === 'defs').map(el => el.cloneNode(true)));
+  const sprites = pieces.map((piece, i) => {
+    const rect = original.get(piece.dataset.stickerId).getBBox();
+    const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+    const extent = Math.max(rect.width, rect.height, 1) * 1.45;
+    const x = i % cols * size, y = Math.floor(i / cols) * size;
+    const group = document.createElementNS(svg.namespaceURI, 'g');
+    group.setAttribute('transform', 'translate(' + (x + size/2) + ' ' + (y + size/2) + ') scale(' +
+      (size/extent) + ') translate(' + -cx + ' ' + -cy + ')');
+    group.append(piece);
+    overlay.append(group);
+    return { x, y, u: (cx - bed.x) / bed.width, v: (cy - bed.y) / bed.height, ratio: extent / bed.width };
+  });
+  const sheet = canvas(edge, edge);
+  await rasterize(overlay, sheet.getContext('2d'), 0, 0);
+  return { sheet, sprites, size };
+}
+
+async function rasterize(svg, ctx, x, y) {
+  const xml = new XMLSerializer().serializeToString(svg);
+  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    paintTiles(ctx, image, x, y);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

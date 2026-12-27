@@ -6,9 +6,11 @@ import './ExportCenter.css';
 import { PresentationDesigner } from './PresentationDesigner';
 import { drawPresentation, initialPresentation } from './presentation';
 
-import {drawHand,prepareHand,widths} from './hand';
+import {drawHand,prepareHand,portrait} from './hand';
+import {initialMockup, photoKey, poses} from './mockups';
+import MockupOptions from './MockupOptions';
 
-const formats = { designer: 'Presentation Designer', hand: 'Hand Mockups', card: 'Client Card', blueprint: 'Nail Blueprint' };
+const formats = { designer: 'Presentation Designer', hand: 'Hand & Toe Mockups', card: 'Client Card', blueprint: 'Nail Blueprint' };
 
 function Field({ label, value, onChange, multiline, maxLength = 60, ...props }) {
   const Input = multiline ? 'textarea' : 'input';
@@ -60,16 +62,22 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const designer = format === 'designer';
   const hand = format === 'hand';
   const [photo, setPhoto] = useState(null);
-  const [bed, setBed] = useState('Standard');
+  const [options, updateMockup] = useState(initialMockup);
+  const plate = photoKey(options);
+  const {pose, model, side} = options;
   useEffect(() => {
     if (!hand) return;
     let active = true;
     setPhoto(null);
-    picture('/nail-check.webp').then(image => {
-      if (active) setPhoto(image);
-    }).catch(() => { if (active) setPhoto(false); });
+    Promise.all([picture('/mockups/' + plate + '.webp'), picture('/mockups/light.png')])
+      .then(([image, light]) => { if (active) setPhoto({ plate, image, light }); })
+      .catch(() => { if (active) setPhoto(false); });
     return () => { active = false; };
-  }, [hand, attempt]);
+  }, [hand, plate, attempt]);
+  const backdrop = useMemo(() => {
+    if (!hand || photo?.plate !== plate) return null;
+    try { return portrait(photo.image, plate, options.tone); } catch { return false; }
+  }, [hand, photo, plate, options.tone]);
   const plain = designer && original;
   const styled = designer && !original;
   const single = designer && scope === 'single';
@@ -87,7 +95,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   // and document needs the unmodified transparent source tiles.
   const bg = plain ? (background === 'custom' ? customColor : background) : 'transparent';
   const key = single ? 'nail-' + activeIndex : 'set';
-  const renderKey = key + bg;
+  const renderKey = hand ? 'mockup' : key + bg;
   const linkField = card ? 'booking' : 'reference';
   const href = designer || hand ? '' : checkedLink(fields[linkField]);
   const title = fields.title?.trim() || name || 'Untitled Design';
@@ -123,16 +131,17 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     const ids = single ? [activeIndex] : Array.from({ length: 10 }, (_, i) => i);
     const nodes = ids.map(i => stage.current.querySelector(`svg[data-export-index="${i}"]`));
     let geometry;
-    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }).then(async blob => {
+    const raised = hand ? [] : null;
+    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }, raised).then(async blob => {
       if (!mounted) return;
       const url = URL.createObjectURL(blob);
       try {
         const image = await picture(url);
-        if (mounted) setArt({ image, blob, renderKey, geometry });
+        if (mounted) setArt({ image, blob, renderKey, geometry, raised });
       } finally { URL.revokeObjectURL(url); }
     }).catch(() => { if (mounted) setFailed(true); });
     return () => { mounted = false; };
-  }, [activeIndex, stage, single, bg, renderKey, attempt]);
+  }, [activeIndex, stage, single, bg, renderKey, hand, attempt]);
 
   const layoutKey = format + 'Layout';
   const themeKey = format + 'Theme';
@@ -140,10 +149,10 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const theme = fields[themeKey] ?? 'original';
   const decorated = card && fields.pattern !== false;
   const tiles = useMemo(() => {
-    if (!hand || art?.renderKey !== renderKey) return null;
-    try { return prepareHand(art.image, art.geometry); } catch { return false; }
-  }, [hand, art, renderKey]);
-  const ready = (!hand || (Boolean(photo) && Boolean(tiles))) && (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
+    if (!hand || photo?.plate !== plate || art?.renderKey !== renderKey) return null;
+    try { return prepareHand(art, {pose, model, side}, nails, photo.light); } catch { return false; }
+  }, [hand, art, renderKey, photo, plate, pose, model, side, nails]);
+  const ready = (!hand || (Boolean(backdrop) && Boolean(tiles))) && (!decorated || Boolean(texture)) && art?.renderKey === renderKey && (plain || Boolean(logo));
   const details = useMemo(() => {
     if (!card || fields.showDetails === false) return null;
     const distinct = values => [...new Set(values.filter(Boolean))];
@@ -165,7 +174,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     });
   }, [ready, designer, hand, card, art, logo, theme, decorated, texture, nails, details]);
   const pages = useMemo(() => {
-    if (hand && ready) return [{ render: canvas => drawHand(canvas, photo, tiles, bed, logo) }];
+    if (hand && ready) return [{ render: canvas => drawHand(canvas, backdrop, tiles, logo) }];
     if (!ready || designer || hand) return [];
     const common = { title, artist: displayArtist, theme, layout };
     // Keep artist-only fields out of the client card, including PDF metadata.
@@ -175,7 +184,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
       sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
     });
-  }, [ready, designer, hand, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details, photo, tiles, bed]);
+  }, [ready, designer, hand, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details, backdrop, tiles]);
   const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   async function download(ext) {
@@ -198,7 +207,9 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       const anchor = document.createElement('a');
       const url = URL.createObjectURL(blob);
       anchor.href = url;
-      const suffix = plain ? key : formats[format].replace(' ', '-') + (single ? '-' + key : '');
+      const mockupName = [poses[pose], pose === 'check' && model, !['flat','both'].includes(pose) && (side ? 'Right' : 'Left'), 'Tone-0'+(options.tone+1)]
+        .filter(Boolean).join('-').replace(/ /g, '-');
+      const suffix = hand ? mockupName : plain ? key : formats[format].replace(' ', '-') + (single ? '-' + key : '');
       anchor.download = `AnitaSet-${title.replace(/[^a-z0-9]+/gi, '-')}-${suffix}.${ext}`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -210,7 +221,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     onChange={value => change(id, value)} {...options} />;
   const move = amount => setFinger(i => (i + amount + 10) % 10);
   const nail = nails[finger];
-  const loadError = (hand && (photo === false || tiles === false)) || (decorated && texture === false) || failed || (!plain && logo === false);
+  const loadError = (hand && (photo === false || backdrop === false || tiles === false)) || (decorated && texture === false) || failed || (!plain && logo === false);
   const artworkControls = <div className="pd-source">
     <label>Artwork<select value={scope} onChange={e => { setScope(e.target.value); setError(''); }}>
       <option value="set">Full set</option>
@@ -248,17 +259,8 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
         </div>}
       </section>
       <fieldset disabled={busy}>
-        <legend>{hand ? 'The Nail Check' : card ? 'Client booking details' : designer ? 'Presentation Designer' : 'Artist instructions'}</legend>
-        {hand ? <>
-          <p>Left hand · All five nails</p>
-          <details>
-            <summary>More Options</summary>
-            <label>Nail bed width<select value={bed} onChange={e => setBed(e.target.value)}>
-              {Object.keys(widths).map(w => <option key={w}>{w}</option>)}
-            </select></label>
-          </details>
-          <p>PNG · 2244 × 2804 px</p>
-        </> : designer ? <>
+        <legend>{hand ? 'Mockup options' : card ? 'Client booking details' : designer ? 'Presentation Designer' : 'Artist instructions'}</legend>
+        {hand ? <MockupOptions options={options} update={updateMockup} /> : designer ? <>
           {artworkControls}
           {plain ? <>
             <label>Background<select value={background} onChange={e => setBackground(e.target.value)}>

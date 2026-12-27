@@ -87,3 +87,19 @@ dialog.export-center {
 @media(max-width:700px) and (max-height:710px) {
   .export-center .ec-hand p {display:none}
 }
+
+.export-center .ec-services,.export-center .ec-tones {clear:both;display:flex;gap:6px;margin:10px 0}
+.export-center .ec-services button,.export-center .ec-tones button {min-width:0;flex:1;padding:6px 1px;font-size:13px}
+.export-center .ec-tones span {display:block;width:28px;height:28px;border:1px solid #ffffff88;border-radius:50%;margin:0 auto 4px}
+.export-center .ec-hand small {display:block;text-align:center;margin:10px 0}
+@media(max-width:700px) {
+  .export-center .ec-hand {grid-template-rows:minmax(150px,1fr) minmax(0,max-content)}
+  .export-center .ec-hand fieldset {overflow:auto;min-height:0}
+  .export-center .ec-hand legend {position:absolute;clip-path:inset(50%);width:1px}
+  .export-center .ec-hand label {margin:4px 0}
+  .export-center .ec-hand :is(.ec-services,.ec-tones,small) {margin:4px 0}
+}
+@media(max-height:500px) {
+  .export-center .ec-hand {grid-template-columns:minmax(0,1fr) minmax(260px,1fr);grid-template-rows:1fr}
+  .export-center .ec-hand fieldset {overflow:auto}
+}

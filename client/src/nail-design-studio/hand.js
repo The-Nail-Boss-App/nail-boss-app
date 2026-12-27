@@ -1,113 +1,162 @@
-// Coordinates in the 1122 x 1402 source portrait. Cuticle centre, bed width,
-// axis rotation, foreshortening. Studio order starts with the thumb.
-const anchors = [
-  [297, 688, 124, -54, 0.95],
-  [448, 319, 99, 8, 1],
-  [592, 381, 109, 17, 1],
-  [719, 476, 102, 24, 1],
-  [819, 579, 83, 32, 0.99],
-];
-export const widths = {
-  Narrow: 0.89,
-  Standard: 1,
-  Wide: 1.09,
-  'Extra Wide': 1.17,
-};
-function trim(sheet, i, mask) {
+import { placements, plates, tones } from './mockups';
+
+function surface(w, h) {
   const tile = document.createElement('canvas');
-  tile.width = 480;
-  tile.height = 960;
-  const c = tile.getContext('2d');
-  c.drawImage(sheet, i * 480, 0, 480, 960, 0, 0, 480, 960);
-  const a = c.getImageData(0, 0, 480, 960).data;
-  let x1 = 480,
-    y1 = 960,
-    x2 = -1,
-    y2 = -1;
-  for (let k = 3; k < a.length; k += 4)
-    if (a[k] > 4) {
-      const p = k >> 2,
-        x = p % 480,
-        y = Math.floor(p / 480);
-      x1 = Math.min(x1, x);
-      x2 = Math.max(x2, x);
-      y1 = Math.min(y1, y);
-      y2 = Math.max(y2, y);
+  tile.width = w;
+  tile.height = h;
+  return tile.getContext('2d');
+}
+
+// Each lazily loaded WebP pairs the approved unpainted pose with its skin
+// matte below. Apply the HM-05 curve in linear light before adding the art.
+export function portrait(photo, key, tone) {
+  const w = photo.width,
+    h = photo.height / 2;
+  const c = surface(w, h * 2);
+  c.drawImage(photo, 0, 0);
+  const pixels = c.getImageData(0, 0, w, 2 * h),
+    rgba = pixels.data;
+  const linear = (x) => ((x / 255 + 0.055) / 1.055) ** 2.4;
+  const tables = plates[key].skin.map((source, j) => {
+    const src = linear(source),
+      target = linear(tones[tone][j]);
+    const gain = (target * (1 - src)) / (src * (1 - target));
+    return Uint8ClampedArray.from({ length: 256 }, (_, i) => {
+      const v = linear(i);
+      return 255 * (1.055 * ((gain * v) / (1 + (gain - 1) * v)) ** (1 / 2.4) - 0.055);
+    });
+  });
+  const offset = w * h * 4;
+  for (let i = 0; i < offset; i += 4) {
+    const weight = rgba[i + offset] / 255;
+    for (let j = 0; j < 3; j++) {
+      const value = rgba[i + j];
+      rgba[i + j] = value + weight * (tables[j][value] - value);
     }
-  if (x2 < x1) throw Error('Missing nail artwork');
-  const bed = mask || {
-    cx: (x1 + x2 + 1) / 2,
-    top: y1,
-    width: x2 - x1 + 1,
-    height: y2 - y1 + 1,
-  };
-  // Soft sidewall shading stays within the original alpha mask.
-  c.globalCompositeOperation = 'source-atop';
-  const shade = c.createLinearGradient(
-    bed.cx - bed.width / 2,
-    0,
-    bed.cx + bed.width / 2,
-    0,
-  );
-  shade.addColorStop(0, 'rgba(35,7,12,.33)');
-  shade.addColorStop(0.2, 'rgba(35,7,12,0)');
-  shade.addColorStop(0.72, 'rgba(35,7,12,0)');
-  shade.addColorStop(1, 'rgba(35,7,12,.35)');
-  c.fillStyle = shade;
-  c.fillRect(0, 0, 480, 960);
-  return { bed, tile, x1, y1, w: x2 - x1 + 1, h: y2 - y1 + 1 };
+  }
+  c.canvas.height = h;
+  c.putImageData(pixels, 0, 0);
+  return c.canvas;
 }
-export function prepareHand(sheet, geometry) {
-  if (sheet.width !== 2400 || sheet.height !== 1920)
-    throw Error('Select a transparent full-set Original PNG.');
-  return anchors.map((_, i) => trim(sheet, i, geometry?.[i]));
+
+// Fit short beds by sampling across the actual silhouette on each scanline.
+// This transfers a pointed design without giving a toe or child an extension.
+function shortBed(ctx, bed) {
+  const { width, height, top, cx } = bed;
+  const original = ctx.canvas;
+  const { data } = ctx.getImageData(0, 0, 480, 960);
+  const c = surface(480, 960);
+  const left = cx - width / 2;
+  c.beginPath();
+  c.roundRect(left, top, width, height, [
+    { x: width * 0.37, y: height * 0.27 },
+    { x: width * 0.37, y: height * 0.27 },
+    { x: width * 0.13, y: height * 0.12 },
+    { x: width * 0.13, y: height * 0.12 },
+  ]);
+  c.clip();
+  for (let y = Math.floor(top); y < top + height; y++) {
+    let a = Math.max(0, Math.floor(left)),
+      b = Math.min(479, Math.ceil(left + width));
+    const visible = (x) => data[(480 * y + x) * 4 + 3] > 8;
+    while (a < b && !visible(a)) a++;
+    while (b > a && !visible(b)) b--;
+    if (b > a) c.drawImage(original, a, y, b - a + 1, 1, left, y, width, 1);
+  }
+  return c;
 }
-export function drawHand(canvas, photo, tiles, width = 'Standard', logo) {
+
+function fitTile(sheet, bed, index, short, light, matte) {
+  if (!bed?.width || !bed.height) throw Error('Missing nail geometry');
+  let c = surface(480, 960);
+  c.drawImage(sheet, (index % 5) * 480, Math.floor(index / 5) * 960, 480, 960, 0, 0, 480, 960);
+  if (short) c = shortBed(c, bed);
+  const { cx, top, width, height } = bed;
+  // A neutral lighting pass baked from the approved 3D surface. Only
+  // change RGB, keeping the original alpha of jelly and negative space.
+  const img = c.getImageData(0, 0, 480, 960),
+    d = img.data;
+  const map = surface(480, 960);
+  map.drawImage(light, cx - width / 2, top, width, height);
+  const lighting = map.getImageData(0, 0, 480, 960).data;
+  for (let p = 0; p < 480 * 960; p++) {
+    const k = p * 4;
+    if (!d[k + 3]) continue;
+    const edge = Math.min(1, Math.abs((((p % 480) + 0.5 - cx) * 2) / width));
+    const shade = 1 - 0.26 * edge ** 4;
+    const spec = matte ? 0 : Math.max(0, (lighting[k] - 133) / 240);
+    for (let j = k; j < k + 3; j++) d[j] = d[j] * shade + (255 - d[j]) * spec;
+  }
+  c.putImageData(img, 0, 0);
+  return c.canvas;
+}
+
+export function prepareHand(art, options, nails, light) {
+  if (art.image.width !== 2400 || art.image.height !== 1920) throw Error('Incomplete set');
+  return placements(options, nails).map((slot) => {
+    const { index, short } = slot;
+    const bed = art.geometry[index];
+    const tile = fitTile(art.image, bed, index, short, light, nails[index].polish?.finish === 'Matte');
+
+    return { ...slot, tile, bed, raised: art.raised[index] };
+  });
+}
+
+export function drawHand(canvas, photo, tiles, logo) {
   canvas.width = 2244;
   canvas.height = 2804;
   const c = canvas.getContext('2d');
-  c.scale(2, 2);
   c.imageSmoothingQuality = 'high';
-  c.drawImage(photo, 0, 0, 1122, 1402);
-  if (!tiles) return;
-  // Let long extensions follow a more parallel direction and project
-  // into the palm. The thumb sits behind the four curled fingers.
-  const longAngles = [-49, 11, 15, 12, 15];
-  const placed = anchors.map(([x, y, base, start, f], i) => {
-    const { tile, bed, x1, y1, w, h } = tiles[i];
-    const sx = (base * widths[width]) / bed.width;
-    const pitch = Math.min(1, Math.max(0, (bed.height / bed.width - 2.35) / 1.75));
-    const sy = ((base * f) / bed.width) * (1 - 0.27 * pitch);
-    const angle = start + pitch * (longAngles[i] - start);
-    const left = (x1 - bed.cx) * sx,
-      top = (y1 - bed.top) * sy;
-    return { tile, x1, y1, w, h, x, y, left, top, W: w * sx, H: h * sy, angle };
-  });
-  for (const shadow of [true, false])
-    for (const { tile, x1, y1, w, h, x, y, left, top, W, H, angle } of placed) {
+  // Reserve a separate stamp area. Long nails and toe close-ups stay clear.
+  c.fillStyle = '#fff5ee';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.save();
+  c.scale(4, 4);
+
+  c.drawImage(photo, 0, 0, 561, 701);
+
+  for (const shadow of [true, false]) {
+    for (const { x, y, angle, tile, bed, width, height, short, raised } of tiles) {
       c.save();
-      // Cast the broad shadow from outside the output. Canvas shadow offsets
-      // use output pixels, independent of the placement transform.
-      const shadowDistance = canvas.width * 2;
-      if (shadow) c.translate(-shadowDistance / 2, 0);
+      const distance = canvas.width * 2;
+      if (shadow) c.translate(-distance / 4, 0);
       c.translate(x, y);
       c.rotate((angle * Math.PI) / 180);
-      if (shadow) {
-        c.shadowColor = 'rgba(50,12,3,.54)';
-        c.shadowBlur = 24;
-        c.shadowOffsetY = 22;
-        c.shadowOffsetX = shadowDistance + 4;
-      } else {
-        c.shadowColor = 'rgba(39,4,0,.42)';
-        c.shadowBlur = 6;
-        c.shadowOffsetY = 3;
+      // Offset only the broad shadow back onto the canvas. The color pass
+      // must paint exactly once even when the lacquer is translucent.
+      c.shadowColor = shadow ? 'rgba(50,12,3,.45)' : 'rgba(39,4,0,.38)';
+      c.shadowBlur = shadow ? (short ? 10 : 24) : 6;
+      c.shadowOffsetX = shadow ? distance + 4 : 0;
+      c.shadowOffsetY = shadow ? (short ? 6 : 22) : 3;
+      c.drawImage(
+        tile,
+        bed.cx - bed.width / 2,
+        bed.top,
+        bed.width,
+        bed.height,
+        -width / 2,
+        0,
+        width,
+        height,
+      );
+      if (!shadow && raised) {
+        c.shadowColor = 'rgba(27,10,15,.55)';
+        c.shadowBlur = 5;
+        c.shadowOffsetY = 4;
+        const { sheet, sprites, size } = raised;
+        for (const { x: s, y: t, u, v, ratio } of sprites) {
+          const d = Math.min(width * ratio * (short ? 0.68 : 0.87), short ? height : width * 1.45);
+          const padding = Math.min(width * 0.48, d * 0.36);
+          const dx = Math.max(padding, Math.min(width - padding, width * u)) - width / 2;
+          const dy = Math.max(padding, Math.min(height - padding, height * v));
+          c.drawImage(sheet, s, t, size, size, dx - d / 2, dy - d / 2, d, d);
+        }
       }
-      c.drawImage(tile, x1, y1, w, h, left, top, W, H);
       c.restore();
     }
-  if (logo) {
-    const h = 210,
-      w = (logo.width / logo.height) * h;
-    c.drawImage(logo, 561 - w / 2, 1210, w, h);
   }
+  c.restore();
+  c.fillRect(0, 2628, 2244, 176);
+  // Crop transparent padding around the secondary mark.
+  c.drawImage(logo, 20, 650, 1960, 650, 855, 2628, 534, 176);
 }

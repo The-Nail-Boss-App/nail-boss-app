@@ -80,6 +80,11 @@ def exercise(page, expanded):
 
     def set_rail():
         settle_rail()
+        # Touch login can leave a synthesized mouse hover on the rail.
+        # Establish both starting states before testing actual touch gestures.
+        if not expanded and sidebar.get_attribute("data-sidebar-mode") != "collapsed":
+            page.mouse.move(page.viewport_size["width"] - 8, 12)
+            settle_rail()
         if expanded and sidebar.get_attribute("data-sidebar-mode") != "expanded":
             sidebar.get_by_alt_text("AnitaSet").tap()
         expect(sidebar).to_have_attribute("data-sidebar-mode", "expanded" if expanded else "collapsed")
