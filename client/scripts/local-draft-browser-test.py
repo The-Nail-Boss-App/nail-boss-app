@@ -3,6 +3,9 @@ import hashlib
 import json
 import math
 import os
+import shutil
+import subprocess
+import tempfile
 import runpy
 import sys
 from functools import partial
@@ -31,7 +34,7 @@ def exercise(context, origin):
     page = context.new_page()
     page.goto(origin)
     fixture['login'](page)
-    key, _ = fixture['french_fixture'](page)
+    key, french_saved = fixture['french_fixture'](page)
     bar = page.get_by_test_id('nail-design-studio-command-bar')
     save = bar.get_by_role('button', name='Save Changes', exact=True)
     def choose_shape(shape):
@@ -118,7 +121,7 @@ def exercise(context, origin):
     page.get_by_role('button', name='Save polish to Polish Rack').click()
     button('Apply Polish').click()
     tab('Effects')
-    page.get_by_label('Effect', exact=True).select_option('Marble')
+    page.get_by_label('Effect', exact=True).get_by_role('button', name='Marble', exact=True).click()
     page.get_by_label('Workspace View selector', exact=True).select_option('full')
     opacity = page.get_by_role('slider', name='Selected Vein Opacity')
     page.get_by_text('Accessible geometry', exact=True).click()
@@ -126,7 +129,7 @@ def exercise(context, origin):
     width.press('Home')
     opacity.press('Home')
     slots.nth(6).click()
-    page.get_by_label('Effect', exact=True).select_option('Marble')
+    page.get_by_label('Effect', exact=True).get_by_role('button', name='Marble', exact=True).click()
     if not width.is_visible():
         page.get_by_text('Accessible geometry', exact=True).click()
     width.press('End')
@@ -148,7 +151,14 @@ def exercise(context, origin):
     assert doc['metadata']['activeNailId'] == 'right-index'
     states = doc['metadata']['marbleNailStates']
     assert states['nail-0'] != states['nail-6']
-    stroke, mask, repaint = doc['layers']
+    layers = doc['layers']
+    (evidence / 'layer-inventory.json').write_text(json.dumps(layers, indent=2))
+    kinds = [layer['payload']['kind'] for layer in layers]
+    assert kinds == ['french-tip', 'anitaset.detail-brush', 'anitaset.detail-erase', 'anitaset.detail-brush']
+    french, = json.loads(french_saved)['layers']
+    assert layers[0] == french
+    stroke, mask, repaint = [layer for layer in layers if layer['payload']['kind'].startswith('anitaset.detail-')]
+    assert len({layer['id'] for layer in layers}) == 4
     assert mask['payload']['targets'] == [stroke['id']]
     assert stroke['payload']['color'] != repaint['payload']['color']
     assert all(layer['payload']['nailId'] == 'left-thumb' for layer in doc['layers'])
@@ -162,11 +172,21 @@ def exercise(context, origin):
         assert slots.first.locator('[data-design-layer="french-tip"]').count()
         assert slots.first.locator('[data-brush-marks] polyline').count() == 2
         assert slots.first.locator('[data-brush-marks] [mask]').count() == 1
-        assert art() == reference
+        actual = art()
+        (evidence / 'art-comparison.json').write_text(json.dumps({'reference': reference, 'actual': actual}))
+        assert actual == reference
+        assert json.loads(read())['layers'] == layers
 
     tab('Polish')
     recent = page.get_by_test_id('recently-used').inner_text()
-    rack = page.get_by_role('region', name='Polish Rack').inner_text()
+    def rack_entries():
+        shelf = page.locator('details[aria-label="Polish Rack"]')
+        if shelf.get_attribute('open') is None:
+            shelf.locator('summary').click()
+        entries = shelf.get_by_role('listitem').all_text_contents()
+        assert entries
+        return entries
+    rack = rack_entries()
     assert page.get_by_test_id('project-palette').get_by_role('listitem').count()
     command('New Design')
 
@@ -181,7 +201,7 @@ def exercise(context, origin):
         assert bar.get_by_role('button', name='Redo').is_disabled()
     neutral(1)
     assert page.get_by_test_id('recently-used').inner_text() == recent
-    assert page.get_by_role('region', name='Polish Rack').inner_text() == rack
+    assert rack_entries() == rack
     assert page.get_by_test_id('project-palette').get_by_role('listitem').count() == 0
     page.screenshot(path=str(evidence / 'neutral-single.png'))
     page.get_by_label('Workspace View selector', exact=True).select_option('full')
@@ -199,7 +219,15 @@ def exercise(context, origin):
     dialog.get_by_role('button', name=name).click()
     assert button('Keep Editing').evaluate('e=>e===document.activeElement')
     page.screenshot(path=str(evidence / 'protective-prompt.png'))
+    page.keyboard.press('Tab')
+    assert button('Discard and Open').evaluate('e=>e===document.activeElement')
+    page.keyboard.press('Shift+Tab')
+    assert button('Keep Editing').evaluate('e=>e===document.activeElement')
+    def records():
+        return page.evaluate("()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('anitaset.hero-design.v1:')))")
+    before_cancel = records()
     button('Keep Editing').click()
+    assert records() == before_cancel and notice.count() == 0
     assert button('Rename current design: ' + name + ' Copy').count()
     command('Open Saved Design')
     dialog.get_by_role('button', name=name).click()
@@ -223,38 +251,66 @@ def exercise(context, origin):
     fixture['login'](page)
     restored()
     assert read() == legacy
+    def open_named(label):
+        command('Open Saved Design')
+        dialog.get_by_role('button',name=label,exact=True).click()
+        dialog.wait_for(state='detached')
+    def clean():
+        page.wait_for_function("""()=>!!document.querySelector('button[aria-label="Save Changes"]:disabled')""")
     command('Save As')
     command('Save Design')
-    assert name in page.get_by_role('alertdialog').inner_text()
+    clean()
+    copy_name = name + ' Copy'
+    copy_key, = set(records()) - {key}
+    copy_bytes = records()[copy_key]
+    assert read() == legacy and json.loads(copy_bytes)['layers'] == layers
+    open_named(copy_name)
+    assert art() == reference
+    open_named(name)
+    restored()
+    # A separate tab writes a newer revision of this exact named document.
     peer_write(original)
-    page.get_by_role('alertdialog').get_by_role('button', name='Save Design').click()
-    assert read() == original and 'changed' in page.get_by_role('alert').inner_text()
+    choose_shape('Square')
+    command('Save Changes')
+    assert 'changed' in page.get_by_role('alert').inner_text()
     assert notice.count() == 0
-    page.reload()
-    fixture['login'](page)
+    assert read() == original and records()[copy_key] == copy_bytes
+    assert slot.locator('[data-nail-shape="square"]').count()
+    command('Save As')
+    button('Rename current design: ' + copy_name).click()
+    entry.fill('Fictional Recovery')
+    entry.press('Enter')
+    command('Save Design')
+    clean()
+    recovery_key, = set(records()) - {key, copy_key}
+    assert read()==original and records()[copy_key]==copy_bytes
+    open_named('Fictional Recovery')
+    assert slot.locator('[data-nail-shape="square"]').count()
+    prior=records()
+    choose_shape('Oval')
+    page.evaluate("""()=>{const write=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){
+        if(k.startsWith('anitaset.hero-design.v1:'))throw new DOMException('fixture','QuotaExceededError');
+        return write.call(this,k,v)};window.restoreWrite=()=>Storage.prototype.setItem=write}""")
+    command('Save Changes')
+    assert 'Save failed' in page.get_by_role('alert').inner_text()
+    assert notice.count() == 0
+    assert records()==prior and slot.locator('[data-nail-shape="oval"]').count() and save.is_enabled()
+    page.evaluate('() => {window.restoreWrite()}')
+    command('Save Changes')
+    clean()
+    assert records()[recovery_key]!=prior[recovery_key] and read()==original and records()[copy_key]==copy_bytes
+    open_named('Fictional Recovery')
+    assert slot.locator('[data-nail-shape="oval"]').count() and json.loads(records()[recovery_key])['layers']==layers
+    open_named(name)
+    restored()
+    prior = records()
     command('New Design')
     command('Save Design')
-    prompt = page.get_by_role('alertdialog', name='Save Design?')
-    assert prompt.get_by_text('Would you like to save your current design?', exact=True).count()
-    assert prompt.get_by_text(f'Your previously saved design, “{name},” will no longer be available. Currently, one design can be saved per browser.', exact=True).count()
-    assert prompt.get_by_role('button', name='Cancel').evaluate('e=>e===document.activeElement')
-    page.keyboard.press('Tab')
-    assert prompt.get_by_role('button', name='Save Design', exact=True).evaluate('e=>e===document.activeElement')
-    page.keyboard.press('Shift+Tab')
-    assert prompt.get_by_role('button', name='Cancel').evaluate('e=>e===document.activeElement')
-    page.screenshot(path=str(evidence / 'named-replacement.png'))
-    prompt.get_by_role('button', name='Cancel').click()
-    assert read() == original and notice.count() == 0
-    command('Save Design')
-    page.evaluate("""() => {const write=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){
-        Storage.prototype.setItem=write;throw new DOMException('Fixture quota','QuotaExceededError')}}""")
-    prompt.get_by_role('button', name='Save Design', exact=True).click()
-    assert 'Save failed' in page.get_by_role('alert').inner_text() and read() == original and notice.count() == 0
-    command('Save Design')
-    prompt.get_by_role('button', name='Save Design', exact=True).click()
+    clean()
     assert list(filter(None, notice.inner_text().splitlines())) == ['Design Saved', 'Your nail design has been successfully saved.']
     page.screenshot(path=str(evidence / 'design-saved.png'))
-    new_raw = read()
+    new_key, = set(records()) - set(prior)
+    new_raw = records()[new_key]
     new = json.loads(new_raw)
     assert new['nail']['width'] == new['nail']['length'] == 1
     assert len(new['metadata']['unpaintedNails']) == 10 and new['layers'] == []
@@ -262,10 +318,10 @@ def exercise(context, origin):
     page.reload()
     fixture['login'](page)
     neutral(1)
-    command('Open Saved Design')
-    dialog.get_by_role('button', name='Untitled Design').click()
+    open_named('Untitled Design')
     neutral(1)
-    assert read() == new_raw
+    assert records()[new_key] == new_raw
+    assert read()==original
     tab('French Tip')
     button('+ Add French Tip').click()
     assert slot.locator('[data-design-layer="french-tip"]').count() == 1
@@ -276,17 +332,87 @@ def exercise(context, origin):
     button('Apply Polish').click()
     assert slot.locator('[data-design-layer="polish"]').count() == 1
     tab('Effects')
-    page.get_by_label('Effect', exact=True).select_option('Marble')
+    page.get_by_label('Effect', exact=True).get_by_role('button', name='Marble', exact=True).click()
     assert slot.locator('[data-effect-layer="marble"]').count()
     print('Ten nail identities, Marble paths and nail screenshots matched after Open, discard/Open, reload and legacy reload.')
     print('Right index restored on first render. Original document and targeted mask preserved. Stale replacement blocked.')
 
 
-with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(build))) as server:
-    Thread(target=server.serve_forever, daemon=True).start()
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
+
+def shipping(context, origin):
+    raw = Path(__file__).with_name('fixtures').joinpath('legacy-marble-ten-nails.json').read_text()
+    doc = json.loads(raw)
+    key = 'anitaset.hero-design.v1:' + doc['metadata']['id']
+    name = doc['metadata']['name']
+    del doc['metadata']['activeNailId'], doc['metadata']['unpaintedNails']
+    reference = None
+    for data in (raw, json.dumps(doc)):
+        page = context.new_page()
+        page.goto(origin + '/anitaset-favicon.png')
+        page.evaluate('([k,v])=>localStorage.setItem(k,v)', [key, data])
+        page.goto(origin)
+        fixture['login'](page)
+        for phase in ('startup', 'manual'):
+            if phase == 'manual':
+                page.get_by_role('button', name='Open Saved Design', exact=True).click()
+                page.get_by_role('dialog').get_by_role('button', name=name, exact=True).click()
+            page.get_by_label('Workspace View selector').select_option('full')
+            page.get_by_role('tab', name='Effects', exact=True).click()
+            assert not page.get_by_role('group', name='Effect', exact=True).get_by_role('button', name='Marble', exact=True).count()
+            assert not page.locator('[data-marble-hit-target]').count()
+            page.mouse.move(1, 1)
+            page.evaluate('document.fonts.ready')
+            nails = {}
+            veins = {}
+            for slot in page.get_by_test_id('nail-slot').all():
+                svg = slot.get_by_test_id('stage-nail')
+                identity = svg.get_attribute('aria-label')
+                paths = svg.locator('[data-effect-layer="marble"] path').evaluate_all(
+                    "els=>els.map(e=>['d','fill','stroke','stroke-width','opacity'].map(a=>e.getAttribute(a)))")
+                if paths:
+                    veins[identity] = paths
+                nails[identity] = (paths, hashlib.sha256(svg.screenshot()).hexdigest())
+                if identity == 'Hero Nail 1':
+                    assert svg.locator('[data-design-layer="french-tip"]').count() == 1
+                    assert svg.locator('[data-brush-marks] polyline').count() == 2
+                    assert svg.locator('[data-brush-marks] [mask]').count() == 1
+            assert len(nails) == 10 and set(veins) == {'Hero Nail 1', 'Hero Nail 7'}
+            assert veins['Hero Nail 1'] != veins['Hero Nail 7']
+            if reference is None:
+                reference = nails
+            assert nails == reference
+            assert page.evaluate('k=>localStorage[k]', key) == data
+        page.close()
+    print('Shipping Marble compatibility: ten nails, two distinct veins, both document formats and both Open paths.')
+
+
+def run(browser, directory, check):
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(directory))) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        origin = f'http://127.0.0.1:{server.server_port}'
         context = browser.new_context(viewport={'width': 1440, 'height': 900}, service_workers='block')
-        exercise(context, f'http://127.0.0.1:{server.server_port}')
-        browser.close()
-    server.shutdown()
+        context.route('**/*', lambda request: request.fulfill(json=[]) if request.request.url.startswith(origin + '/api/')
+                      else request.continue_() if request.request.url.startswith(origin + '/') else request.abort())
+        try:
+            check(context, origin)
+        finally:
+            context.close()
+            server.shutdown()
+
+
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
+    run(browser, build, shipping)
+    # Enable the shelved authoring controls exclusively in this temporary client copy.
+    client = Path(__file__).resolve().parents[1]
+    isolated = Path(tmp) / 'client'
+    shutil.copytree(client, isolated, ignore=shutil.ignore_patterns('build', 'node_modules', 'coverage'))
+    (isolated / 'node_modules').symlink_to((client / 'node_modules').resolve(), target_is_directory=True)
+    flags = isolated / 'src/config/features.js'
+    disabled = 'marbleEffect: Object.freeze({ enabled: false })'
+    source = flags.read_text()
+    assert source.count(disabled) == 1
+    flags.write_text(source.replace(disabled, disabled.replace('false', 'true')))
+    subprocess.run(['npm', 'run', 'build'], cwd=isolated, env={**os.environ, 'CI': 'false'}, check=True)
+    run(browser, isolated / 'build', exercise)
+    browser.close()
