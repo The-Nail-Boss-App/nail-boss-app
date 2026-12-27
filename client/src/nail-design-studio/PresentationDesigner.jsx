@@ -26,6 +26,8 @@ function Library({ state, restore }) {
   const [name, setName] = useState('');
   const [notice, setNotice] = useState('');
   const [templates, setTemplates] = useState(undefined);
+  const [pending, setPending] = useState(false);
+  const writable = Boolean(navigator.locks);
   const [remove, setRemove] = useState(null);
   useEffect(() => {
     let active = true;
@@ -35,6 +37,9 @@ function Library({ state, restore }) {
     return () => { active = false; };
   }, [single]);
   async function mutate(target = null) {
+    if (pending || !writable) return;
+    setPending(true);
+    setNotice(target ? 'Removing layout…' : 'Saving layout…');
     const label = name.trim();
     try {
       await withPresetLibrary(single, (entries, write) => {
@@ -58,6 +63,7 @@ function Library({ state, restore }) {
         setRemove(null);
       });
     } catch { setNotice('Could not save on this browser. You can still download your presentation.'); }
+    finally { setPending(false); }
   }
   if (templates === undefined) return <p role="status">Loading layouts…</p>;
   if (!templates) return <p role="alert">Saved layouts are unavailable in this browser.</p>;
@@ -65,8 +71,8 @@ function Library({ state, restore }) {
     <h3>My layouts</h3>
     <p>Save the arrangement and styling on this browser. Each design keeps its own artwork and text.</p>
     <label>Layout name<input value={name} maxLength={48} onChange={e => setName(e.target.value)} /></label>
-    <button type="button" disabled={!name.trim()} onClick={() => mutate()}>Save layout</button>
-    <p role="status">{notice}</p>
+    <button type="button" disabled={!writable || pending || !name.trim()} onClick={() => mutate()}>Save layout</button>
+    <p role="status">{notice || (!writable && 'You can apply layouts here. Saving and deleting require browser lock support.')}</p>
     {templates.map(t => <div key={t.id} className="pd-row">
       <button type="button" onClick={() => {
         restore(t.settings);
@@ -74,9 +80,9 @@ function Library({ state, restore }) {
         setRemove(null);
       }}>{t.name}</button>
       {remove === t.id ? <>
-        <button type="button" onClick={() => mutate(t)}>Confirm delete</button>
-        <button type="button" onClick={() => setRemove(null)}>Cancel</button>
-      </> : <button type="button" aria-label={'Delete ' + t.name} onClick={() => setRemove(t.id)}>Delete</button>}
+        <button type="button" disabled={pending || !writable} onClick={() => mutate(t)}>Confirm delete</button>
+        <button type="button" disabled={pending} onClick={() => setRemove(null)}>Cancel</button>
+      </> : <button type="button" disabled={pending || !writable} aria-label={'Delete ' + t.name} onClick={() => setRemove(t.id)}>Delete</button>}
     </div>)}
   </section>;
 }

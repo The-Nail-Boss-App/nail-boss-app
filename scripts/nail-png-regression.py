@@ -118,6 +118,7 @@ def test_presentations(page, dialog):
     assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     dialog.get_by_text("Delete", exact=True).click()
     dialog.get_by_text("Confirm delete", exact=True).click()
+    dialog.get_by_text("Layout removed.", exact=True).wait_for(timeout=5000)
     assert not dialog.get_by_text("My spotlight", exact=True).count()
     dialog.get_by_role("combobox", name="Artwork", exact=True).select_option("single")
     preview.wait_for()
@@ -139,6 +140,8 @@ def test_presentations(page, dialog):
     dialog.get_by_role("combobox", name="Artwork", exact=True).select_option("set")
     preview.wait_for()
     assert dialog.get_by_label("Canvas size").input_value() == "Portrait"
+    dialog.get_by_label("Layout name").wait_for(timeout=5000)
+    assert not dialog.get_by_text("My spotlight", exact=True).count()
     dialog.get_by_role("button", name="Original", exact=True).click()
     assert dialog.get_by_role("combobox", name="Background", exact=True).input_value() == "transparent"
 

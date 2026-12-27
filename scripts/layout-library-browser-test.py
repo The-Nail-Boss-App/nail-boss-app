@@ -101,6 +101,12 @@ def audit(browser, origin, scope):
     previous = a.evaluate('k => localStorage[k]', key)
     a.evaluate("""k => {window.write = Storage.prototype.setItem; Storage.prototype.setItem =
         function(n,v){if(n===k) throw Error('fixture quota'); return window.write.call(this,n,v)}}""", key)
+    a.set_viewport_size(dict(width=390, height=844))
+    button(a, 'Delete Sapphire').click()
+    button(a, 'Confirm delete').click()
+    a.get_by_text('Could not save on this browser.', exact=False).wait_for()
+    assert a.evaluate('k => localStorage[k]', key) == previous
+    button(a, 'Cancel').click()
     add(a, 'Retry', expect_saved=False)
     a.get_by_text('Could not save on this browser.', exact=False).wait_for()
     assert a.get_by_label('Layout name').input_value() == 'Retry'
@@ -153,6 +159,16 @@ def audit(browser, origin, scope):
             assert a.evaluate('k=>localStorage[k]', doc) == source
     print(scope, 'passed malformed/empty checks', flush=True)
     print(scope, 'passed legacy import, stale mutations, retry and cross-design application', flush=True)
+    # A browser without locks may apply old presets but must not write either key.
+    a.evaluate('([k,v])=>localStorage.setItem(k,v)', [old, legacy])
+    a.evaluate('k=>localStorage.removeItem(k)', key)
+    a.add_init_script("Object.defineProperty(navigator,'locks',{value:undefined})")
+    enter(a, origin, scope)
+    button(a, 'Legacy').click()
+    a.get_by_label('Layout name').fill('Unavailable')
+    assert button(a, 'Save layout').is_disabled() and button(a, 'Delete Legacy').is_disabled()
+    assert a.evaluate('k=>localStorage.getItem(k)', key) is None
+    assert a.evaluate('k=>localStorage[k]', old) == legacy
     context.close()
 
 
