@@ -1,4 +1,4 @@
-"""HM-01. Run from the repo root with client dependencies, esbuild, Pillow
+"""HM-09. Run from the repo root with client dependencies, esbuild, Pillow
 and Python Playwright. Set CHROMIUM_PATH to override the default executable.
 Only temporary storage and local assets are used.
 """
@@ -27,7 +27,7 @@ def test_browser(page, folder):
             route.fulfill(content_type="text/html", body=routes[path])
         elif path in ("desk.js", "desk.css"):
             route.fulfill(path=folder / path)
-        elif path.startswith("gems/") or path in ("nail-check.webp",ASSET, "anitaset-logo-secondary.png", "export-textures.webp"):
+        elif path.startswith(("gems/","mockups/")) or path in ("nail-check.webp",ASSET, "anitaset-logo-secondary.png", "export-textures.webp"):
             route.fulfill(path=CLIENT / "public" / path)
         else:
             route.fulfill(status=404, body="")
@@ -63,31 +63,59 @@ def test_browser(page, folder):
     page.set_viewport_size(dict(width=360, height=780))
     page.get_by_role("button", name="Export", exact=True).tap()
     dialog = page.get_by_role("dialog", name="Export Center")
-    dialog.get_by_text("Hand Mockups").tap()
+    dialog.get_by_text("Hand & Toe Mockups").tap()
     preview = dialog.locator('canvas[width="2244"]')
     preview.wait_for()
     assert page.locator('[data-export-index][data-nail-length="3"]').count() == 10
     assert page.locator("[data-sticker-id]").count() == 5
-    assert not dialog.locator("details").evaluate("e=>e.open")
-    dialog.get_by_text("More Options").tap()
-    select = dialog.get_by_role("combobox", name="Nail bed width")
-    assert select.input_value() == "Standard"
-    results = {}
-    for w, h, bed in [(320,568,"Narrow"), (360,780,"Standard"), (390,844,"Wide"),
-                      (430,932,"Extra Wide"), (844,390,"Standard")]:
-        page.set_viewport_size(dict(width=w,height=h))
-        select.select_option(bed)
+    assert dialog.get_by_role("combobox", name="Pose", exact=True).input_value() == "check"
+    assert dialog.get_by_label("Hand model").input_value() == "adult"
+    assert dialog.get_by_label("Tone 04").get_attribute("aria-pressed") == "true"
+    assert not dialog.get_by_label("Nail bed width").count()
+    results = set()
+    def verify(label):
+        preview.wait_for()
         assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         assert preview.is_visible()
-        assert dialog.get_by_text("Download PNG").bounding_box()["y"] < h
+        assert dialog.get_by_text("Download PNG").bounding_box()["y"] < page.viewport_size["height"]
+        before = preview.evaluate("c=>c.toDataURL().split(',')[1]")
         with page.expect_download() as event:
             dialog.get_by_text("Download PNG").tap()
-        with Image.open(event.value.path()) as im:
+        with Image.open(event.value.path()) as im, Image.open(io.BytesIO(base64.b64decode(before))) as shown:
             assert im.format == "PNG" and im.size == (2244, 2804)
-            pixels = im.resize((200,250)).tobytes()
-            assert results.setdefault(bed,pixels) == pixels
-        print("PASS", w, h, bed, flush=True)
-    assert len(set(results.values())) == 4
+            assert im.convert('RGBA').tobytes() == shown.convert('RGBA').tobytes()
+            pixels = im.resize((160,200)).tobytes()
+            assert pixels not in results
+            results.add(pixels)
+        print("PASS preview = PNG", label, page.viewport_size, flush=True)
+
+    for w, h, model in [(320,568,"adult"), (360,780,"kids"), (390,844,"masculine"), (430,932,"mature")]:
+        page.set_viewport_size(dict(width=w,height=h))
+        dialog.get_by_label("Hand model").select_option(model)
+        verify(model)
+    page.set_viewport_size(dict(width=844,height=390))
+    for pose in ["flat","compact","perfume","clutch"]:
+        dialog.get_by_role("combobox", name="Pose", exact=True).select_option(pose)
+        verify(pose)
+    page.set_viewport_size(dict(width=390,height=844))
+    dialog.get_by_text("Pedicure",exact=True).tap()
+    assert dialog.get_by_role("combobox", name="Pose", exact=True).input_value()=="both"
+    verify("both")
+    for pose in ["single","close"]:
+        dialog.get_by_role("combobox", name="Pose", exact=True).select_option(pose)
+        verify(pose)
+    dialog.get_by_label("Studio artwork").select_option("1")
+    verify("right big toe")
+    dialog.get_by_text("Mani-Pedi",exact=True).tap()
+    dialog.get_by_label("Studio artwork").select_option("0")
+    verify("combo")
+    dialog.get_by_text("Manicure",exact=True).tap()
+    assert dialog.get_by_role("combobox", name="Pose", exact=True).input_value()=="check"
+    dialog.get_by_label("Hand model").select_option("adult")
+    for tone in [1,2,3,5,6]:
+        dialog.get_by_label(f"Tone 0{tone}").tap()
+        verify(f"Tone 0{tone}")
+    assert len(results)==18
     dialog.get_by_text("Presentation Designer", exact=True).first.tap()
     assert dialog.get_by_role("combobox", name="Background", exact=True).input_value() == "transparent"
     assert json.loads(page.evaluate("k=>localStorage.getItem(k)", key)) == doc
@@ -111,7 +139,7 @@ def check_sheer_export(page, key, doc):
     page.set_viewport_size(dict(width=390, height=844))
     page.get_by_role("button", name="Export", exact=True).tap()
     dialog = page.get_by_role("dialog", name="Export Center")
-    dialog.get_by_text("Hand Mockups").tap()
+    dialog.get_by_text("Hand & Toe Mockups").tap()
     preview = dialog.locator('canvas[width="2244"]')
     preview.wait_for()
 
@@ -163,4 +191,4 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         test_browser(browser.new_context(has_touch=True,is_mobile=True,viewport=dict(width=1500, height=950)).new_page(), folder)
         browser.close()
-        print("PASS: HM-01")
+        print("PASS: HM-09")
