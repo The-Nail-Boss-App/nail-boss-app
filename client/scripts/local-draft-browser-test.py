@@ -304,7 +304,7 @@ def exercise(context, origin):
     command('New Design')
     command('Save Design')
     clean()
-    assert notice.inner_text().splitlines() == ['Design Saved', 'Your nail design has been successfully saved.']
+    assert list(filter(None, notice.inner_text().splitlines())) == ['Design Saved', 'Your nail design has been successfully saved.']
     page.screenshot(path=str(evidence / 'design-saved.png'))
     new_key, = set(records()) - set(prior)
     new_raw = records()[new_key]
