@@ -1612,7 +1612,18 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     onOpen({ document: blankDocument(), preferences });
   };
   const duplicateDesign = () => {
-    intent.current = { copy: true };
+    const commercialKeys = ['price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
+    const originalCard = intent.current?.originalCard ?? Object.fromEntries(
+      commercialKeys.filter(key => key in exportFields).map(key => [key, exportFields[key]])
+    );
+    intent.current = { copy: true, originalCard };
+    setExportFields(fields => {
+      const copy = { ...fields };
+      for (const key of commercialKeys) {
+        delete copy[key];
+      }
+      return copy;
+    });
     setSuccess(null);
     setSaveError('');
     applyName(`${designName || 'Untitled Design'} Copy`.slice(0, 64));
@@ -1633,7 +1644,9 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
       return;
     }
     if (dirty && !confirmed) setConfirmation({ selection });
-    else onOpen({ ...latest, preferences });
+    else onOpen({ ...latest, preferences,
+      originalCard: intent.current?.copy && selection.id === savedDesignId.current
+        ? intent.current.originalCard : undefined });
   };
   const saveDesign = async (automatic = false) => {
     if (!canSave || saveInFlight.current) return;
@@ -1684,8 +1697,8 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
       if (savingIntent?.copy && targetId !== savedDesignId.current) {
         setExportFields(fields => {
           const preferences = { ...fields };
-          for (const key of ['title', 'presentationTitle', 'price', 'duration', 'message', 'booking', 'reference',
-            'occasion', 'appointment', 'contact', 'notes', 'materials', 'steps', 'fingers', 'sizes']) {
+          for (const key of ['title', 'presentationTitle', 'reference',
+            'notes', 'materials', 'steps', 'fingers', 'sizes']) {
             delete preferences[key];
           }
           return preferences;
@@ -1808,7 +1821,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     else if (navigator.clipboard) await navigator.clipboard.writeText(window.location.href);
   };
   const stage = useRef(null);
-  const [exportFields, setExportFields] = useState({});
+  const [exportFields, setExportFields] = useState(draft.originalCard ?? {});
   const [exportOpen, setExportOpen] = useState(false);
   const stageNails = exportOpen ? visibleNails.concat(nailSurfaces.flatMap((_, index) =>
     visibleNails.some(nail => nail.index === index) ? [] : [{ index, exportOnly: true }])) : visibleNails;
