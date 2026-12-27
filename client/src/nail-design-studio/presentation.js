@@ -131,13 +131,32 @@ export function layoutKey(single) {
 }
 
 export function readTemplates(storage, single = false) {
-  const entries = JSON.parse(storage.getItem(layoutKey(single)) || '[]');
+  const entries = JSON.parse(storage.getItem(layoutKey(single)) ?? '[]');
   if (!Array.isArray(entries)) throw new Error('Invalid layout library');
   return entries.map(item => {
     const settings = templateSettings(item?.settings, single);
     if (!settings || typeof item.name !== 'string') throw new Error('Invalid layout');
     return { name: item.name, settings };
   });
+}
+
+// V1 tabs replace their entire array. Leave that key intact for rollback and
+// import once, before showing records that can become delete targets.
+export function withPresetLibrary(single, operation) {
+  const key = 'anitaset.presentation.templates.v2' + (single ? '.single' : '');
+  const run = () => {
+    const storage = window.localStorage;
+    const raw = storage.getItem(key);
+    const entries = raw === null
+      ? readTemplates(storage, single).map(item => ({ ...item, id: crypto.randomUUID() }))
+      : JSON.parse(raw);
+    if (!Array.isArray(entries) || entries.some(item => !item || typeof item.id !== 'string' ||
+      !item.id || typeof item.name !== 'string' || !templateSettings(item.settings, single)) ||
+      new Set(entries.map(item => item.id)).size !== entries.length) throw new Error('Invalid layout library');
+    if (raw === null) storage.setItem(key, JSON.stringify(entries));
+    return operation(entries, next => storage.setItem(key, JSON.stringify(next)));
+  };
+  return navigator.locks ? navigator.locks.request(key, run) : Promise.resolve().then(run);
 }
 
 function contrast(hex) {
