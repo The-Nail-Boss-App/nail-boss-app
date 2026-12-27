@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   arrangements, arrange, changePose, dimensions, drawPresentation, hitTest, middle,
-  readTemplates, positions, layoutKey, singlePose, templateSettings,
+  withPresetLibrary, positions, singlePose, templateSettings,
 } from './presentation';
 import './PresentationDesigner.css';
 
@@ -25,44 +25,64 @@ function Library({ state, restore }) {
   const single = state.poses.length === 1;
   const [name, setName] = useState('');
   const [notice, setNotice] = useState('');
-  const [templates, setTemplates] = useState(() => {
-    try { return readTemplates(window.localStorage, single); } catch { return null; }
-  });
+  const [templates, setTemplates] = useState(undefined);
+  const [pending, setPending] = useState(false);
+  const writable = Boolean(navigator.locks);
   const [remove, setRemove] = useState(null);
-  function persist(next, message) {
-    try {
-      window.localStorage.setItem(layoutKey(single), JSON.stringify(next));
-      setTemplates(next);
-      setNotice(message);
-      setName('');
-      setRemove(null);
-    } catch { setNotice('Could not save on this browser. You can still download your presentation.'); }
-  }
-  function save() {
+  useEffect(() => {
+    let active = true;
+    withPresetLibrary(single, entries => entries).then(entries => {
+      if (active) setTemplates(entries);
+    }).catch(() => { if (active) setTemplates(null); });
+    return () => { active = false; };
+  }, [single]);
+  async function mutate(target = null) {
+    if (pending || !writable) return;
+    setPending(true);
+    setNotice(target ? 'Removing layout…' : 'Saving layout…');
     const label = name.trim();
-    if (templates.some(t => t.name.toLowerCase() === label.toLowerCase())) {
-      setNotice('That name is in use. Choose another name to keep both layouts.');
-      return;
-    }
-    persist([...templates, { name: label, settings: templateSettings(state, single) }], 'Layout saved on this browser.');
+    try {
+      await withPresetLibrary(single, (entries, write) => {
+        if (target && !entries.some(item => item.id === target.id)) {
+          setTemplates(entries);
+          setRemove(null);
+          setNotice('That layout changed. Review the current list before deleting.');
+          return;
+        }
+        if (!target && entries.some(item => item.name.toLowerCase() === label.toLowerCase())) {
+          setTemplates(entries);
+          setNotice('That name is in use. Choose another name to keep both layouts.');
+          return;
+        }
+        const next = target ? entries.filter(item => item.id !== target.id)
+          : [...entries, { id: crypto.randomUUID(), name: label, settings: templateSettings(state, single) }];
+        write(next);
+        setTemplates(next);
+        setNotice(target ? 'Layout removed.' : 'Layout saved on this browser.');
+        if (!target) setName(current => current.trim() === label ? '' : current);
+        setRemove(null);
+      });
+    } catch { setNotice('Could not save on this browser. You can still download your presentation.'); }
+    finally { setPending(false); }
   }
+  if (templates === undefined) return <p role="status">Loading layouts…</p>;
   if (!templates) return <p role="alert">Saved layouts are unavailable in this browser.</p>;
   return <section className="pd-library">
     <h3>My layouts</h3>
     <p>Save the arrangement and styling on this browser. Each design keeps its own artwork and text.</p>
     <label>Layout name<input value={name} maxLength={48} onChange={e => setName(e.target.value)} /></label>
-    <button type="button" disabled={!name.trim()} onClick={save}>Save layout</button>
-    <p role="status">{notice}</p>
-    {templates.map(t => <div key={t.name} className="pd-row">
+    <button type="button" disabled={!writable || pending || !name.trim()} onClick={() => mutate()}>Save layout</button>
+    <p role="status">{notice || (!writable && 'You can apply layouts here. Saving and deleting require browser lock support.')}</p>
+    {templates.map(t => <div key={t.id} className="pd-row">
       <button type="button" onClick={() => {
         restore(t.settings);
         setNotice('Applied ' + t.name);
         setRemove(null);
       }}>{t.name}</button>
-      {remove === t.name ? <>
-        <button type="button" onClick={() => persist(templates.filter(item => item !== t), 'Layout removed.')}>Confirm delete</button>
-        <button type="button" onClick={() => setRemove(null)}>Cancel</button>
-      </> : <button type="button" aria-label={'Delete ' + t.name} onClick={() => setRemove(t.name)}>Delete</button>}
+      {remove === t.id ? <>
+        <button type="button" disabled={pending || !writable} onClick={() => mutate(t)}>Confirm delete</button>
+        <button type="button" disabled={pending} onClick={() => setRemove(null)}>Cancel</button>
+      </> : <button type="button" disabled={pending || !writable} aria-label={'Delete ' + t.name} onClick={() => setRemove(t.id)}>Delete</button>}
     </div>)}
   </section>;
 }
