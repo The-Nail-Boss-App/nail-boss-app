@@ -223,7 +223,11 @@ def exercise(context, origin):
     assert button('Discard and Open').evaluate('e=>e===document.activeElement')
     page.keyboard.press('Shift+Tab')
     assert button('Keep Editing').evaluate('e=>e===document.activeElement')
+    def records():
+        return page.evaluate("()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('anitaset.hero-design.v1:')))")
+    before_cancel = records()
     button('Keep Editing').click()
+    assert records() == before_cancel and notice.count() == 0
     assert button('Rename current design: ' + name + ' Copy').count()
     command('Open Saved Design')
     dialog.get_by_role('button', name=name).click()
@@ -247,8 +251,6 @@ def exercise(context, origin):
     fixture['login'](page)
     restored()
     assert read() == legacy
-    def records():
-        return page.evaluate("()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('anitaset.hero-design.v1:')))")
     def open_named(label):
         command('Open Saved Design')
         dialog.get_by_role('button',name=label,exact=True).click()
@@ -271,6 +273,7 @@ def exercise(context, origin):
     choose_shape('Square')
     command('Save Changes')
     assert 'changed' in page.get_by_role('alert').inner_text()
+    assert notice.count() == 0
     assert read() == original and records()[copy_key] == copy_bytes
     assert slot.locator('[data-nail-shape="square"]').count()
     command('Save As')
