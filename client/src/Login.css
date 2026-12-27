@@ -90,10 +90,31 @@
 .join-plans .join-flow > p, .join-plans small { color: #531538; }
 .join-plans button { color: #fff6f9; }
 .join-plans button[aria-pressed=true] { background: #a30955; }
-.join-plans article { background: #fff6f9; border-color: #e8c5d6; box-shadow: 0 12px 30px #41152e12; }
+.join-plans article {
+  container-type: inline-size;
+  text-align: center;
+  text-wrap: balance;
+  background: #fff6f9; border-color: #e8c5d6; box-shadow: 0 12px 30px #41152e12;
+}
+.join-plans article h2 {
+  font: 800 clamp(26px, 14cqi, 40px)/1.15 system-ui, sans-serif;
+  letter-spacing: -.045em;
+  color: #41152e;
+}
+.join-plans .join-pro h2 { color: #fff6f9; }
+.join-plans article h2::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin: 12px auto 5px;
+  background: #ca1268;
+  border-radius: 2px;
+}
+.join-plans .join-pro h2::after { background: #ffbfdb; }
 .join-plans article p, .join-plans .join-rate { color: #72415c; }
 .join-plans .join-rate strong { color: #a30955; }
-.join-plans article ul { border-color: #e8c5d6; }
+.join-plans article ul { list-style: none; padding-inline: 0; border-color: #e8c5d6; }
 .join-plans article.join-pro { background: #41152e; color: #fff6f9; }
 .join-plans .join-pro p, .join-plans .join-pro .join-rate strong, .join-plans .join-pro .join-rate { color: #ffbfdb; }
 .join-plans :focus-visible { outline-color: #ca1268; }
