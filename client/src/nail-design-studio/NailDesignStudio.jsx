@@ -375,6 +375,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
   const lastSavedDocument = useRef(draft.source);
   const expectedRaw = useRef(draft.raw);
   const savedDesignId = useRef(draft.id);
+  const [writtenCopyId, setWrittenCopyId] = useState(null);
   // Save As creates a new save intent even if an earlier write is awaiting acknowledgement.
   const intent = useRef(draft.source ? null : {});
   const [success, setSuccess] = useState(null);
@@ -1612,12 +1613,14 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     onOpen({ document: blankDocument(), preferences });
   };
   const duplicateDesign = () => {
-    if (saveInFlight.current && intent.current?.copy) return;
+    if (saveInFlight.current && intent.current?.copy && !writtenCopyId) return;
+    const sourceId = writtenCopyId ?? savedDesignId.current;
     const commercialKeys = ['price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
-    const originalCard = intent.current?.originalCard ?? Object.fromEntries(
+    const originalCard = intent.current?.originalCard && intent.current.sourceId === sourceId
+      ? intent.current.originalCard : Object.fromEntries(
       commercialKeys.filter(key => key in exportFields).map(key => [key, exportFields[key]])
     );
-    intent.current = { copy: true, originalCard, sourceId: savedDesignId.current };
+    intent.current = { copy: true, originalCard, sourceId };
     setExportFields(fields => {
       const copy = { ...fields };
       for (const key of commercialKeys) {
@@ -1691,6 +1694,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
         setItem: (key, value) => {
           if (storage.getItem(key) !== expected) throw new Error(changedNotice);
           storage.setItem(key, value);
+          if (savingIntent) setWrittenCopyId(targetId);
         },
       });
       await waitForDeskPaint();
@@ -1714,6 +1718,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     } catch (error) {
       setSaveError(error?.message === changedNotice ? changedNotice : 'Save failed. Your edits are still here. Try saving again.');
     } finally {
+      setWrittenCopyId(null);
       saveInFlight.current = false;
       setSaving(false);
     }
@@ -2024,7 +2029,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
             {command('Open Saved Design', 'open', showDraft, { ariaLabel: 'Open Saved Design', disabled: saving })}
             {command(saveState, 'save', () => saveDesign(), { disabled: !canSave, status: dirty, ariaLabel: saveState, visibleLabel: saveState })}
             {saveError && <span role="alert">{saveError}</span>}
-            {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As', disabled: saving && Boolean(intent.current?.copy), title: 'Save a separate copy under a new name.' })}
+            {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As', disabled: saving && Boolean(intent.current?.copy) && !writtenCopyId, title: 'Save a separate copy under a new name.' })}
           </div>
         </section>
 
