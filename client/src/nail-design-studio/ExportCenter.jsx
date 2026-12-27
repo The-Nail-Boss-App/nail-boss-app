@@ -84,7 +84,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const [setLayout, updateSet] = useState(() => fields.presentation ?? initialPresentation());
   const [nailLayout, updateNail] = useState(() => fields.nailPresentation ?? initialPresentation(true));
   const presentation = single ? nailLayout : setLayout;
-  const [caption, setCaption] = useState(fields.presentationTitle ?? fields.title ?? name ?? '');
+  const [caption, setCaption] = useState(fields.presentationTitle ?? name ?? '');
   const [credit, setCredit] = useState(fields.presentationArtist ?? fields.artist ?? artist ?? '');
   function close() {
     onChange(prev => ({ ...prev, presentation: setLayout, nailPresentation: nailLayout, presentationTitle: caption, presentationArtist: credit }));
@@ -98,7 +98,10 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const renderKey = hand ? 'mockup' : key + bg;
   const linkField = card ? 'booking' : 'reference';
   const href = designer || hand ? '' : checkedLink(fields[linkField]);
-  const title = fields.title?.trim() || name || 'Untitled Design';
+  const documentFormat = card || format === 'blueprint';
+  const titleKey = card ? 'cardTitle' : 'blueprintTitle';
+  const defaultTitle = name || 'Untitled Design';
+  const title = documentFormat ? (fields[titleKey] ?? defaultTitle).trim() : defaultTitle;
   const fingers = fields.fingers ?? [];
   const sizes = fields.sizes ?? [];
   const displayArtist = fields.artist ?? artist ?? '';
@@ -193,7 +196,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     setError('');
     try {
       let blob = art.blob;
-      if (ext === 'pdf') blob = await pdfBlob(pages, title + ' · ' + formats[format]);
+      if (ext === 'pdf') blob = await pdfBlob(pages, [title, formats[format]].filter(Boolean).join(' · '));
       else if (card || styled || hand) {
         const canvas = document.createElement('canvas');
         if (styled) drawPresentation(canvas, art.image, logo, presentation, { title: caption, artist: credit });
@@ -210,7 +213,9 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       const mockupName = [poses[pose], pose === 'check' && model, !['flat','both'].includes(pose) && (side ? 'Right' : 'Left'), 'Tone-0'+(options.tone+1)]
         .filter(Boolean).join('-').replace(/ /g, '-');
       const suffix = hand ? mockupName : plain ? key : formats[format].replace(' ', '-') + (single ? '-' + key : '');
-      anchor.download = `AnitaSet-${title.replace(/[^a-z0-9]+/gi, '-')}-${suffix}.${ext}`;
+      const fileTitle = documentFormat ? title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
+        : title.replace(/[^a-z0-9]+/gi, '-');
+      anchor.download = ['AnitaSet', fileTitle, suffix].filter(Boolean).join('-') + '.' + ext;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch {
@@ -289,7 +294,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
           </div>
           {card && <label className="ec-pattern"><input type="checkbox" checked={decorated}
             onChange={e => change('pattern', e.target.checked)} /> Decorative background</label>}
-          {field('title', 'Design title', { value: fields.title ?? name, maxLength: 64 })}
+          {field(titleKey, 'Design title', { value: fields[titleKey] ?? defaultTitle, maxLength: 64 })}
           {field('artist', 'Artist or studio', { value: displayArtist, maxLength: 44 })}
           <label>Palette<select value={theme} onChange={e => change(themeKey, e.target.value)}>
             <option value="original">Layout colors</option><option value="pearl">Rose pearl</option><option value="ice">Ice blue</option><option value="lilac">Lilac</option>
