@@ -116,19 +116,36 @@ def verify(page):
     button('+ Add French Tip').click()
     amber = exports(True, card_fields=COPY_CARD, edit_card=True, download=True)
     assert amber != sapphire
+    def attempt_copy_during_write():
+        state = page.evaluate("""async () => {
+            const button = name => document.querySelector('button[aria-label="' + name + '"]');
+            button('Save Design').click();
+            await Promise.resolve();
+            const copy = button('Save As');
+            const state = {saving: !!button('Saving…'), disabled: copy.disabled};
+            copy.click();
+            return state;
+        }""")
+        assert state == {'saving': True, 'disabled': True}, state
+
     page.evaluate("""() => { window.originalWrite = Storage.prototype.setItem;
         Storage.prototype.setItem = function(k,v) {
             if (k.startsWith('anitaset.hero-design.v1:')) throw new Error('fixture quota');
             return window.originalWrite.call(this,k,v);
         }; }""")
-    button('Save Design').click()
+    attempt_copy_during_write()
     page.get_by_text(re.compile('Save failed')).first.wait_for()
+    assert page.locator('.studio-save-notice').count() == 0
     assert exports(True, card_fields=COPY_CARD, download=True) == amber
     assert page.evaluate('k => localStorage[k]', slot) == original
     page.evaluate('() => { Storage.prototype.setItem = window.originalWrite; }')
-    button('Save Design').click()
+    attempt_copy_during_write()
     page.wait_for_function("Object.keys(localStorage).filter(k=>k.startsWith('anitaset.hero-design.v1:')).length === 2")
     assert exports(False, card_fields=COPY_CARD, download=True, check_palette=True) == amber
+    button('Save As').click()
+    open_saved('Amber Sample')
+    button('Discard and Open').click()
+    assert exports(False, card_fields=COPY_CARD, download=True) == amber
     open_saved('Amber Sample')
     assert exports(False, download=True) == amber
     page.reload()

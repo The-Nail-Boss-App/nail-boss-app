@@ -1612,11 +1612,12 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     onOpen({ document: blankDocument(), preferences });
   };
   const duplicateDesign = () => {
+    if (saveInFlight.current && intent.current?.copy) return;
     const commercialKeys = ['price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
     const originalCard = intent.current?.originalCard ?? Object.fromEntries(
       commercialKeys.filter(key => key in exportFields).map(key => [key, exportFields[key]])
     );
-    intent.current = { copy: true, originalCard };
+    intent.current = { copy: true, originalCard, sourceId: savedDesignId.current };
     setExportFields(fields => {
       const copy = { ...fields };
       for (const key of commercialKeys) {
@@ -1645,7 +1646,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     }
     if (dirty && !confirmed) setConfirmation({ selection });
     else onOpen({ ...latest, preferences,
-      originalCard: intent.current?.copy && selection.id === savedDesignId.current
+      originalCard: intent.current?.copy && selection.id === intent.current.sourceId
         ? intent.current.originalCard : undefined });
   };
   const saveDesign = async (automatic = false) => {
@@ -2023,7 +2024,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
             {command('Open Saved Design', 'open', showDraft, { ariaLabel: 'Open Saved Design', disabled: saving })}
             {command(saveState, 'save', () => saveDesign(), { disabled: !canSave, status: dirty, ariaLabel: saveState, visibleLabel: saveState })}
             {saveError && <span role="alert">{saveError}</span>}
-            {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As', title: 'Save a separate copy under a new name.' })}
+            {command('Save As', 'duplicate', duplicateDesign, { ariaLabel: 'Save As', disabled: saving && Boolean(intent.current?.copy), title: 'Save a separate copy under a new name.' })}
           </div>
         </section>
 
