@@ -1615,15 +1615,15 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
   const duplicateDesign = () => {
     if (saveInFlight.current && intent.current?.copy && !writtenCopyId) return;
     const sourceId = writtenCopyId ?? savedDesignId.current;
-    const commercialKeys = ['price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
+    const copyScopedKeys = ['cardTitle', 'blueprintTitle', 'price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
     const originalCard = intent.current?.originalCard && intent.current.sourceId === sourceId
       ? intent.current.originalCard : Object.fromEntries(
-      commercialKeys.filter(key => key in exportFields).map(key => [key, exportFields[key]])
+      copyScopedKeys.filter(key => key in exportFields).map(key => [key, exportFields[key]])
     );
     intent.current = { copy: true, originalCard, sourceId };
     setExportFields(fields => {
       const copy = { ...fields };
-      for (const key of commercialKeys) {
+      for (const key of copyScopedKeys) {
         delete copy[key];
       }
       return copy;
