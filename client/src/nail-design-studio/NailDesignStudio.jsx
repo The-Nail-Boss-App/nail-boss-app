@@ -1623,7 +1623,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     intent.current = { copy: true, originalCard, sourceId };
     setExportFields(fields => {
       const copy = { ...fields };
-      for (const key of copyScopedKeys) {
+      for (const key of [...copyScopedKeys, 'reference', 'notes', 'materials', 'steps', 'fingers', 'sizes']) {
         delete copy[key];
       }
       return copy;
@@ -1702,8 +1702,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
       if (savingIntent?.copy && targetId !== savedDesignId.current) {
         setExportFields(fields => {
           const preferences = { ...fields };
-          for (const key of ['title', 'presentationTitle', 'reference',
-            'notes', 'materials', 'steps', 'fingers', 'sizes']) {
+          for (const key of ['title', 'presentationTitle']) {
             delete preferences[key];
           }
           return preferences;
