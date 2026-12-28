@@ -8,7 +8,8 @@
 .join header, .join-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .join header { min-height: 106px; }
 .join-logo { width: min(190px, 38vw); aspect-ratio: 2.65; overflow: hidden; }
-.join-logo img { transform: translateY(-35%); }
+.join-logo img { transform: translateY(-30%); }
+.join-plans .join-logo img { transform: translateY(-35%); }
 .join button, .join input {
   font: inherit;
   font-size: 15px;
@@ -27,7 +28,7 @@
 .join-entry, .join article, .join footer { border: 1px solid #583147; border-radius: 24px; background: #170f16; }
 .join-welcome { max-width: 920px; text-align: center; }
 .join-welcome header { justify-content: center; }
-.join-welcome .join-logo { width: clamp(155px, 24vw, 210px); }
+.join-welcome .join-logo { width: min(100%, clamp(234px, 32vw, 300px)); }
 .join-entry { overflow: hidden; }
 .join-entry input { text-align: center; }
 .join-entry label { display: block; font-weight: 600; }

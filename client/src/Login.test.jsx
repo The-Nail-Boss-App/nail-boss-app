@@ -19,6 +19,21 @@ describe('AnitaSet membership preview', () => {
     page.remove();
   });
 
+  it('uses the light slogan on dark screens and the dark slogan on pink', () => {
+    const mark = () => page.querySelector('.join-logo img').getAttribute('src');
+    const onDark = '/anitaset-logo-secondary.png';
+    expect(mark()).toBe(onDark);
+    click('View memberships');
+    expect(mark()).toBe('/anitaset-logo-main.png');
+    click('Choose Growth');
+    expect(mark()).toBe(onDark);
+    click('Educator');
+    click('Review membership');
+    expect(mark()).toBe(onDark);
+    click('Back to Studio entry');
+    expect(mark()).toBe(onDark);
+  });
+
   it('keeps Studio entry separate and rejects blank names', () => {
     click('Enter AnitaSet');
     expect(page.querySelector('[role="alert"]').textContent).toContain('enter your name');
