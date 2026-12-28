@@ -1615,7 +1615,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
   const duplicateDesign = () => {
     if (saveInFlight.current && intent.current?.copy && !writtenCopyId) return;
     const sourceId = writtenCopyId ?? savedDesignId.current;
-    const copyScopedKeys = ['cardTitle', 'blueprintTitle', 'price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
+    const copyScopedKeys = ['sizes', 'cardTitle', 'blueprintTitle', 'price', 'duration', 'message', 'booking', 'occasion', 'appointment', 'contact'];
     const originalCard = intent.current?.originalCard && intent.current.sourceId === sourceId
       ? intent.current.originalCard : Object.fromEntries(
       copyScopedKeys.filter(key => key in exportFields).map(key => [key, exportFields[key]])
@@ -1623,7 +1623,7 @@ const StudioWorkspace = forwardRef(function StudioWorkspace({ draft, onOpen, art
     intent.current = { copy: true, originalCard, sourceId };
     setExportFields(fields => {
       const copy = { ...fields };
-      for (const key of [...copyScopedKeys, 'reference', 'notes', 'materials', 'steps', 'fingers', 'sizes']) {
+      for (const key of [...copyScopedKeys, 'reference', 'notes', 'materials', 'steps', 'fingers']) {
         delete copy[key];
       }
       return copy;

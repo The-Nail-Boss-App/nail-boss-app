@@ -104,7 +104,20 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const defaultTitle = name || 'Untitled Design';
   const title = documentFormat ? (fields[titleKey] ?? defaultTitle).trim() : defaultTitle;
   const fingers = fields.fingers ?? [];
-  const sizes = fields.sizes ?? [];
+  const sizes = fields.sizes ?? {};
+  const pendingSizes = nails.filter(n => {
+    const entry = sizes[n.finger];
+    return entry && (entry.shape !== n.shape || entry.length !== n.length);
+  });
+  const reviewRequired = format === 'blueprint' && pendingSizes.length > 0;
+  function confirmSize(n, value) {
+    onChange(prev => {
+      const updated = { ...prev.sizes };
+      if (value.trim()) updated[n.finger] = { value, shape: n.shape, length: n.length };
+      else delete updated[n.finger];
+      return { ...prev, sizes: updated };
+    });
+  }
   const displayArtist = fields.artist ?? artist ?? '';
   const change = (field, value) => onChange(prev => ({ ...prev, [field]: value }));
   const editFinger = (field, value) => {
@@ -186,13 +199,16 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       ...common, details, texture: decorated && texture, booking: href, price: fields.price, duration: fields.duration, message: fields.message,
     }) : blueprint(art.image, logo, nails, {
       ...common, reference: href, steps: fields.steps, notes: fields.notes, materials: fields.materials,
-      sizes: fields.sizes ?? [], fingers: fields.fingers ?? [],
+      sizes: nails.map(n => {
+        const entry = fields.sizes?.[n.finger];
+        return entry?.shape === n.shape && entry.length === n.length ? entry.value : '';
+      }), fingers: fields.fingers ?? [],
     });
   }, [ready, designer, hand, card, title, displayArtist, fields, href, art, logo, nails, layout, theme, texture, decorated, details, backdrop, tiles]);
   const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   async function download(ext) {
-    if (!ready || busy || href === null) return;
+    if (!ready || busy || href === null || reviewRequired) return;
     setBusy(true);
     setError('');
     try {
@@ -314,6 +330,14 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
             </div>
             {field('message', 'Client message or offer', { multiline: true, maxLength: 90 })}
           </> : <>
+            {reviewRequired && <section aria-label="Tip sizes to review">
+              <p>Review these tip sizes before downloading. The nail shape or length has changed.</p>
+              {pendingSizes.map(n => <div key={n.finger} role="group" aria-label={n.finger}>
+                <span>{n.finger} · {n.shape} · {n.length} in · Tip size {sizes[n.finger].value}</span>
+                <button type="button" onClick={() => confirmSize(n, sizes[n.finger].value)}>Keep Size</button>
+                <button type="button" onClick={() => confirmSize(n, '')}>Clear Size</button>
+              </div>)}
+            </section>}
             {field('materials', 'Tools and materials', { multiline: true, maxLength: 1600 })}
             {field('steps', 'Application sequence', { multiline: true, maxLength: 4000 })}
             {field('notes', 'Set notes', { multiline: true, maxLength: 4000 })}
@@ -334,7 +358,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
               </div>
               <p>{nail.shape} · {nail.length} in · {nail.polish?.finish || 'Bare'}</p>
               {nail.layers.length > 0 && <ol>{nail.layers.map(layer => <li key={layer.id}>{layerRecipe(layer)}</li>)}</ol>}
-              <Field label="Tip size" value={sizes[finger]} maxLength={14} onChange={v => editFinger('sizes', v)} />
+              <Field label="Tip size" value={sizes[nail.finger]?.value ?? ''} maxLength={14} onChange={v => confirmSize(nail, v)} />
               <Field label="Finger notes" value={fingers[finger]} multiline maxLength={2000} onChange={v => editFinger('fingers', v)} />
             </section>
           </>}
@@ -348,7 +372,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     </div>}
     <div className="ec-footer">
       <span role="status">{busy ? 'Preparing file…' : error}</span>
-      {(!designer && !hand && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('pdf')}>Download PDF</button>)}
+      {(!designer && !hand && <button type="button" disabled={!ready || busy || href === null || reviewRequired} onClick={() => download('pdf')}>Download PDF</button>)}
       {(card || designer || hand) && <button type="button" disabled={!ready || busy || href === null} onClick={() => download('png')}>Download PNG</button>}
     </div>
   </dialog>;
