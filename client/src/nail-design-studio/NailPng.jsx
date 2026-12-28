@@ -67,7 +67,7 @@ function frame(svg) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export async function nailPng(nodes, background, onGeometry, raised) {
+export async function nailPng(nodes, background, onGeometry, raised, finishes) {
   const set = nodes.length === 10;
   if (!set && nodes.length !== 1) throw new Error('Incomplete set');
   const result = canvas(WIDTH * (set ? 5 : 1), HEIGHT * (set ? 2 : 1));
@@ -118,8 +118,34 @@ export async function nailPng(nodes, background, onGeometry, raised) {
     }
     if (raised) raised[index] = await hardware(svg, nodes[index]);
     await rasterize(svg, ctx, (index % 5) * WIDTH, Math.floor(index / 5) * HEIGHT);
+    if (finishes) finishes[index] = await finishMap(svg);
   }
   return new Promise((resolve, reject) => result.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'));
+}
+
+// Reuse the disposable export SVG after the artwork has been painted. Keep
+// the actual stroke order, eraser masks, transforms and French tip clips.
+// Black suppresses extra gloss, white restores it, clear inherits the base.
+async function finishMap(svg) {
+  const keep = new Set();
+  for (const mark of svg.querySelectorAll('[data-artwork-layer] :is(polyline, circle)')) {
+    const attr = mark.localName === 'circle' ? 'fill' : 'stroke';
+    const coat = mark.getAttribute(attr)?.match(/-top-coat-(matte|gloss)\)$/);
+    if (!coat) continue;
+    mark.setAttribute(attr, coat[1] === 'matte' ? 'black' : 'white');
+    for (let el = mark; el && el !== svg; el = el.parentElement) keep.add(el);
+  }
+  if (!keep.size) return null;
+  // Retain definitions even inside otherwise unrelated groups.
+  for (const def of svg.querySelectorAll('defs, clipPath, mask')) {
+    for (let el = def; el && el !== svg; el = el.parentElement) keep.add(el);
+  }
+  for (const el of svg.querySelectorAll('*')) {
+    if (!keep.has(el) && !el.closest('defs, clipPath, mask')) el.remove();
+  }
+  const map = canvas(WIDTH, HEIGHT);
+  await rasterize(svg, map.getContext('2d'), 0, 0);
+  return map;
 }
 
 // Use a bounded sprite sheet per nail. A round crystal must stay round even

@@ -135,12 +135,13 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     const nodes = ids.map(i => stage.current.querySelector(`svg[data-export-index="${i}"]`));
     let geometry;
     const raised = hand ? [] : null;
-    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }, raised).then(async blob => {
+    const finishes = hand ? [] : null;
+    nailPng(nodes, bg, single ? undefined : boxes => { geometry = boxes; }, raised, finishes).then(async blob => {
       if (!mounted) return;
       const url = URL.createObjectURL(blob);
       try {
         const image = await picture(url);
-        if (mounted) setArt({ image, blob, renderKey, geometry, raised });
+        if (mounted) setArt({ image, blob, renderKey, geometry, raised, finishes });
       } finally { URL.revokeObjectURL(url); }
     }).catch(() => { if (mounted) setFailed(true); });
     return () => { mounted = false; };
