@@ -27,7 +27,7 @@ def test_browser(page, folder):
             route.fulfill(content_type="text/html", body=routes[path])
         elif path in ("desk.js", "desk.css"):
             route.fulfill(path=folder / path)
-        elif path.startswith(("gems/","mockups/")) or path in ("nail-check.webp",ASSET, "anitaset-logo-secondary.png", "export-textures.webp"):
+        elif path.startswith(("gems/","mockups/")) or path in ("nail-check.webp",ASSET, "anitaset-logo-main.png", "anitaset-logo-secondary.png", "export-textures.webp"):
             route.fulfill(path=CLIENT / "public" / path)
         else:
             route.fulfill(status=404, body="")
@@ -84,6 +84,14 @@ def test_browser(page, folder):
         with Image.open(event.value.path()) as im, Image.open(io.BytesIO(base64.b64decode(before))) as shown:
             assert im.format == "PNG" and im.size == (2244, 2804)
             assert im.convert('RGBA').tobytes() == shown.convert('RGBA').tobytes()
+            footer = im.convert("RGB").crop((0, 2628, 2244, 2804))
+            cream = Image.new("RGB", footer.size, "#fff5ee")
+            left, top, right, bottom = ImageChops.difference(footer, cream).getbbox()
+            assert 855 <= left < right <= 1389 and 5 <= top < bottom <= 171
+            # All four slogan words must contain dark letter cores on cream.
+            for start, end in [(912, 1007), (1045, 1109), (1144, 1200), (1240, 1320)]:
+                words = footer.crop((start, 134, end, 171)).convert("L")
+                assert sum(words.histogram()[:80]) >= 30, (label, start)
             pixels = im.resize((160,200)).tobytes()
             assert pixels not in results
             results.add(pixels)
