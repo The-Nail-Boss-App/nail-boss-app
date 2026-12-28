@@ -125,9 +125,7 @@ export function eraseTargets(records, eraser, bounds, inside) {
     const top = Math.max(bounds.y, sweepBounds.top, ink.top);
     const height = Math.min(bounds.y + bounds.height, sweepBounds.bottom, ink.bottom) - top;
     if (height <= 1e-8) return false;
-    // Fan bristles benefit from the analytic witness when existing masks
-    // cannot touch this sweep. Keep the established Detail path unchanged.
-    if (stroke.opacity !== undefined) masks = masks.filter(overlapsSweep);
+    masks = masks.filter(overlapsSweep);
     const rows = Math.max(8,Math.ceil(resolution*height/bounds.height));
     if (!stroke.widths && !masks.length && stroke.points.length*eraser.points.length <= 4096 &&
         contactWitness(stroke,eraser,bounds,inside)) return true;
