@@ -50,3 +50,26 @@ test('record limits are atomic and mixed operations retain per-nail order across
   expect(brushReducer(full,{type:'commit',nailId:nail,layer:e})).toMatchObject({layers:full.layers,notice:expect.stringMatching(/limit/)});
   expect(readErase({...e,payload:{...e.payload,points:[null]}})).toBeNull();
 });
+
+test('Detail grazing contact survives a disjoint prior erase without selecting tangent, gap or covered ink', () => {
+  const dot = make('dot', footprint(5, [.5, .5]));
+  const opposite = erase('opposite', footprint(1, [.478, .5]), ['dot']);
+  const covered = erase('covered', footprint(8, [.5, .5]), ['dot']);
+  const angle = Math.PI / 12;
+  const radial = distance => footprint(5, [
+    .5 + distance * Math.cos(angle) / bounds.width,
+    .5 + distance * Math.sin(angle) / bounds.height,
+  ]);
+  expect(find([dot], radial(4.99))).toEqual(['dot']);
+  expect(find([dot, opposite], radial(4.99))).toEqual(['dot']);
+  expect(find([dot, opposite], radial(5))).toEqual([]);
+  expect(find([dot, opposite], radial(5.01))).toEqual([]);
+  expect(find([dot, covered], radial(4.99))).toEqual([]);
+
+  const ink = make('ink');
+  const disjoint = erase('away', footprint(4, [.1, .2]), ['ink']);
+  const grazing = footprint(4, [.5, .51999]);
+  expect(find([ink, disjoint], grazing)).toEqual(['ink']);
+  expect(find([ink, disjoint], footprint(4, [.5, .53]))).toEqual([]);
+  expect(find([ink, erase('cover-line', line, ['ink'])], grazing)).toEqual([]);
+});
