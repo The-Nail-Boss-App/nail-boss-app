@@ -160,11 +160,16 @@ def check_sheer_export(page, key, doc):
     page.evaluate("""() => {
       const original = CanvasRenderingContext2D.prototype.drawImage;
       window.shadowCalls = { broad: 0, contact: 0 };
+      window.shadowProfiles = [];
       CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
         if (this.canvas.width !== 2244 || args.length !== 8) return original.call(this, image, ...args);
         if (this.shadowBlur === 6) window.shadowCalls.contact++;
         if (this.shadowBlur !== 24) return original.call(this, image, ...args);
         window.shadowCalls.broad++;
+        const [x,y,w,h] = args;
+        const ctx = image.getContext('2d');
+        window.shadowProfiles.push([.09, .80].map(t =>
+            ctx.getImageData(x + w/2, y + h*t, 1, 1).data[3]));
         this.save();
         const m = this.getTransform();
         m.e -= 4096;
@@ -175,6 +180,8 @@ def check_sheer_export(page, key, doc):
     }""")
     reference = download()
     assert page.evaluate("window.shadowCalls") == dict(broad=5, contact=5)
+    for root, tip in page.evaluate("window.shadowProfiles"):
+        assert tip > 0 and root < tip * .25, (root, tip)
     extrema = ImageChops.difference(actual, reference).getextrema()
     assert max(high for _, high in extrema) <= 2, extrema
     assert page.evaluate("k=>localStorage.getItem(k)", key) == raw
@@ -212,7 +219,7 @@ def check_local_finishes(page, key, doc):
     assert page.locator('[data-artwork-layer^="coat-"]').count() >= 2
 
     # Capture the very same nail tiles drawn to the preview and to the download.
-    # A neutral gray light yields zero added gloss. White reveals coverage even
+    # Neutral gray disables the baked highlight. White reveals coverage even
     # where the baked softbox would be dark. Neither changes Studio material.
     page.evaluate("""() => {
         window.probes = [];
@@ -226,6 +233,10 @@ def check_local_finishes(page, key, doc):
             if (this.canvas.width === 2244 && this.shadowBlur === 6 && args.length === 8) {
                 const [x,y,w,h] = args;
                 const ctx = img.getContext('2d');
+                if (!window.probes.length) {
+                    window.depth = [.01, .15, .88, .992].map(t =>
+                        [...ctx.getImageData(x + w/2, y + h*t, 1, 1).data]);
+                }
                 window.probes.push([.30, .72].map(u =>
                     [...ctx.getImageData(x + w*u, y + h*.45, 1, 1).data]));
             }
@@ -249,6 +260,12 @@ def check_local_finishes(page, key, doc):
             preview.wait_for()
             return page.evaluate("window.probes")
         dark, bright = sample('#858585'), sample('white')
+        if model == 'adult' and pose == 'check':
+            root, bed, surface, tip = page.evaluate("window.depth")
+            # The same opaque blue lacquer should darken at both ends
+            # without shortening the nail or cutting out the cuticle.
+            assert root[2] < bed[2] and tip[2] < surface[2], (root, bed, surface, tip)
+            assert min(pixel[3] for pixel in (root, bed, surface, tip)) >= 250
         expected = [[False, True], [True, False], [True, True], [False, False], [True, True]]
         if pose == "close":
             expected = expected[:1]
@@ -277,4 +294,4 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         test_browser(browser.new_context(has_touch=True,is_mobile=True,viewport=dict(width=1500, height=950)).new_page(), folder)
         browser.close()
-        print("PASS: HM-09 and HM-10")
+        print("PASS: HM-09 through HM-11")

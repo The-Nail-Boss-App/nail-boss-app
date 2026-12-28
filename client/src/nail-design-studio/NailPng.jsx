@@ -90,6 +90,9 @@ export async function nailPng(nodes, background, onGeometry, raised, finishes) {
       if (!bounds?.width || !bounds.height) return null;
       const box = frames[i];
       return {
+        // Keep the actual Studio outline separate from artwork alpha. An
+        // erased area or a translucent coat is not a new nail edge.
+        outline: raised && { path: mask.getAttribute('d'), x: bounds.x, y: bounds.y, scale },
         cx: WIDTH / 2 + (bounds.x + bounds.width / 2 - box.x - box.width / 2) * scale,
         top: HEIGHT / 2 + (bounds.y - box.y - box.height / 2) * scale,
         width: bounds.width * scale, height: bounds.height * scale,
