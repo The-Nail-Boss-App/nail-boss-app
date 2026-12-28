@@ -157,6 +157,6 @@ export function drawHand(canvas, photo, tiles, logo) {
   }
   c.restore();
   c.fillRect(0, 2628, 2244, 176);
-  // Crop transparent padding around the secondary mark.
-  c.drawImage(logo, 20, 650, 1960, 650, 855, 2628, 534, 176);
+  // Fit the dark-slogan mark in the existing light footer, including its descenders.
+  c.drawImage(logo, 10, 780, 1968, 648, 855, 2628, 534, 176);
 }

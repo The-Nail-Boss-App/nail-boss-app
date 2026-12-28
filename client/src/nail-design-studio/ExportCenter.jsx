@@ -54,7 +54,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const [pageIndex, setPage] = useState(0);
   const [art, setArt] = useState(null);
   const [texture, setTexture] = useState(null);
-  const [logo, setLogo] = useState(null);
+  const [secondaryLogo, setSecondaryLogo] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -62,6 +62,7 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
   const designer = format === 'designer';
   const hand = format === 'hand';
   const [photo, setPhoto] = useState(null);
+  const logo = hand ? photo?.logo : secondaryLogo;
   const [options, updateMockup] = useState(initialMockup);
   const plate = photoKey(options);
   const {pose, model, side} = options;
@@ -69,8 +70,8 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
     if (!hand) return;
     let active = true;
     setPhoto(null);
-    Promise.all([picture('/mockups/' + plate + '.webp'), picture('/mockups/light.png')])
-      .then(([image, light]) => { if (active) setPhoto({ plate, image, light }); })
+    Promise.all([picture('/mockups/' + plate + '.webp'), picture('/mockups/light.png'), picture('/anitaset-logo-main.png')])
+      .then(([image, light, logo]) => { if (active) setPhoto({ plate, image, light, logo }); })
       .catch(() => { if (active) setPhoto(false); });
     return () => { active = false; };
   }, [hand, plate, attempt]);
@@ -123,8 +124,8 @@ export function ExportCenter({ stage, name, artist, fields, onChange, activeInde
       if (mounted) setTexture(image);
     }).catch(() => { if (mounted) setTexture(false); });
     picture('/anitaset-logo-secondary.png').then(image => {
-      if (mounted) setLogo(image);
-    }).catch(() => { if (mounted) setLogo(false); });
+      if (mounted) setSecondaryLogo(image);
+    }).catch(() => { if (mounted) setSecondaryLogo(false); });
     return () => { mounted = false; };
   }, [attempt]);
   useEffect(() => {
