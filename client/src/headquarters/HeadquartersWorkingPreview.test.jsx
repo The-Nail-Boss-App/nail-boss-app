@@ -1,0 +1,32 @@
+import React,{act} from 'react';
+import {createRoot} from 'react-dom/client';
+import Headquarters from './Headquarters';
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+
+test('Headquarters opens an explicit in-app isolated working preview and returns without changing existing rooms',()=>{
+  const container=document.createElement('div');document.body.appendChild(container);
+  const root=createRoot(container),navigate=jest.fn();
+  const click=text=>act(()=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent.includes(text)).click());
+  const metric=name=>container.querySelector('[data-testid="hqp-metric-'+name+'"]').textContent;
+  act(()=>root.render(<Headquarters techName="Fictional Artist" onNavigate={navigate}/>));
+  expect(container.querySelector('[data-testid="headquarters-environment-layer"]')).not.toBeNull();
+  click('Open Headquarters working preview');
+  expect(container.querySelector('[data-testid="headquarters-working-preview"]')).not.toBeNull();
+  expect(metric('receipts')).toBe('$351');
+  click('Save sample design');expect(metric('designs')).toBe('8');
+  click('Create $150 proposal');expect(metric('open')).toBe('4');expect(metric('receipts')).toBe('$351');
+  click('Mark proposal accepted');expect(metric('open')).toBe('3');expect(metric('receipts')).toBe('$351');
+  click('Confirm booking');expect(metric('bookings')).toBe('4');
+  click('Record $150 payment');expect(metric('receipts')).toBe('$501');expect(metric('net')).toBe('$403');
+  const select=container.querySelector('[aria-label="Demo workspace"]');
+  act(()=>{select.value='haven';select.dispatchEvent(new Event('change',{bubbles:true}));});
+  expect(metric('receipts')).toBe('$55');
+  act(()=>{select.value='empty';select.dispatchEvent(new Event('change',{bubbles:true}));});
+  expect(metric('receipts')).toBe('$0');
+  click('Back to Headquarters');
+  expect(container.querySelector('[data-testid="headquarters-environment-layer"]')).not.toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
+  click('Open Headquarters working preview');
+  expect(metric('receipts')).toBe('$351');
+  act(()=>root.unmount());container.remove();
+});
