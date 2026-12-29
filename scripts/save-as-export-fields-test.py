@@ -135,7 +135,7 @@ def verify(page):
     button('Save As').click()
     open_saved('Sapphire Updated')
     button('Discard and Open').click()
-    assert exports(False, card_fields=CARD, download=True) == sapphire
+    assert exports(False, card_fields=CARD, maker_fields={'Tip size': '5'}, download=True) == sapphire
     assert page.evaluate('k => localStorage[k]', slot) == original
     exports(True, initialize=True)
     button('Save As').click()
@@ -181,7 +181,7 @@ def verify(page):
     button('Save As').click()
     open_saved('Amber Updated')
     button('Discard and Open').click()
-    assert exports(False, card_fields=COPY_CARD, download=True) == amber
+    assert exports(False, card_fields=COPY_CARD, maker_fields={'Tip size': '7'}, finger=8, download=True) == amber
     open_saved('Amber Updated')
     assert exports(False, download=True) == amber
     exports(True, initialize=True)
@@ -220,7 +220,7 @@ def verify(page):
     assert exports(True, card_fields={}, maker_fields=COPY_BLUEPRINT, finger=8, download=True) == amber
     open_saved('Citrine')
     button('Discard and Open').click()
-    assert exports(False, download=True) == amber
+    assert exports(False, maker_fields={'Tip size': '4'}, finger=1, download=True) == amber
     assert page.evaluate('k=>localStorage[k]', slot) == original
     open_saved('Amber Updated')
     page.reload()
