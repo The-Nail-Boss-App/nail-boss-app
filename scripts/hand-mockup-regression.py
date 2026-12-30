@@ -188,6 +188,92 @@ def check_sheer_export(page, key, doc):
     assert page.evaluate("k=>localStorage.getItem(k)", key) == raw
     print("PASS: mixed-length Jelly and Cream, raised clear gem, both shadows and one color pass")
 
+    check_local_finishes(page, key, doc)
+
+
+def check_local_finishes(page, key, doc):
+    """Probe the mockup reflection independently of the underlying Studio art."""
+    cream = dict(name="Sapphire", colorHex="#284792", finish="Cream", opacity=1, viscosity=.62, shine=.68)
+    matte = dict(cream, finish="Matte")
+    doc["metadata"].update(polishFormulations=[cream, matte, cream, matte, cream] * 2,
+                           activePolishFormulation=cream, defaultNailPolish=cream,
+                           nailGeometry=[dict(shapeId="Square", length=3)] * 10)
+    doc["nail"]["effect"] = dict(id="Solid", version="1", parameters=dict(baseColor="#284792"))
+    gem = next(layer for layer in doc["layers"] if layer["id"] == "raised3")
+    doc["layers"] = [gem]
+    for finger, finish in [("thumb", "matte"), ("index", "gloss")]:
+        doc["layers"].append(dict(
+            id="coat-" + finger, name="Top Coat", type="brush", visible=True,
+            locked=False, opacity=1, blendMode="normal",
+            transform=dict(x=0, y=0, scaleX=1, scaleY=1, rotation=0),
+            payload=dict(nailId="left-" + finger, version=1, kind="anitaset.top-coat",
+                         color="#ffffff", width=42, points=[dict(x=.3, y=.25), dict(x=.3, y=.65)],
+                         settings=dict(finish=finish))))
+    raw = json.dumps(doc)
+    page.evaluate("([k,v])=>localStorage.setItem(k,v)", [key, raw])
+    page.reload()
+    page.get_by_role("button", name="Export", exact=True).tap()
+    dialog = page.get_by_role("dialog", name="Export Center")
+    dialog.get_by_text("Hand & Toe Mockups").tap()
+    preview = dialog.locator('canvas[width="2244"]')
+    preview.wait_for()
+    assert page.locator('[data-artwork-layer^="coat-"]').count() >= 2
+
+    # Capture the very same nail tiles drawn to the preview and to the download.
+    # A neutral gray light yields zero added gloss. White reveals coverage even
+    # where the baked softbox would be dark. Neither changes Studio material.
+    page.evaluate("""() => {
+        window.probes = [];
+        const proto = CanvasRenderingContext2D.prototype;
+        const draw = proto.drawImage;
+        proto.drawImage = function(img, ...args) {
+            if (img.src?.endsWith('/mockups/light.png') && window.probeLight) {
+                this.fillStyle = window.probeLight;
+                return this.fillRect(...args);
+            }
+            if (this.canvas.width === 2244 && this.shadowBlur === 6 && args.length === 8) {
+                const [x,y,w,h] = args;
+                const ctx = img.getContext('2d');
+                window.probes.push([.30, .72].map(u =>
+                    [...ctx.getImageData(x + w*u, y + h*.45, 1, 1).data]));
+            }
+            return draw.call(this, img, ...args);
+        };
+    }""")
+    for model, pose in [('adult', 'check'), ('kids', 'check'), ('adult', 'close')]:
+        if pose == 'close':
+            dialog.get_by_text("Pedicure", exact=True).tap()
+            dialog.get_by_role("combobox", name="Pose", exact=True).select_option("close")
+        else:
+            dialog.get_by_label("Hand model").select_option(model)
+        preview.wait_for()
+        def sample(color):
+            page.evaluate("color=>{window.probeLight=color;window.probes=[]}", color)
+            # Switching artwork forces a fresh fit without changing the saved set.
+            dialog.get_by_label("Studio artwork").select_option("1")
+            preview.wait_for()
+            page.evaluate("window.probes=[]")
+            dialog.get_by_label("Studio artwork").select_option("0")
+            preview.wait_for()
+            return page.evaluate("window.probes")
+        dark, bright = sample('#858585'), sample('white')
+        expected = [[False, True], [True, False], [True, True], [False, False], [True, True]]
+        if pose == "close":
+            expected = expected[:1]
+        assert len(dark) == len(bright) == len(expected), (model, pose, dark, bright)
+        for a, b, flags in zip(dark, bright, expected):
+            for before, after, glossy in zip(a, b, flags):
+                assert before[3] == after[3] and before[3] > 0
+                assert (after[0] - before[0] > 20 if glossy else after == before), (before, after, glossy)
+        shown = preview.evaluate("c=>c.toDataURL().split(',')[1]")
+        with page.expect_download() as event:
+            dialog.get_by_text("Download PNG").tap()
+        with Image.open(event.value.path()) as saved, Image.open(io.BytesIO(base64.b64decode(shown))) as view:
+            assert saved.convert("RGBA").tobytes() == view.convert("RGBA").tobytes()
+        print("PASS selective matte and gloss", model, pose, flush=True)
+    assert page.evaluate("k=>localStorage.getItem(k)", key) == raw
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         folder = Path(tmp)
@@ -199,4 +285,4 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         test_browser(browser.new_context(has_touch=True,is_mobile=True,viewport=dict(width=1500, height=950)).new_page(), folder)
         browser.close()
-        print("PASS: HM-09")
+        print("PASS: HM-09 and HM-10")

@@ -41,36 +41,42 @@ export function portrait(photo, key, tone) {
 
 // Fit short beds by sampling across the actual silhouette on each scanline.
 // This transfers a pointed design without giving a toe or child an extension.
-function shortBed(ctx, bed) {
+function shortBed(ctx, bed, finish) {
   const { width, height, top, cx } = bed;
-  const original = ctx.canvas;
   const { data } = ctx.getImageData(0, 0, 480, 960);
-  const c = surface(480, 960);
+  const targets = [ctx.canvas, finish].filter(Boolean).map(source => {
+    const c = surface(480, 960);
+    return { c, source };
+  });
   const left = cx - width / 2;
-  c.beginPath();
-  c.roundRect(left, top, width, height, [
+  const outline = new Path2D();
+  outline.roundRect(left, top, width, height, [
     { x: width * 0.37, y: height * 0.27 },
     { x: width * 0.37, y: height * 0.27 },
     { x: width * 0.13, y: height * 0.12 },
     { x: width * 0.13, y: height * 0.12 },
   ]);
-  c.clip();
+  for (const { c } of targets) c.clip(outline);
   for (let y = Math.floor(top); y < top + height; y++) {
     let a = Math.max(0, Math.floor(left)),
       b = Math.min(479, Math.ceil(left + width));
     const visible = (x) => data[(480 * y + x) * 4 + 3] > 8;
     while (a < b && !visible(a)) a++;
     while (b > a && !visible(b)) b--;
-    if (b > a) c.drawImage(original, a, y, b - a + 1, 1, left, y, width, 1);
+    if (b > a) {
+      // Sample the same span for every layer so a narrow coat stays narrow.
+      for (const { c, source } of targets) c.drawImage(source, a, y, b - a + 1, 1, left, y, width, 1);
+    }
   }
-  return c;
+  return targets.map(({ c }) => c);
 }
 
-function fitTile(sheet, bed, index, short, light, matte) {
+function fitTile(sheet, bed, index, short, light, matte, finish) {
   if (!bed?.width || !bed.height) throw Error('Missing nail geometry');
-  let c = surface(480, 960);
-  c.drawImage(sheet, (index % 5) * 480, Math.floor(index / 5) * 960, 480, 960, 0, 0, 480, 960);
-  if (short) c = shortBed(c, bed);
+  const tile = surface(480, 960);
+  tile.drawImage(sheet, (index % 5) * 480, Math.floor(index / 5) * 960, 480, 960, 0, 0, 480, 960);
+  const [c, coat] = short ? shortBed(tile, bed, finish) : [tile, finish?.getContext('2d')];
+  const coverage = coat?.getImageData(0, 0, 480, 960).data;
   const { cx, top, width, height } = bed;
   // A neutral lighting pass baked from the approved 3D surface. Only
   // change RGB, keeping the original alpha of jelly and negative space.
@@ -79,12 +85,14 @@ function fitTile(sheet, bed, index, short, light, matte) {
   const map = surface(480, 960);
   map.drawImage(light, cx - width / 2, top, width, height);
   const lighting = map.getImageData(0, 0, 480, 960).data;
+  const base = matte ? 0 : 1;
   for (let p = 0; p < 480 * 960; p++) {
     const k = p * 4;
     if (!d[k + 3]) continue;
     const edge = Math.min(1, Math.abs((((p % 480) + 0.5 - cx) * 2) / width));
     const shade = 1 - 0.26 * edge ** 4;
-    const spec = matte ? 0 : Math.max(0, (lighting[k] - 133) / 240);
+    const gloss = coverage ? base + (coverage[k] / 255 - base) * (coverage[k + 3] / 255) : base;
+    const spec = gloss * Math.max(0, (lighting[k] - 133) / 240);
     for (let j = k; j < k + 3; j++) d[j] = d[j] * shade + (255 - d[j]) * spec;
   }
   c.putImageData(img, 0, 0);
@@ -96,7 +104,7 @@ export function prepareHand(art, options, nails, light) {
   return placements(options, nails).map((slot) => {
     const { index, short } = slot;
     const bed = art.geometry[index];
-    const tile = fitTile(art.image, bed, index, short, light, nails[index].polish?.finish === 'Matte');
+    const tile = fitTile(art.image, bed, index, short, light, nails[index].polish?.finish === 'Matte', art.finishes?.[index]);
 
     return { ...slot, tile, bed, raised: art.raised[index] };
   });
