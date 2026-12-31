@@ -83,14 +83,44 @@ def audit(browser, origin, scope):
     add(b, 'Queued B', expect_saved=False)
     assert all(x['name'] != 'Queued A' for x in records())
     a.get_by_label('Layout name').fill('Next idea')
+    # Force the second renderer to see its old snapshot until a later
+    # storage notification. The first stale read must never become a write.
+    b.evaluate("""k => {
+      const get = Storage.prototype.getItem, before = localStorage[k];
+      window.staleReads = 0;
+      Storage.prototype.getItem = function(name) {
+        if (name !== k) return get.call(this, name);
+        if (++window.staleReads === 1) setTimeout(() => {
+          Storage.prototype.getItem = get;
+          window.dispatchEvent(new StorageEvent('storage', {key: k}));
+        }, 100);
+        return before;
+      };
+    }""", key)
     a.evaluate('() => window.unlock()')
     a.wait_for_function("k => JSON.parse(localStorage[k]).some(x=>x.name==='Queued B')", arg=key)
     assert {x['name'] for x in records()} >= {'Queued A', 'Queued B'}
     assert a.get_by_label('Layout name').input_value() == 'Next idea'
+    assert b.evaluate('window.staleReads') > 0
+    b.get_by_text('Layout saved on this browser.', exact=True).wait_for()
 
     enter(a, origin, scope)
     enter(b, origin, scope)
-    remove(a, 'Queued A')
+    for page in (a, b):
+        for name in ('Sapphire', 'Pearl', 'Queued A', 'Queued B'):
+            button(page, name).wait_for()
+    # A real concurrent delete and save must not resurrect the deleted ID.
+    a.evaluate("""k => {navigator.locks.request(k, () => new Promise(r => window.unlock = r))}""", key)
+    a.wait_for_function("typeof window.unlock === 'function'")
+    button(a, 'Delete Queued A').click()
+    button(a, 'Confirm delete').click()
+    add(b, 'Concurrent', expect_saved=False)
+    a.wait_for_function("async k => (await navigator.locks.query()).pending.filter(l=>l.name===k).length===2", arg=key)
+    a.evaluate('() => window.unlock()')
+    button(b, 'Concurrent').wait_for()
+    a.wait_for_function("k => JSON.parse(localStorage[k]).some(x=>x.name==='Concurrent')", arg=key)
+    assert {x['name'] for x in records()} == {'Sapphire', 'Pearl', 'Queued B', 'Concurrent'}
+    remove(b, 'Concurrent')
     remove(b, 'Queued B')
     assert {x['name'] for x in records()} == {'Sapphire', 'Pearl'}
     other = 'single' if scope == 'set' else 'set'

@@ -140,12 +140,63 @@ export function readTemplates(storage, single = false) {
   });
 }
 
+// Web Locks serialize callbacks, but another renderer can still see the
+// previous localStorage snapshot. Keep a receipt in the lock manager until
+// the requests queued behind this write have run. Only IDs change on add
+// and delete. No saved settings or extra storage keys are needed.
+const layoutIds = entries => JSON.stringify(entries.map(entry => entry.id));
+
+async function visibleRevision(locks, key) {
+  const prefix = key + ':revision:';
+  let revision = 0;
+  let ids;
+  for (const { name } of (await locks.query()).held) {
+    if (!name.startsWith(prefix)) continue;
+    const [number, expected] = JSON.parse(name.slice(prefix.length));
+    if (number > revision) {
+      revision = number;
+      ids = expected;
+    }
+  }
+  if (ids !== undefined) {
+    const visible = () => layoutIds(JSON.parse(window.localStorage.getItem(key))) === ids;
+    if (!visible()) {
+      await new Promise((resolve, reject) => {
+        const finish = error => {
+          clearTimeout(timer);
+          window.removeEventListener('storage', check);
+          if (error) reject(error);
+          else resolve();
+        };
+        const check = () => {
+          try {
+            if (visible()) finish();
+          } catch (error) { finish(error); }
+        };
+        const timer = setTimeout(() => finish(new Error('Layout update unavailable')), 3000);
+        window.addEventListener('storage', check);
+        check();
+      });
+    }
+  }
+  return entries => new Promise((resolve, reject) => {
+    const receipt = prefix + JSON.stringify([revision + 1, layoutIds(entries)]);
+    locks.request(receipt, () => {
+      // Queue cleanup on the original lock, never await it inside that lock.
+      const drained = locks.request(key, () => {});
+      resolve();
+      return drained;
+    }).catch(reject);
+  });
+}
+
 // V1 tabs replace their entire array. Leave that key intact for rollback and
 // import once, before showing records that can become delete targets.
 export function withPresetLibrary(single, operation) {
   const locks = navigator.locks;
   const key = 'anitaset.presentation.templates.v2' + (single ? '.single' : '');
-  const run = () => {
+  const run = async () => {
+    const publish = locks && await visibleRevision(locks, key);
     const storage = window.localStorage;
     const raw = storage.getItem(key);
     const entries = raw === null
@@ -154,11 +205,16 @@ export function withPresetLibrary(single, operation) {
     if (!Array.isArray(entries) || entries.some(item => !item || typeof item.id !== 'string' ||
       !item.id || typeof item.name !== 'string' || !templateSettings(item.settings, single)) ||
       new Set(entries.map(item => item.id)).size !== entries.length) throw new Error('Invalid layout library');
-    if (raw === null && locks) storage.setItem(key, JSON.stringify(entries));
-    return operation(entries, next => {
+    let written;
+    const write = next => {
       if (!locks) throw new Error('Preset writes require browser locks');
       storage.setItem(key, JSON.stringify(next));
-    });
+      written = next;
+    };
+    if (raw === null && locks) write(entries);
+    const result = operation(entries, write);
+    if (written) await publish(written);
+    return result;
   };
   return locks ? locks.request(key, run) : Promise.resolve().then(run);
 }
