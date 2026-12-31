@@ -281,12 +281,12 @@ export function NavItem({ label, icon, active, onClick, collapsed = false }) {
 
 // ── Brand logo mark ───────────────────────────────────────────────────────────
 
-export function LogoMark({ size = 36, variant = "icon", style = {} }) {
+export function LogoMark({ size = 36, variant = "icon", onDark = false, style = {} }) {
   const isWordmark = variant === "wordmark";
 
   return (
     <img
-      src={isWordmark ? "/anitaset-logo-main.png" : "/anitaset-logo-secondary.png"}
+      src={isWordmark && !onDark ? "/anitaset-logo-main.png" : "/anitaset-logo-secondary.png"}
       alt="AnitaSet"
       width={isWordmark ? undefined : size}
       height={isWordmark ? undefined : size}

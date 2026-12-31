@@ -48,7 +48,7 @@ export default function Login({ onLogin }) {
     <main className={step === 'plans' ? 'join join-plans' : 'join'} style={{ '--district-art': "url(/assets/anitaset/artist-district/hero/artist-district-hero.png)" }}>
       <div className={first ? "join-wrap join-welcome" : "join-wrap"}>
         <header>
-          {step !== 'plans' && <div className="join-logo"><LogoMark variant="wordmark" /></div>}
+          {step !== 'plans' && <div className="join-logo"><LogoMark variant="wordmark" onDark /></div>}
           {!first && <button type="button" onClick={() => setStep('entry')}>Back to Studio entry</button>}
         </header>
         {first ? (
