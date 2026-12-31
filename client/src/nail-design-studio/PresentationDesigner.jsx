@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   arrangements, arrange, changePose, dimensions, drawPresentation, hitTest, middle,
-  withPresetLibrary, positions, singlePose, templateSettings,
+  positions, singlePose, templateSettings,
 } from './presentation';
+import { presetLibrary } from './presetLibrary';
 import './PresentationDesigner.css';
 
 const PreviewTile = memo(function PreviewTile({ image, index, background }) {
@@ -29,49 +30,53 @@ function Library({ state, restore }) {
   const [pending, setPending] = useState(false);
   const writable = Boolean(navigator.locks);
   const [remove, setRemove] = useState(null);
+  const [conflict, setConflict] = useState(null);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let active = true;
-    withPresetLibrary(single, entries => entries).then(entries => {
-      if (active) setTemplates(entries);
+    presetLibrary(single).then(result => {
+      if (active) {
+        setTemplates(result.entries);
+        setConflict(result.conflict);
+      }
     }).catch(() => { if (active) setTemplates(null); });
     return () => { active = false; };
-  }, [single]);
-  async function mutate(target = null) {
+  }, [single, attempt]);
+  async function mutate(target = null, review = null) {
     if (pending || !writable) return;
     setPending(true);
-    setNotice(target ? 'Removing layout…' : 'Saving layout…');
+    setNotice(review ? 'Checking layouts…' : target ? 'Removing layout…' : 'Saving layout…');
     const label = name.trim();
     try {
-      await withPresetLibrary(single, (entries, write) => {
-        if (target && !entries.some(item => item.id === target.id)) {
-          setTemplates(entries);
-          setRemove(null);
-          setNotice('That layout changed. Review the current list before deleting.');
-          return;
-        }
-        if (!target && entries.some(item => item.name.toLowerCase() === label.toLowerCase())) {
-          setTemplates(entries);
-          setNotice('That name is in use. Choose another name to keep both layouts.');
-          return;
-        }
-        const next = target ? entries.filter(item => item.id !== target.id)
-          : [...entries, { id: crypto.randomUUID(), name: label, settings: templateSettings(state, single) }];
-        write(next);
-        setTemplates(next);
-        setNotice(target ? 'Layout removed.' : 'Layout saved on this browser.');
-        if (!target) setName(current => current.trim() === label ? '' : current);
-        setRemove(null);
-      });
-    } catch { setNotice('Could not save on this browser. You can still download your presentation.'); }
+      const result = await presetLibrary(single, { target, label, review, settings: templateSettings(state, single) });
+      setTemplates(result.entries);
+      setConflict(result.conflict);
+      setRemove(null);
+      setNotice(result.notice || (result.changed ?
+        (target ? 'Layout removed.' : 'Layout saved on this browser.') : ''));
+      if (result.changed && !target) setName(current => current.trim() === label ? '' : current);
+    } catch { setNotice('Could not save on this browser. Check browser storage and retry. You can still download your presentation.'); }
     finally { setPending(false); }
   }
   if (templates === undefined) return <p role="status">Loading layouts…</p>;
-  if (!templates) return <p role="alert">Saved layouts are unavailable in this browser.</p>;
+  if (!templates) return <div role="alert">
+    <p>Saved layouts are unavailable in this browser.</p>
+    Close older tabs and check browser storage. Do not clear site data.
+    <button type="button" onClick={() => { setTemplates(undefined); retry(attempt + 1); }}>Retry layouts</button>
+  </div>;
   return <section className="pd-library">
     <h3>My layouts</h3>
     <p>Save the arrangement and styling on this browser. Each design keeps its own artwork and text.</p>
+    {conflict && <div role="alert">
+      Older layouts changed. Close older tabs. Review the earlier layouts below before continuing.
+      Keeping current layouts leaves the older copies separate. Apply an older layout to save it under a new name.
+      {conflict.older.map(t => <button key={t.id} type="button"
+        onClick={() => restore(t.settings)}>Apply older {t.name}</button>)}
+      <button type="button" disabled={!writable || pending}
+        onClick={() => mutate(null, conflict.source)}>Keep current layouts</button>
+    </div>}
     <label>Layout name<input value={name} maxLength={48} onChange={e => setName(e.target.value)} /></label>
-    <button type="button" disabled={!writable || pending || !name.trim()} onClick={() => mutate()}>Save layout</button>
+    <button type="button" disabled={!writable || pending || !!conflict || !name.trim()} onClick={() => mutate()}>Save layout</button>
     <p role="status">{notice || (!writable && 'You can apply layouts here. Saving and deleting require browser lock support.')}</p>
     {templates.map(t => <div key={t.id} className="pd-row">
       <button type="button" onClick={() => {
@@ -80,9 +85,9 @@ function Library({ state, restore }) {
         setRemove(null);
       }}>{t.name}</button>
       {remove === t.id ? <>
-        <button type="button" disabled={pending || !writable} onClick={() => mutate(t)}>Confirm delete</button>
+        <button type="button" disabled={pending || !writable || !!conflict} onClick={() => mutate(t)}>Confirm delete</button>
         <button type="button" disabled={pending} onClick={() => setRemove(null)}>Cancel</button>
-      </> : <button type="button" disabled={pending || !writable} aria-label={'Delete ' + t.name} onClick={() => setRemove(t.id)}>Delete</button>}
+      </> : <button type="button" disabled={pending || !writable || !!conflict} aria-label={'Delete ' + t.name} onClick={() => setRemove(t.id)}>Delete</button>}
     </div>)}
   </section>;
 }
@@ -253,7 +258,7 @@ export function PresentationDesigner({ image, logo, nails, title, artist, state,
       </>}
       {!state.transparent && <Slider label="AnitaSet logo size" unit="%" min={80} max={150}
         value={state.logoSize} update={logoSize => apply({ ...state, logoSize })} />}
-      <Library state={state} restore={next => { apply(next); select(null); }} />
+      <Library key={single ? "single" : "set"} state={state} restore={next => { apply(next); select(null); }} />
     </fieldset>
   </div>;
 }
