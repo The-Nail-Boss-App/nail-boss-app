@@ -1,0 +1,22 @@
+name: Muse qualification
+on:
+  push:
+    branches: [feat/pol-r02-muse-realism]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install && npm install --prefix client
+      - run: npm run test:design-studio
+      - run: npm test
+      - run: npm test --prefix client -- --runInBand
+      - run: npm run build --prefix client
