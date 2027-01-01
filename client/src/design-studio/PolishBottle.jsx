@@ -6,7 +6,10 @@ const SIZE_MAP = {
   large: { width: 112, height: 148 },
 };
 
-const BOTTLE_GLITTER = [[28,57,1.3,.8],[45,53,.8,.6],[67,60,1.1,.8],[35,72,1.4,.9],[61,77,.8,.7],[25,91,1,.7],[74,94,1.4,.8],[48,106,.9,.6]];
+const CHROME = ["#151018","#fcfaff","#a89da9","#281d28","#070609","#8e858e","#fff","#eee8ec","#615361","#151119","#fff"];
+const BOTTLE_GLITTER = Array.from({length: 230}, (_, i) => [
+  6 + (i * 53.7) % 88, 77 + (i * i * 1.79 + i * 13) % 47, .38 + (i % 6) * .19,
+]);
 
 function bottleFinish(finish, opacity, shine, glitterDensity, shimmerIntensity) {
   return {
@@ -17,7 +20,7 @@ function bottleFinish(finish, opacity, shine, glitterDensity, shimmerIntensity) 
   };
 }
 
-/** UI-only rendering of the Founder-approved Signature Bottle V1. */
+/** UI-only rendering of the Founder-approved Muse bottle (POL-R01). */
 export default function PolishBottle({ colorHex = "#E8A3B6", label, selected = false, size = "small", polishType, finish, opacity = 1, viscosity = .5, shine = .62, shimmerIntensity = .35, glitterDensity = .35, name = "AnitaSet", onClick, className = "" }) {
   const dims = SIZE_MAP[size] || SIZE_MAP.small;
   const resolvedFinish = finish || polishType || "Cream";
@@ -25,31 +28,50 @@ export default function PolishBottle({ colorHex = "#E8A3B6", label, selected = f
   const reactId = useId();
   const uid = `anitaset-bottle-${reactId.replace(/:/g, "")}`;
   const accessibleLabel = label || `${name} ${colorHex} ${resolvedFinish} polish bottle preview`;
-  const bodyPath = "M18 42 Q16 42 14 48 L4 111 Q2 125 16 127 L38 127 Q44 127 46 118 L50 103 L54 118 Q56 127 62 127 L84 127 Q98 125 96 111 L86 48 Q84 42 80 42 Z";
-  const liquidPath = "M18 51 L10 112 Q9 118 17 119 L35 119 Q38 119 40 112 L48 88 Q50 83 52 88 L60 112 Q62 119 65 119 L83 119 Q91 118 90 112 L82 51 Z";
-
-  const bottle = <svg aria-hidden="true" className={`polish-bottle-figure ${selected ? "is-selected" : ""}`} width={dims.width} height={dims.height} viewBox="0 0 100 132" data-polish-finish={resolvedFinish} data-polish-color={colorHex} data-polish-opacity={opacity} data-polish-viscosity={viscosity} data-polish-shine={shine} data-bottle-renderer="anitaset-signature-v1">
+  const paint = key => `url(#${uid}-${key})`;
+  const matte = resolvedFinish === "Matte";
+  const small = dims === SIZE_MAP.small;
+  const strength = material.glitter || material.shimmer;
+  const bottle = <svg aria-hidden="true" className={`polish-bottle-figure ${selected ? "is-selected" : ""}`} width={dims.width} height={dims.height} viewBox="0 0 100 132" data-polish-finish={resolvedFinish} data-polish-color={colorHex} data-polish-opacity={opacity} data-polish-viscosity={viscosity} data-polish-shine={shine} data-bottle-model="Muse" style={selected ? { filter: "drop-shadow(0 1px 3px #ff148ac9)" } : undefined} data-bottle-renderer="anitaset-signature-v1">
     <defs>
-      <linearGradient id={`${uid}-gold`} x1="0" x2="1"><stop stopColor="#8d5526"/><stop offset=".18" stopColor="#ffe4b2"/><stop offset=".52" stopColor="#f5bf7b"/><stop offset=".82" stopColor="#fff0c8"/><stop offset="1" stopColor="#7a431e"/></linearGradient>
-      <linearGradient id={`${uid}-polish`} x1="0" x2="1" y1="0" y2="1"><stop stopColor="#fff" stopOpacity=".2"/><stop offset=".18" stopColor={colorHex}/><stop offset=".72" stopColor={colorHex}/><stop offset="1" stopColor="#17050f" stopOpacity=".55"/></linearGradient>
-      <linearGradient id={`${uid}-glass`} x1="0" x2="1"><stop stopColor="#fff" stopOpacity=".65"/><stop offset=".12" stopColor="#fff" stopOpacity=".06"/><stop offset=".8" stopColor="#fff" stopOpacity=".14"/><stop offset="1" stopColor="#fff" stopOpacity=".68"/></linearGradient>
-      <clipPath id={`${uid}-liquid-clip`}><path d={liquidPath}/></clipPath>
+      <linearGradient id={uid+"-chrome"} x2="1" y2=".19">
+        {CHROME.map((stopColor,i) => <stop key={i} offset={i/(CHROME.length-1)} stopColor={stopColor}/>)}
+      </linearGradient>
+      <linearGradient id={uid+"-rim"} x2=".13" y2="1">
+        {CHROME.map((stopColor,i) => <stop key={i} offset={i/(CHROME.length-1)} stopColor={stopColor}/>)}
+      </linearGradient>
+      <radialGradient id={uid+"-shade"} cx=".48" cy=".36" r=".7">
+        <stop stopColor="white" stopOpacity={matte ? .28 : .07}/>
+        <stop offset=".52" stopOpacity="0"/>
+        <stop offset=".87" stopColor="#130418" stopOpacity={matte ? .14 : .48}/>
+        <stop offset="1" stopColor="white" stopOpacity=".5"/>
+      </radialGradient>
+      <clipPath id={uid+"-inside"}><rect x="6" y="77" width="88" height="47" rx="14"/></clipPath>
     </defs>
-    <ellipse cx="50" cy="128" rx="39" ry="4" fill="#000" opacity=".5"/>
-    <g data-bottle-layer="cap">
-      <path d="M27 3 L73 3 L78 11 L74 39 L26 39 L22 11 Z" fill={`url(#${uid}-gold)`} stroke="#ffe4b4" strokeWidth="1.2"/>
-      <path d="M29 7 H70" stroke="#fff8dd" strokeWidth="1.4" opacity=".8"/>
-      <text x="50" y="27" textAnchor="middle" fontFamily="Georgia, serif" fontSize="17" fontStyle="italic" fill="#70421f">AS</text>
+    <g data-bottle-layer="cap" stroke="#fff5fe" strokeWidth=".55">
+      <path fill={paint("chrome")} fillRule="evenodd" d="M28 73 C27 49 47 2 62 2 C77 2 63 39 64 51 Q64 63 72 73Z M43 52 C36 46 54 11 60 14 C67 18 53 55 43 52Z"/>
+      <path fill={paint("rim")} d="M31 72 C31 51 49 9 61 10 C43 20 33 57 58 71Z" stroke="none"/>
+      <path d="M35 44 Q49 8 61 7 M46 53 Q58 50 64 20 M61 48 Q60 61 68 71" fill="none"/>
+      <rect x="27" y="71" width="46" height="4" rx="2" fill={paint("chrome")}/>
     </g>
     <g data-bottle-layer="body">
-      <path d={bodyPath} fill="#fff" fillOpacity=".08" stroke="#f8e8e8" strokeWidth="3"/>
-      <path data-bottle-layer="polish-content" d={liquidPath} fill={`url(#${uid}-polish)`} fillOpacity={material.liquidOpacity}/>
-      <g clipPath={`url(#${uid}-liquid-clip)`}>
-        {(material.glitter > 0 || material.shimmer > 0) && <g data-bottle-material-layer="suspended-glitter-particles">{BOTTLE_GLITTER.map(([cx,cy,r,a], index) => <circle key={index} cx={cx} cy={cy} r={r} fill={index % 3 ? "#fff7dc" : "#ffd86e"} opacity={a * (material.glitter || material.shimmer)}/>)}</g>}
+      <rect x="1" y="74" width="98" height="55" rx="18" fill={colorHex} fillOpacity=".35" stroke={matte ? "#ded6df" : paint("rim")} strokeWidth="1.6"/>
+      <rect x="3" y="75" width="94" height="52" rx="16" fill="white" fillOpacity={matte ? .36 : .1} stroke="#fff" strokeOpacity={matte ? .16 : .65}/>
+      <g clipPath={paint("inside")}>
+        {resolvedFinish === "Jelly" && <path d="M49 76h3v33l4 14H45l4-14Z" fill="#0b0712"/>}
+        <rect data-bottle-layer="polish-content" x="6" y="77" width="88" height="47" fill={colorHex} fillOpacity={resolvedFinish === "Jelly" ? material.liquidOpacity * .82 : material.liquidOpacity}/>
+        {strength > 0 && <g data-bottle-material-layer="suspended-glitter-particles">
+          {BOTTLE_GLITTER.slice(0, Math.ceil((small ? 80 : 230)*Math.sqrt(strength))).map(([cx,cy,r], i) =>
+            <circle key={i} cx={cx} cy={cy} r={r} fill={["#fff","#ffda96","#bdefff","#ffd4fd"][i%4]} opacity={.45 + (i%5)*.13}/>)}
+        </g>}
+        <rect x="6" y="77" width="88" height="47" fill={paint("shade")}/>
+        {resolvedFinish === "Jelly" && <path d="M6 80 Q49 82 94 80" stroke="white" opacity=".6"/>}
       </g>
-      <path d={bodyPath} fill={`url(#${uid}-glass)`} stroke="#fff" strokeOpacity=".48" strokeWidth="1"/>
-      <path data-bottle-layer="front-reflection" d="M21 49 L13 108 Q12 114 18 115 M79 48 L88 108" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity={material.reflectionOpacity}/>
-      <g data-bottle-layer="label" fill="#fff4dd" textAnchor="middle" fontFamily="Georgia, serif"><text x="50" y="65" fontSize="5">♛</text><text x="50" y="73" fontSize="7" letterSpacing=".8">ANITASET</text><text x="50" y="80" fontSize="4.5">GEL POLISH</text></g>
+      <path data-bottle-layer="front-reflection" d="M8 99 Q7 79 23 79 H64 M89 83 Q94 88 92 105 M20 125 H78" fill="none" stroke="white" strokeWidth="1.5" strokeLinecap="round" opacity={material.reflectionOpacity}/>
+      {!small && <rect x="17" y="106" width="66" height="6" rx="3" fill="white" opacity=".72"/>}
+      <svg data-bottle-layer="label" x="12" y="89" width="76" height="23" viewBox={small ? "34 808 1920 438" : "34 808 1920 593"} overflow="hidden">
+        <image href="/anitaset-logo-main.png" width="2000" height="2000"/>
+      </svg>
     </g>
   </svg>;
 
