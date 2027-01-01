@@ -32,11 +32,11 @@ assert(
   "PolishBottle renders a cap",
 );
 assert(
-  bottle.includes("bodyPath") && bottle.includes('data-bottle-layer="polish-content"'),
+  /data-bottle-layer="body">\s*<rect\b[^>]*\brx=/.test(bottle) && bottle.includes('data-bottle-layer="polish-content"'),
   "PolishBottle renders bottle body and polish fill",
 );
 assert(
-  bottle.includes('data-bottle-layer="front-reflection"') && bottle.includes('strokeWidth="2"'),
+  bottle.includes('data-bottle-layer="front-reflection"') && /data-bottle-layer="front-reflection"[^>]*opacity=\{material.reflectionOpacity\}/.test(bottle),
   "PolishBottle renders a subtle highlight",
 );
 assert(
@@ -51,7 +51,9 @@ assert(
   "PolishBottle uses scalable bounds for the approved Signature Bottle V1 renderer",
 );
 assert(
-  bottle.includes("-glass") &&
+  ["rim", "shade", "chrome"].every(key => bottle.includes('paint("' + key + '")')) &&
+    bottle.includes('data-bottle-model="Muse"') &&
+    bottle.includes('href="/anitaset-logo-main.png"') &&
     !bottle.includes('data-bottle-layer="outer-casing"') &&
     !bottle.includes('data-bottle-layer="side-panel"'),
   "PolishBottle renders its glass treatment without unrelated casing panels",
